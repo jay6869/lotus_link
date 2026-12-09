@@ -1,56 +1,62 @@
-# Welcome to your Expo app 👋
+# Lotus Link
 
-This is an [Expo](https://expo.dev) project created with [`create-expo-app`](https://www.npmjs.com/package/create-expo-app).
+Android app (Expo SDK 58 + Supabase) for Sri Lanka. This first module is **Lotus Link Care**: families post a care request and get matched with verified care workers, patient attendants and helpers nearby.
 
-## Get started
+Spec: [Lotus Link Care: care workers module spec](https://claude.ai/artifact/UHqR7YVzN38dBpUTz3zQrY)
 
-1. Install dependencies
+The pharmacy stock finder is on hold and is not in this code yet.
 
-   ```bash
-   npm install
-   ```
+## What's in the Care module
 
-2. Start the app
+| Area | Screens | Database |
+| --- | --- | --- |
+| Sign in | `src/app/sign-in.tsx` (email + password for now) | `profiles`, created automatically on sign-up |
+| Family side | Find care tab, `request/new`, `request/[id]` (see responders, choose one) | `care_requests`, `request_responders()`, `choose_provider()` |
+| Provider sign-up | Work tab, `provider/apply` (5 steps: type, profile, qualifications, ID + references, send) | `providers`, `provider_documents`, `provider_references`, `qualification_types`, `submit_application()` |
+| Provider work | Work tab feed, `provider/job/[id]` (I'm interested) | `nearby_requests()`, `respond_to_request()` |
+| Bookings | Bookings tab, `booking/[id]` (call, start, finish, cancel, rate, report, 1990) | `bookings`, `update_booking()`, `reviews`, `reports` |
+| Reviewer | Account tab > Review provider applications, `admin/[id]` | `admin_review_application()`, document verify / reject |
 
-   ```bash
-   npx expo start
-   ```
+Matching rules live in `provider_matches_request()` in the migration: approved + available provider, right type, request inside their travel radius (PostGIS), gender / language preference, and minimum qualification (qualified caregiver or registered nurse, from **verified** documents only).
 
-In the output, you'll find options to open the app in a
+## Set up (Windows, first time)
 
-- [development build](https://docs.expo.dev/develop/development-builds/introduction/)
-- [Android emulator](https://docs.expo.dev/workflow/android-studio-emulator/)
-- [iOS simulator](https://docs.expo.dev/workflow/ios-simulator/)
-- [Expo Go](https://expo.dev/go), a limited sandbox for trying out app development with Expo
+1. Install [Node.js LTS](https://nodejs.org) and [Git](https://git-scm.com).
+2. Open a terminal in this folder and run `npm install`.
+3. Create a free project at [supabase.com](https://supabase.com). Region: Singapore is closest to Sri Lanka.
+4. In Supabase, open **SQL Editor**, paste all of `supabase/migrations/20261209000000_care_module.sql`, and run it.
+   (Or with the Supabase CLI: `npx supabase link` then `npx supabase db push`.)
+5. Copy `.env.example` to `.env.local` and fill in the two values from **Project Settings > API** (Project URL and publishable key).
+6. For testing, turn off email confirmation: **Authentication > Sign In / Providers > Email > Confirm email** off.
+7. Run `npx expo start`, then press `a` for an Android emulator, or scan the QR code with a development build on your phone.
+   The camera, gallery and location need a development build: `npx eas-cli@latest build --profile development --platform android`.
 
-You can start developing by editing the files inside the **src/app** directory. This project uses [file-based routing](https://docs.expo.dev/router/introduction).
+### Make someone a reviewer
 
-## Get a fresh project
+Sign up in the app first, then in the Supabase SQL editor:
 
-When you're ready, run:
-
-```bash
-npm run reset-project
+```sql
+update public.profiles set is_admin = true where id = (select id from auth.users where email = 'doctor@example.com');
 ```
 
-This command will move the starter code to the **example** directory and create a blank **src/app** directory where you can start developing.
+They will see **Review provider applications** on the Account tab.
 
-### Other setup steps
+## Try the whole flow
 
-- To set up ESLint for linting, run `npx expo lint`, or follow our guide on ["Using ESLint and Prettier"](https://docs.expo.dev/guides/using-eslint/)
-- If you'd like to set up unit testing, follow our guide on ["Unit Testing with Jest"](https://docs.expo.dev/develop/unit-testing/)
-- Learn more about the TypeScript setup in this template in our guide on ["Using TypeScript"](https://docs.expo.dev/guides/typescript/)
+1. Phone A: create an account, Work tab > Start application. Pick Care worker, fill the profile, add an NVQ certificate photo, NIC front/back, selfie, Grama Niladhari certificate and two references, then Send.
+2. Reviewer: Account > Review provider applications > open it, Verify each document, Approve.
+3. Phone B (another account): Find care > A care worker > fill the form > Post request. Use a district within the provider's radius.
+4. Phone A: Work tab shows the request. Open it > I'm interested.
+5. Phone B: open the request > Choose. Both phones now see the booking with names and phone numbers.
+6. Phone A: Start, then Finish. Both sides rate each other.
 
-## Learn more
+## Not built yet
 
-To learn more about developing your project with Expo, look at the following resources:
+Push notifications (lists refresh when you pull down), phone number sign-in with SMS, in-app payment (PayHere), live location during a visit, chat, Sinhala and Tamil screens. See the spec's open questions.
 
-- [Expo documentation](https://docs.expo.dev/): Learn fundamentals, or go into advanced topics with our [guides](https://docs.expo.dev/guides).
-- [Learn Expo tutorial](https://docs.expo.dev/tutorial/introduction/): Follow a step-by-step tutorial where you'll create a project that runs on Android, iOS, and the web.
+## Checks
 
-## Join the community
-
-Join our community of developers creating universal apps.
-
-- [Expo on GitHub](https://github.com/expo/expo): View our open source platform and contribute.
-- [Discord community](https://chat.expo.dev): Chat with Expo users and ask questions.
+```bash
+npx tsc --noEmit      # types
+npx expo export --platform android   # makes sure the Android bundle builds
+```

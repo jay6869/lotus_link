@@ -1,18 +1,31 @@
-import { DarkTheme, DefaultTheme, ThemeProvider } from 'expo-router';
-import * as SplashScreen from 'expo-splash-screen';
-import { useColorScheme } from 'react-native';
+import { Stack } from 'expo-router';
+import { StatusBar } from 'expo-status-bar';
 
-import { AnimatedSplashOverlay } from '@/components/animated-icon';
-import AppTabs from '@/components/app-tabs';
+import { C } from '@/components/ui';
+import { AuthProvider } from '@/lib/auth';
 
-SplashScreen.preventAutoHideAsync();
-
-export default function TabLayout() {
-  const colorScheme = useColorScheme();
+export default function RootLayout() {
   return (
-    <ThemeProvider value={colorScheme === 'dark' ? DarkTheme : DefaultTheme}>
-      <AnimatedSplashOverlay />
-      <AppTabs />
-    </ThemeProvider>
+    <AuthProvider>
+      <StatusBar style="dark" />
+      <Stack
+        screenOptions={{
+          headerStyle: { backgroundColor: C.cream },
+          headerTintColor: C.deepSage,
+          headerTitleStyle: { color: C.dark },
+          contentStyle: { backgroundColor: C.cream },
+        }}>
+        <Stack.Screen name="index" options={{ headerShown: false }} />
+        <Stack.Screen name="sign-in" options={{ headerShown: false }} />
+        <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
+        <Stack.Screen name="request/new" options={{ title: 'Ask for help' }} />
+        <Stack.Screen name="request/[id]" options={{ title: 'Your request' }} />
+        <Stack.Screen name="provider/apply" options={{ title: 'Work with Lotus Link' }} />
+        <Stack.Screen name="provider/job/[id]" options={{ title: 'Care request' }} />
+        <Stack.Screen name="booking/[id]" options={{ title: 'Booking' }} />
+        <Stack.Screen name="admin/index" options={{ title: 'Review applications' }} />
+        <Stack.Screen name="admin/[id]" options={{ title: 'Application' }} />
+      </Stack>
+    </AuthProvider>
   );
 }
