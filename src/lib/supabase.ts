@@ -1,23 +1,27 @@
 import 'expo-sqlite/localStorage/install';
-import { createClient } from '@supabase/supabase-js';
+import { createClient, type SupabaseClient } from '@supabase/supabase-js';
+
+import { createDemoClient } from './demo';
 
 const supabaseUrl = process.env.EXPO_PUBLIC_SUPABASE_URL;
 const supabaseKey = process.env.EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY;
 
-if (!supabaseUrl || !supabaseKey) {
-  throw new Error(
-    'Missing Supabase settings. Copy .env.example to .env.local and fill in EXPO_PUBLIC_SUPABASE_URL and EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY.'
-  );
-}
+/**
+ * Demo mode: with no Supabase settings in .env.local, the app runs on fake
+ * sample data kept in memory (see demo.ts). Nothing is saved and it resets on reload.
+ */
+export const isDemo = !supabaseUrl || !supabaseKey;
 
-export const supabase = createClient(supabaseUrl, supabaseKey, {
-  auth: {
-    storage: localStorage,
-    autoRefreshToken: true,
-    persistSession: true,
-    detectSessionInUrl: false,
-  },
-});
+export const supabase: SupabaseClient = isDemo
+  ? (createDemoClient() as unknown as SupabaseClient)
+  : createClient(supabaseUrl!, supabaseKey!, {
+      auth: {
+        storage: localStorage,
+        autoRefreshToken: true,
+        persistSession: true,
+        detectSessionInUrl: false,
+      },
+    });
 
 /** Turns a Supabase/Postgres error into a sentence for the user. */
 export function errorText(e: unknown): string {

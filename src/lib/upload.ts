@@ -1,6 +1,7 @@
 import * as ImagePicker from 'expo-image-picker';
 
-import { supabase } from './supabase';
+import { rememberDemoFile } from './demo';
+import { isDemo, supabase } from './supabase';
 
 export type PickedFile = { uri: string; mimeType: string; ext: string };
 
@@ -27,8 +28,12 @@ export async function pickPhoto(source: 'camera' | 'library', front = false): Pr
 
 /** Uploads to the private provider-docs bucket under the user's own folder. Returns the storage path. */
 export async function uploadProviderFile(userId: string, file: PickedFile, label: string): Promise<string> {
-  const body = await (await fetch(file.uri)).arrayBuffer();
   const path = `${userId}/${label}-${Date.now()}.${file.ext}`;
+  if (isDemo) {
+    rememberDemoFile(path, file.uri);
+    return path;
+  }
+  const body = await (await fetch(file.uri)).arrayBuffer();
   const { error } = await supabase.storage.from('provider-docs').upload(path, body, { contentType: file.mimeType });
   if (error) throw error;
   return path;

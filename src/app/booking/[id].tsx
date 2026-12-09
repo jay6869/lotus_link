@@ -1,8 +1,8 @@
 import { useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { useCallback, useState } from 'react';
-import { Alert, Linking } from 'react-native';
+import { Linking } from 'react-native';
 
-import { Badge, Button, Card, Choice, ErrorText, Field, H2, KeyValue, Loading, P, Row, Screen } from '@/components/ui';
+import { Badge, Button, notify, Card, Choice, ErrorText, Field, H2, KeyValue, Loading, P, Row, Screen } from '@/components/ui';
 import { useAuth } from '@/lib/auth';
 import {
   BUDGET_UNITS,
@@ -81,7 +81,7 @@ export default function BookingDetail() {
     const { error } = await supabase.from('reports').insert({ booking_id: id, reported_id: other.id, reason: reason.trim() });
     if (error) return setErr(errorText(error));
     setReason('');
-    Alert.alert('Report sent', 'A reviewer will contact you.');
+    notify('Report sent', 'A reviewer will contact you.');
   }
 
   if (!booking || !req || !profile) return <Loading />;

@@ -1,8 +1,7 @@
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { useCallback, useState } from 'react';
-import { Alert } from 'react-native';
 
-import { Badge, Button, Card, Empty, ErrorText, H2, KeyValue, Loading, P, Row, Screen } from '@/components/ui';
+import { Badge, Button, Card, confirm, Empty, ErrorText, H2, KeyValue, Loading, P, Row, Screen } from '@/components/ui';
 import {
   MOBILITY,
   PATTERNS,
@@ -46,36 +45,27 @@ export default function RequestDetail() {
     }, [load])
   );
 
-  function choose(r: Responder) {
-    Alert.alert(`Choose ${r.full_name}?`, 'They will get your phone number and the address. Others will be told the request is filled.', [
-      { text: 'Not yet', style: 'cancel' },
-      {
-        text: 'Choose',
-        onPress: async () => {
-          setBusy(r.response_id);
-          setErr(null);
-          const { data, error } = await supabase.rpc('choose_provider', { p_response: r.response_id });
-          setBusy(null);
-          if (error) return setErr(errorText(error));
-          router.replace(`/booking/${data}`);
-        },
-      },
-    ]);
+  async function choose(r: Responder) {
+    const yes = await confirm(
+      `Choose ${r.full_name}?`,
+      'They will get your phone number and the address. Others will be told the request is filled.',
+      'Choose'
+    );
+    if (!yes) return;
+    setBusy(r.response_id);
+    setErr(null);
+    const { data, error } = await supabase.rpc('choose_provider', { p_response: r.response_id });
+    setBusy(null);
+    if (error) return setErr(errorText(error));
+    router.replace(`/booking/${data}`);
   }
 
-  function cancel() {
-    Alert.alert('Cancel this request?', 'People who responded will see it is cancelled.', [
-      { text: 'Keep it', style: 'cancel' },
-      {
-        text: 'Cancel request',
-        style: 'destructive',
-        onPress: async () => {
-          const { error } = await supabase.from('care_requests').update({ status: 'cancelled' }).eq('id', id);
-          if (error) setErr(errorText(error));
-          load();
-        },
-      },
-    ]);
+  async function cancel() {
+    const yes = await confirm('Cancel this request?', 'People who responded will see it is cancelled.', 'Cancel request');
+    if (!yes) return;
+    const { error } = await supabase.from('care_requests').update({ status: 'cancelled' }).eq('id', id);
+    if (error) setErr(errorText(error));
+    load();
   }
 
   if (!req) return <Loading />;

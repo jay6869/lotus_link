@@ -1,10 +1,10 @@
 import { Image } from 'expo-image';
 import { router, useFocusEffect } from 'expo-router';
 import { useCallback, useState } from 'react';
-import { Alert, Switch, View } from 'react-native';
+import { Switch, View } from 'react-native';
 
 import { LocationPicker, type Place } from '@/components/location-picker';
-import { Badge, Button, C, Card, Choice, ErrorText, Field, H2, KeyValue, Loading, P, Row, Screen, toggleIn } from '@/components/ui';
+import { Badge, Button, notify, C, Card, Choice, ErrorText, Field, H2, KeyValue, Loading, P, Row, Screen, toggleIn } from '@/components/ui';
 import { useAuth } from '@/lib/auth';
 import {
   APPLICATION_STATUS_TEXT,
@@ -186,7 +186,7 @@ export default function Apply() {
     const { error } = await supabase.rpc('submit_application');
     setBusy(false);
     if (error) return setErr(errorText(error));
-    Alert.alert('Application sent', 'We will check your documents and call your references. You will see the result in the Work tab.');
+    notify('Application sent', 'We will check your documents and call your references. You will see the result in the Work tab.');
     router.back();
   }
 

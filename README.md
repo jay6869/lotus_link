@@ -19,7 +19,21 @@ The pharmacy stock finder is on hold and is not in this code yet.
 
 Matching rules live in `provider_matches_request()` in the migration: approved + available provider, right type, request inside their travel radius (PostGIS), gender / language preference, and minimum qualification (qualified caregiver or registered nurse, from **verified** documents only).
 
-## Set up (Windows, first time)
+## Try it without Supabase (demo mode)
+
+If there is no `.env.local`, the app runs in **demo mode** on fake sample data (`src/lib/demo.ts`). Nothing is saved, and everything resets when the app reloads.
+
+1. `npm install`, then `npx expo start`.
+2. Press `w` to open it in your browser, or scan the QR code with **Expo Go** on your phone.
+3. Sign in with any email and password. You are both a family and a reviewer:
+   - **Find care:** your request for "Aachchi" already has 2 people interested. Open it and tap **Choose**.
+   - **Bookings:** a confirmed hospital attendant booking and a completed helper booking (rate it).
+   - **Work:** apply as a provider (any photo works), then **Account → Review provider applications**, verify your own documents and approve yourself. The Work tab then shows nearby requests to respond to.
+   - **Review queue:** two other sample applications (Tharindu, Selvi) to verify or reject.
+
+As soon as you add `.env.local` with real Supabase settings, the app uses Supabase instead.
+
+## Set up with Supabase (Windows, first time)
 
 1. Install [Node.js LTS](https://nodejs.org) and [Git](https://git-scm.com).
 2. Open a terminal in this folder and run `npm install`.

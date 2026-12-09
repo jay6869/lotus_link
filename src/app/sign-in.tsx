@@ -4,7 +4,7 @@ import { useState } from 'react';
 import { View } from 'react-native';
 
 import { Button, C, Choice, ErrorText, Field, H1, P, Screen } from '@/components/ui';
-import { errorText, supabase } from '@/lib/supabase';
+import { errorText, isDemo, supabase } from '@/lib/supabase';
 
 // First build uses email + password. Switch to phone OTP once an SMS provider is set up in Supabase.
 export default function SignIn() {
@@ -56,6 +56,15 @@ export default function SignIn() {
           Find trusted care workers, patient attendants and helpers near you, or sign up to offer care.
         </P>
       </View>
+      {isDemo ? (
+        <View style={{ backgroundColor: '#F8E1DE', borderRadius: 12, padding: 12 }}>
+          <P style={{ color: C.rose, fontWeight: '600' }}>Demo mode</P>
+          <P style={{ color: C.rose }}>
+            Sample people and requests, nothing is saved. Sign in with any email and password. You are a reviewer too, so you can approve
+            your own application.
+          </P>
+        </View>
+      ) : null}
       <Choice
         options={[
           { value: 'sign_in', label: 'Sign in' },
