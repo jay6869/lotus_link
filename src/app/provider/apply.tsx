@@ -1,10 +1,11 @@
 import { Image } from 'expo-image';
 import { router, useFocusEffect } from 'expo-router';
 import { useCallback, useState } from 'react';
-import { Switch, View } from 'react-native';
+import { View } from 'react-native';
 
 import { LocationPicker, type Place } from '@/components/location-picker';
-import { Badge, Button, notify, C, Card, Choice, ErrorText, Field, H2, KeyValue, Loading, P, Row, Screen, toggleIn } from '@/components/ui';
+import { Banner, Button, Card, ChoiceCard, Chips, ErrorText, Field, IconCircle, KeyValue, Loading, notify, Pill, Progress, Row, Screen, Section, T, Toggle, toggleIn } from '@/components/ui';
+import { colors } from '@/theme';
 import { useAuth } from '@/lib/auth';
 import {
   APPLICATION_STATUS_TEXT,
@@ -14,7 +15,11 @@ import {
   PROVIDER_TYPES,
   RADII,
   SERVICES,
+  SERVICE_ICONS,
+  formatWhen,
   isValidNic,
+  nicInfo,
+  typeInfo,
   typeTitle,
   type DocKind,
   type Provider,
@@ -26,7 +31,7 @@ import {
 import { errorText, supabase } from '@/lib/supabase';
 import { pickPhoto, signedUrl, uploadProviderFile } from '@/lib/upload';
 
-const STEPS = ['Type of work', 'Profile', 'Qualifications', 'ID and references', 'Send'];
+const STEPS = ['Type of work', 'About you', 'Qualifications', 'ID and references', 'Check and send'];
 const ID_DOCS: Exclude<DocKind, 'qualification'>[] = ['nic_front', 'nic_back', 'selfie', 'gn_certificate', 'police_clearance'];
 
 type Form = {
@@ -86,7 +91,7 @@ function toForm(p: Provider): Form {
 }
 
 export default function Apply() {
-  const { profile } = useAuth();
+  const { profile, refreshProfile } = useAuth();
   const uid = profile?.id ?? '';
   const [step, setStep] = useState(0);
   const [provider, setProvider] = useState<Provider | null | undefined>(undefined);
@@ -171,6 +176,7 @@ export default function Apply() {
       return false;
     }
     setProvider(data);
+    refreshProfile();
     return true;
   }
 
@@ -186,104 +192,162 @@ export default function Apply() {
     const { error } = await supabase.rpc('submit_application');
     setBusy(false);
     if (error) return setErr(errorText(error));
-    notify('Application sent', 'We will check your documents and call your references. You will see the result in the Work tab.');
+    await refreshProfile();
+    notify('Application sent', 'We will check your documents and call your references, usually within 2 working days. You will get a notification.');
     router.back();
   }
 
   const quals = catalogue.filter((q) => q.counts_for.some((t) => form.types.includes(t)));
   const qualDocs = docs.filter((d) => d.kind === 'qualification');
 
+  const idDone = ID_DOCS.filter((k) => k !== 'police_clearance').every((k) => docs.some((d) => d.kind === k && d.status !== 'rejected'));
+  const needsRefs = form.types.some((t) => t !== 'helper');
+  const checklist = [
+    { ok: form.types.length > 0, label: 'Type of work' },
+    { ok: !!provider && isValidNic(provider.nic) && provider.services.length > 0, label: 'Profile, NIC and services' },
+    { ok: !form.types.includes('care_worker') || qualDocs.some((d) => d.status !== 'rejected' && catalogue.find((q) => q.code === d.qualification_code)?.is_professional), label: form.types.includes('care_worker') ? 'A care or nursing qualification' : 'Qualifications (optional)' },
+    { ok: idDone, label: 'NIC photos, selfie and Grama Niladhari certificate' },
+    { ok: !needsRefs || refs.length >= 2, label: needsRefs ? 'Two references' : 'References (optional)' },
+  ];
+  const nicHint = nicInfo(form.nic);
+
   return (
-    <Screen>
-      <Row>
-        {STEPS.map((s, i) => (
-          <Badge key={s} text={`${i + 1}. ${s}`} tone={i === step ? 'sage' : 'grey'} />
-        ))}
-      </Row>
-      {provider ? (
-        <P muted>
-          Status: {APPLICATION_STATUS_TEXT[provider.status]}
-          {provider.review_note ? ` · Reviewer note: ${provider.review_note}` : ''}
-        </P>
-      ) : null}
-      {locked ? <P muted>Your application is with the reviewers, so it can't be changed right now.</P> : null}
+    <Screen
+      footer={
+        <>
+          <ErrorText text={err} />
+          <Row>
+            {step > 0 ? (
+              <View style={{ flex: 1 }}>
+                <Button title="Back" kind="secondary" onPress={() => { setErr(null); setStep(step - 1); }} />
+              </View>
+            ) : null}
+            <View style={{ flex: 2 }}>
+              {step < STEPS.length - 1 ? (
+                <Button title={locked || step > 1 ? 'Next' : 'Save and continue'} icon="arrow-forward" onPress={next} loading={busy} />
+              ) : provider && (provider.status === 'draft' || provider.status === 'changes_requested') ? (
+                <Button title="Send application" icon="paper-plane" onPress={submit} loading={busy} disabled={!checklist.every((c) => c.ok)} />
+              ) : (
+                <Button title="Done" onPress={() => router.back()} />
+              )}
+            </View>
+          </Row>
+        </>
+      }>
+      <View style={{ gap: 8 }}>
+        <Progress step={step} total={STEPS.length} />
+        <Row style={{ justifyContent: 'space-between' }}>
+          <T v="caption">
+            Step {step + 1} of {STEPS.length}
+          </T>
+          {provider ? <Pill text={APPLICATION_STATUS_TEXT[provider.status]} tone={provider.status === 'approved' ? 'ok' : provider.status === 'changes_requested' ? 'warn' : provider.status === 'draft' ? 'grey' : 'info'} /> : null}
+        </Row>
+        <T v="h1">{STEPS[step]}</T>
+      </View>
+      {provider?.review_note ? <Banner tone="warn" icon="chatbox-ellipses" title="Note from the reviewer" body={provider.review_note} /> : null}
+      {locked ? <Banner tone="info" icon="lock-closed" title="Locked while we review" body="Your application is with the reviewers, so it can't be changed right now." /> : null}
 
       {step === 0 ? (
         <>
-          <H2>What work do you want to do?</H2>
-          {PROVIDER_TYPES.map((t) => {
-            const on = form.types.includes(t.value);
-            return (
-              <Card key={t.value} onPress={locked ? undefined : () => set('types', toggleIn(form.types, t.value))} style={on ? { borderColor: C.sage, borderWidth: 2 } : undefined}>
-                <Row style={{ justifyContent: 'space-between' }}>
-                  <P style={{ fontWeight: '700', fontSize: 17 }}>{t.title}</P>
-                  {on ? <Badge text="Selected" /> : null}
-                </Row>
-                <P muted>{t.blurb}</P>
-                {t.value === 'care_worker' ? <P muted>Needs a care or nursing qualification.</P> : null}
-              </Card>
-            );
-          })}
-          {provider?.status === 'approved' ? (
-            <P muted>Changing your types sends your profile back for a quick review.</P>
-          ) : null}
+          <T color={colors.inkSoft}>Choose all the kinds of work you want. You can change this later.</T>
+          {PROVIDER_TYPES.map((t) => (
+            <ChoiceCard
+              key={t.value}
+              multi
+              icon={t.icon}
+              title={t.title}
+              body={t.value === 'care_worker' ? `${t.blurb} Needs a care or nursing qualification.` : t.blurb}
+              selected={form.types.includes(t.value)}
+              onPress={() => !locked && set('types', toggleIn(form.types, t.value))}
+            />
+          ))}
+          {provider?.status === 'approved' ? <T v="caption">Changing your types sends your profile back for a quick review.</T> : null}
         </>
       ) : null}
 
       {step === 1 ? (
         <>
-          <Field label="NIC number" value={form.nic} onChangeText={(v) => set('nic', v)} autoCapitalize="characters" placeholder="199012345678 or 901234567V" editable={!locked} />
-          <Choice label="Gender" options={GENDERS} value={form.gender} onChange={(v) => !locked && set('gender', v)} />
-          <Field label="Date of birth" value={form.date_of_birth} onChangeText={(v) => set('date_of_birth', v)} placeholder="1990-05-21" editable={!locked} hint="You must be 18 or older." />
-          <Choice label="Languages you speak" options={LANGUAGES} value={form.languages} onChange={(v) => !locked && set('languages', toggleIn(form.languages, v))} />
-          <LocationPicker label="Your district" value={form.place} onChange={(p) => !locked && set('place', p)} />
-          <Field label="Home town" value={form.town} onChangeText={(v) => set('town', v)} editable={!locked} />
-          <Choice
-            label="How far will you travel?"
-            options={RADII.map((r) => ({ value: r, label: `${r} km` }))}
-            value={form.radius_km}
-            onChange={(v) => !locked && set('radius_km', v)}
+          <Field
+            label="NIC number"
+            icon="id-card-outline"
+            value={form.nic}
+            onChangeText={(v) => {
+              set('nic', v);
+              const info = nicInfo(v);
+              if (info) setForm((f) => ({ ...f, nic: v, date_of_birth: f.date_of_birth || info.dob, gender: f.gender ?? info.gender }));
+            }}
+            autoCapitalize="characters"
+            placeholder="199012345678 or 901234567V"
+            editable={!locked}
+            hint={nicHint ? `Born ${nicHint.dob}. Families never see your NIC.` : 'Families never see your NIC.'}
           />
+          <Row style={{ alignItems: 'flex-start' }}>
+            <View style={{ flex: 1 }}>
+              <Field label="Date of birth" value={form.date_of_birth} onChangeText={(v) => set('date_of_birth', v)} placeholder="1990-05-21" editable={!locked} hint="18 or older" />
+            </View>
+            <View style={{ flex: 1 }}>
+              <Chips label="Gender" options={GENDERS} value={form.gender} onChange={(v) => !locked && set('gender', v)} />
+            </View>
+          </Row>
+          <Chips label="Languages you speak" options={LANGUAGES} value={form.languages} onChange={(v) => !locked && set('languages', toggleIn(form.languages, v))} />
+          <LocationPicker label="Where you live" value={form.place} onChange={(p) => !locked && set('place', p)} />
+          <Field label="Home town" icon="home-outline" value={form.town} onChangeText={(v) => set('town', v)} editable={!locked} placeholder="e.g. Nugegoda" />
+          <Chips label="How far will you travel?" options={RADII.map((r) => ({ value: r, label: `${r} km` }))} value={form.radius_km} onChange={(v) => !locked && set('radius_km', v)} />
           {form.types.map((t) => (
-            <Choice
+            <Chips
               key={t}
-              label={`Services (${typeTitle(t)})`}
-              options={SERVICES[t]}
+              label={`Services: ${typeInfo(t).title}`}
+              options={SERVICES[t].map((x) => ({ ...x, icon: SERVICE_ICONS[x.value] }))}
               value={form.services}
               onChange={(v) => !locked && set('services', toggleIn(form.services, v))}
             />
           ))}
-          <Field label="Years of experience" value={form.years_experience} onChangeText={(v) => set('years_experience', v)} keyboardType="number-pad" editable={!locked} />
-          <Field label="About you" value={form.bio} onChangeText={(v) => set('bio', v)} multiline placeholder="Where you have worked, who you have cared for" editable={!locked} />
-          <Row style={{ flexWrap: 'nowrap' }}>
+          <Chips
+            label="Years of experience"
+            options={[...new Set(['0', '1', '2', '3', '5', '8', '10', '15', form.years_experience])]
+              .sort((a, b) => Number(a) - Number(b))
+              .map((y) => ({ value: y, label: y === '0' ? 'New' : `${y} yrs` }))}
+            value={form.years_experience}
+            onChange={(v) => !locked && set('years_experience', v)}
+          />
+          <Field label="About you" value={form.bio} onChangeText={(v) => set('bio', v)} multiline placeholder="Where you have worked and who you have cared for. Families read this first." editable={!locked} />
+          <Row style={{ alignItems: 'flex-start' }}>
             <View style={{ flex: 1 }}>
-              <Field label="Rate per hour (Rs.)" value={form.rate_hour} onChangeText={(v) => set('rate_hour', v)} keyboardType="number-pad" editable={!locked} />
+              <Field label="Rate per hour" prefix="Rs." value={form.rate_hour} onChangeText={(v) => set('rate_hour', v.replace(/\D/g, ''))} keyboardType="number-pad" editable={!locked} />
             </View>
             <View style={{ flex: 1 }}>
-              <Field label="Rate per day (Rs.)" value={form.rate_day} onChangeText={(v) => set('rate_day', v)} keyboardType="number-pad" editable={!locked} />
+              <Field label="Rate per day" prefix="Rs." value={form.rate_day} onChangeText={(v) => set('rate_day', v.replace(/\D/g, ''))} keyboardType="number-pad" editable={!locked} />
             </View>
           </Row>
-          <Row>
-            <Switch value={form.overnight} onValueChange={(v) => {
-                if (!locked) set('overnight', v);
-              }} trackColor={{ true: C.sage }} />
-            <P>Can do overnight</P>
-            <Switch value={form.live_in} onValueChange={(v) => {
-                if (!locked) set('live_in', v);
-              }} trackColor={{ true: C.sage }} />
-            <P>Can live in</P>
-          </Row>
+          <Card>
+            <Row>
+              <T style={{ flex: 1 }}>Can stay overnight</T>
+              <Toggle value={form.overnight} onChange={(v) => {
+                  if (!locked) set('overnight', v);
+                }} />
+            </Row>
+            <Row>
+              <T style={{ flex: 1 }}>Can live in</T>
+              <Toggle value={form.live_in} onChange={(v) => {
+                  if (!locked) set('live_in', v);
+                }} />
+            </Row>
+          </Card>
         </>
       ) : null}
 
       {step === 2 ? (
         <>
-          <H2>Qualifications</H2>
-          <P muted>
-            {form.types.includes('care_worker')
-              ? 'Care workers need at least one care or nursing qualification. Add each certificate with a clear photo.'
-              : 'Optional, but certificates such as first aid earn badges that families look for.'}
-          </P>
+          <Banner
+            tone={form.types.includes('care_worker') ? 'warn' : 'info'}
+            icon="school"
+            title={form.types.includes('care_worker') ? 'Care workers need a qualification' : 'Optional, but earns badges'}
+            body={
+              form.types.includes('care_worker')
+                ? 'Add at least one: NVQ caregiver, SLBFE caregiver course, nursing diploma, BSc Nursing or Nursing Council registration. Take a clear photo of each certificate.'
+                : 'Certificates such as first aid or a driving licence show as badges that families look for.'
+            }
+          />
           {qualDocs.map((d) => (
             <DocCard key={d.id} doc={d} title={catalogue.find((q) => q.code === d.qualification_code)?.name ?? 'Certificate'} onChange={load} locked={locked} />
           ))}
@@ -293,17 +357,24 @@ export default function Apply() {
 
       {step === 3 ? (
         <>
-          <H2>Identity</H2>
-          <P muted>Only Lotus Link reviewers can see these. Families never see your NIC.</P>
+          <Banner tone="info" icon="lock-closed" title="Private to the review team" body="Only Lotus Link reviewers see these. Families see a 'ID verified' badge, never the documents." />
           {ID_DOCS.map((kind) => {
             const existing = docs.filter((d) => d.kind === kind);
+            const has = existing.some((d) => d.status !== 'rejected');
             return (
               <Card key={kind}>
-                <P style={{ fontWeight: '600' }}>{DOC_LABELS[kind]}</P>
+                <Row gap={12}>
+                  <IconCircle name={kind === 'selfie' ? 'happy-outline' : kind === 'gn_certificate' ? 'document-text-outline' : kind === 'police_clearance' ? 'shield-checkmark-outline' : 'id-card-outline'} size={40} bg={has ? colors.okSoft : colors.primarySoft} color={has ? colors.ok : colors.primary} />
+                  <T v="strong" style={{ flex: 1 }}>
+                    {DOC_LABELS[kind]}
+                  </T>
+                  {existing.length ? <DocStatus doc={existing[existing.length - 1]} /> : null}
+                </Row>
+                {kind === 'police_clearance' && !has ? <T v="caption">From the Police Clearance Office (Rs. 5,000, needs a passport). Earns a badge.</T> : null}
                 {existing.map((d) => (
                   <DocCard key={d.id} doc={d} title="" onChange={load} locked={locked} compact />
                 ))}
-                {!locked && existing.every((d) => d.status === 'rejected') ? (
+                {!locked && !has ? (
                   <PhotoButtons
                     front={kind === 'selfie'}
                     onPicked={async (file) => {
@@ -317,23 +388,27 @@ export default function Apply() {
               </Card>
             );
           })}
-          {form.types.some((t) => t !== 'helper') ? (
-            <>
-              <H2>References</H2>
-              <P muted>Two people who have seen your work: a past employer, ward sister or a patient's family.</P>
+          {needsRefs ? (
+            <Section title="References">
+              <T v="small">Two people who have seen your work: a past employer, a ward sister or a patient's family. We will call them.</T>
               {refs.map((r) => (
                 <Card key={r.id}>
-                  <Row style={{ justifyContent: 'space-between' }}>
-                    <P style={{ fontWeight: '600' }}>{r.name}</P>
-                    {r.checked ? <Badge text="Checked" /> : null}
+                  <Row>
+                    <IconCircle name="person" size={38} />
+                    <View style={{ flex: 1 }}>
+                      <T v="strong">{r.name}</T>
+                      <T v="small">
+                        {r.relationship} · {r.phone}
+                      </T>
+                    </View>
+                    {r.checked ? <Pill text="Checked" tone="ok" /> : null}
                   </Row>
-                  <P muted>
-                    {r.relationship} · {r.phone}
-                  </P>
                   {!locked ? (
                     <Button
                       title="Remove"
                       kind="ghost"
+                      size="sm"
+                      full={false}
                       onPress={async () => {
                         await supabase.from('provider_references').delete().eq('id', r.id);
                         load();
@@ -342,44 +417,37 @@ export default function Apply() {
                   ) : null}
                 </Card>
               ))}
-              {!locked ? <AddReference uid={uid} onAdded={load} /> : null}
-            </>
+              {!locked && refs.length < 3 ? <AddReference uid={uid} onAdded={load} /> : null}
+            </Section>
           ) : null}
         </>
       ) : null}
 
       {step === 4 && provider ? (
         <>
-          <H2>Check and send</H2>
-          <Card>
-            <KeyValue k="Work" v={provider.types.map(typeTitle).join(', ')} />
-            <KeyValue k="NIC" v={provider.nic} />
-            <KeyValue k="Area" v={`${provider.town || provider.district}, within ${provider.radius_km} km`} />
-            <KeyValue k="Qualifications" v={String(qualDocs.length)} />
-            <KeyValue k="ID documents" v={ID_DOCS.filter((k) => docs.some((d) => d.kind === k)).map((k) => DOC_LABELS[k]).join(', ')} />
-            <KeyValue k="References" v={String(refs.length)} />
+          <Card style={{ gap: 10 }}>
+            {checklist.map((c) => (
+              <Row key={c.label} gap={10}>
+                <IconCircle name={c.ok ? 'checkmark' : 'ellipse-outline'} size={28} bg={c.ok ? colors.primary : colors.surfaceAlt} color={c.ok ? colors.white : colors.muted} />
+                <T style={{ flex: 1 }} color={c.ok ? colors.ink : colors.danger}>
+                  {c.label}
+                </T>
+              </Row>
+            ))}
           </Card>
-          {provider.status === 'draft' || provider.status === 'changes_requested' ? (
-            <Button title="Send application" onPress={submit} loading={busy} />
-          ) : (
-            <P muted>Status: {APPLICATION_STATUS_TEXT[provider.status]}</P>
-          )}
+          <Card>
+            <KeyValue icon="briefcase-outline" k="Work" v={provider.types.map(typeTitle).join(', ')} />
+            <KeyValue icon="location-outline" k="Area" v={`${provider.town || provider.district}, within ${provider.radius_km} km`} />
+            <KeyValue icon="school-outline" k="Qualifications" v={qualDocs.length ? qualDocs.map((d) => catalogue.find((q) => q.code === d.qualification_code)?.name ?? 'Certificate').join(', ') : 'None added'} />
+            <KeyValue icon="people-outline" k="References" v={String(refs.length)} />
+            {provider.submitted_at && provider.status !== 'draft' ? <KeyValue icon="time-outline" k="Sent" v={formatWhen(provider.submitted_at)} /> : null}
+          </Card>
+          {!checklist.every((c) => c.ok) && (provider.status === 'draft' || provider.status === 'changes_requested') ? (
+            <Banner tone="warn" icon="alert-circle" title="A few things are missing" body="Go back and add the items in red, then send." />
+          ) : null}
+          <T v="caption">By sending, you agree that Lotus Link may check your documents with the issuer and call your references.</T>
         </>
       ) : null}
-
-      <ErrorText text={err} />
-      <Row style={{ flexWrap: 'nowrap' }}>
-        {step > 0 ? (
-          <View style={{ flex: 1 }}>
-            <Button title="Back" kind="secondary" onPress={() => setStep(step - 1)} />
-          </View>
-        ) : null}
-        {step < STEPS.length - 1 ? (
-          <View style={{ flex: 1 }}>
-            <Button title={locked || step > 1 ? 'Next' : 'Save and continue'} onPress={next} loading={busy} />
-          </View>
-        ) : null}
-      </Row>
     </Screen>
   );
 }
@@ -402,13 +470,13 @@ function PhotoButtons({ onPicked, front }: { onPicked: (f: NonNullable<Awaited<R
   }
   return (
     <View style={{ gap: 6 }}>
-      <Row style={{ flexWrap: 'nowrap' }}>
+      <Row>
         <View style={{ flex: 1 }}>
-          <Button title="Take photo" kind="secondary" onPress={() => go('camera')} loading={busy} />
+          <Button title="Take photo" icon="camera-outline" kind="soft" size="md" onPress={() => go('camera')} loading={busy} />
         </View>
         {!front ? (
           <View style={{ flex: 1 }}>
-            <Button title="From gallery" kind="secondary" onPress={() => go('library')} disabled={busy} />
+            <Button title="Gallery" icon="images-outline" kind="soft" size="md" onPress={() => go('library')} disabled={busy} />
           </View>
         ) : null}
       </Row>
@@ -417,26 +485,37 @@ function PhotoButtons({ onPicked, front }: { onPicked: (f: NonNullable<Awaited<R
   );
 }
 
+function DocStatus({ doc }: { doc: ProviderDocument }) {
+  const tone = doc.status === 'verified' ? 'ok' : doc.status === 'rejected' ? 'danger' : 'grey';
+  return <Pill text={{ pending: 'Waiting for review', verified: 'Verified', rejected: 'Rejected' }[doc.status]} tone={tone} icon={doc.status === 'verified' ? 'checkmark' : undefined} />;
+}
+
 function DocCard({ doc, title, onChange, locked, compact }: { doc: ProviderDocument; title: string; onChange: () => void; locked: boolean; compact?: boolean }) {
   const [url, setUrl] = useState<string | null>(null);
-  const tone = doc.status === 'verified' ? 'sage' : doc.status === 'rejected' ? 'danger' : 'grey';
+  const tone = doc.status === 'verified' ? 'ok' : doc.status === 'rejected' ? 'danger' : 'grey';
   const body = (
     <>
-      <Row style={{ justifyContent: 'space-between' }}>
-        {title ? <P style={{ fontWeight: '600', flex: 1 }}>{title}</P> : <View />}
-        <Badge text={{ pending: 'Waiting for review', verified: 'Verified', rejected: 'Rejected' }[doc.status]} tone={tone} />
-      </Row>
-      {doc.institution || doc.year || doc.reference_number ? (
-        <P muted>{[doc.institution, doc.year, doc.reference_number && `No. ${doc.reference_number}`].filter(Boolean).join(' · ')}</P>
+      {!compact ? (
+        <Row style={{ justifyContent: 'space-between' }}>
+          <T v="strong" style={{ flex: 1 }}>
+            {title}
+          </T>
+          <Pill text={{ pending: 'Waiting for review', verified: 'Verified', rejected: 'Rejected' }[doc.status]} tone={tone} />
+        </Row>
       ) : null}
-      {doc.review_note ? <P style={{ color: C.danger }}>{doc.review_note}</P> : null}
-      {url ? <Image source={{ uri: url }} style={{ width: '100%', height: 200, borderRadius: 8 }} contentFit="contain" /> : null}
+      {doc.institution || doc.year || doc.reference_number ? (
+        <T v="small">{[doc.institution, doc.year, doc.reference_number && `No. ${doc.reference_number}`].filter(Boolean).join(' · ')}</T>
+      ) : null}
+      {doc.review_note ? <T v="small" color={colors.danger}>{doc.review_note}</T> : null}
+      {url ? <Image source={{ uri: url }} style={{ width: '100%', height: 200, borderRadius: 12 }} contentFit="contain" /> : null}
       <Row>
-        <Button title={url ? 'Hide' : 'View'} kind="ghost" onPress={async () => setUrl(url ? null : await signedUrl(doc.file_path))} />
+        <Button title={url ? 'Hide' : 'View'} kind="ghost" size="sm" full={false} onPress={async () => setUrl(url ? null : await signedUrl(doc.file_path))} />
         {!locked && doc.status !== 'verified' ? (
           <Button
             title="Remove"
             kind="ghost"
+            size="sm"
+            full={false}
             onPress={async () => {
               await supabase.from('provider_documents').delete().eq('id', doc.id);
               await supabase.storage.from('provider-docs').remove([doc.file_path]);
@@ -459,25 +538,31 @@ function AddQualification({ uid, options, onAdded }: { uid: string; options: Qua
   const q = options.find((o) => o.code === code);
 
   return (
-    <Card>
-      <H2>Add a qualification</H2>
-      <Choice options={options.map((o) => ({ value: o.code, label: o.name }))} value={code} onChange={setCode} />
+    <Card tone="cream" style={{ borderWidth: 1, borderColor: colors.line, gap: 12 }}>
+      <T v="h3">Add a qualification</T>
+      <View style={{ gap: 8 }}>
+        {options.map((o) => (
+          <Button key={o.code} title={o.name} kind={code === o.code ? 'primary' : 'secondary'} size="sm" onPress={() => setCode(code === o.code ? null : o.code)} />
+        ))}
+      </View>
       {q ? (
         <>
-          <P muted>Issued by: {q.issuer}</P>
+          <T v="caption">Issued by: {q.issuer}</T>
           <Field label="Institute" value={institution} onChangeText={setInstitution} placeholder="e.g. Lanka Hospitals Academy" />
-          <Field label="Year" value={year} onChangeText={setYear} keyboardType="number-pad" />
-          <Field
-            label={q.needs_number ? 'Certificate or registration number' : 'Certificate number (if any)'}
-            value={number}
-            onChangeText={setNumber}
-          />
+          <Row style={{ alignItems: 'flex-start' }}>
+            <View style={{ width: 110 }}>
+              <Field label="Year" value={year} onChangeText={(v) => setYear(v.replace(/\D/g, ''))} keyboardType="number-pad" maxLength={4} />
+            </View>
+            <View style={{ flex: 1 }}>
+              <Field label={q.needs_number ? 'Certificate number' : 'Number (if any)'} value={number} onChangeText={setNumber} />
+            </View>
+          </Row>
           <ErrorText text={err} />
           <PhotoButtons
             onPicked={async (file) => {
               setErr(null);
               if (q.needs_number && !number.trim()) {
-                setErr('Please enter the number first.');
+                setErr('Please enter the certificate number first.');
                 return;
               }
               const path = await uploadProviderFile(uid, file, q.code);
@@ -499,7 +584,9 @@ function AddQualification({ uid, options, onAdded }: { uid: string; options: Qua
             }}
           />
         </>
-      ) : null}
+      ) : (
+        <T v="caption">Tap the certificate you have, then add a photo of it.</T>
+      )}
     </Card>
   );
 }
@@ -510,14 +597,17 @@ function AddReference({ uid, onAdded }: { uid: string; onAdded: () => void }) {
   const [phone, setPhone] = useState('');
   const [err, setErr] = useState<string | null>(null);
   return (
-    <Card>
+    <Card tone="cream" style={{ borderWidth: 1, borderColor: colors.line, gap: 12 }}>
+      <T v="h3">Add a reference</T>
       <Field label="Name" value={name} onChangeText={setName} />
       <Field label="How they know you" value={relationship} onChangeText={setRelationship} placeholder="e.g. Ward sister at Asiri Hospital" />
-      <Field label="Phone" value={phone} onChangeText={setPhone} keyboardType="phone-pad" />
+      <Field label="Phone" value={phone} onChangeText={setPhone} keyboardType="phone-pad" maxLength={10} placeholder="07XXXXXXXX" />
       <ErrorText text={err} />
       <Button
         title="Add reference"
+        icon="person-add-outline"
         kind="secondary"
+        size="md"
         onPress={async () => {
           if (!name.trim() || !relationship.trim() || !/^0\d{9}$/.test(phone.trim())) {
             setErr('Enter a name, how they know you, and a 10-digit phone number.');

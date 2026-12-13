@@ -1,5 +1,9 @@
 // Shared constants and row types for the Care module.
-// Keep the values in sync with supabase/migrations/*_care_module.sql.
+// Keep the values in sync with supabase/migrations/*.sql.
+import type { ComponentProps } from 'react';
+import type Ionicons from '@expo/vector-icons/Ionicons';
+
+type IconName = ComponentProps<typeof Ionicons>['name'];
 
 export type ProviderType = 'care_worker' | 'attendant' | 'helper';
 export type ApplicationStatus =
@@ -16,26 +20,49 @@ export type RequestStatus = 'open' | 'filled' | 'cancelled' | 'expired';
 export type ResponseStatus = 'interested' | 'withdrawn' | 'chosen' | 'not_chosen';
 export type BookingStatus = 'confirmed' | 'in_progress' | 'completed' | 'cancelled';
 
-export const PROVIDER_TYPES: { value: ProviderType; title: string; seekerTitle: string; blurb: string }[] = [
+export const PROVIDER_TYPES: {
+  value: ProviderType;
+  title: string;
+  plural: string;
+  seekerTitle: string;
+  short: string;
+  blurb: string;
+  icon: IconName;
+  tint: [string, string];
+}[] = [
   {
     value: 'care_worker',
     title: 'Care worker',
+    plural: 'Care workers',
     seekerTitle: 'A care worker',
+    short: 'Elders, recovery, nursing',
     blurb: 'Trained caregivers and nurses for elders, patients recovering at home, disability and child care.',
+    icon: 'heart',
+    tint: ['#E7EEE1', '#46573E'],
   },
   {
     value: 'attendant',
     title: 'Patient attendant',
+    plural: 'Patient attendants',
     seekerTitle: 'A patient attendant',
+    short: 'Hospital or home bedside',
     blurb: 'Someone to stay with a patient at the hospital bedside or at home, day or night.',
+    icon: 'bed',
+    tint: ['#F9E5E1', '#9A4F48'],
   },
   {
     value: 'helper',
     title: 'Helper',
+    plural: 'Helpers',
     seekerTitle: 'A helper',
+    short: 'Home, errands, driving',
     blurb: 'Help around the house: cleaning, cooking, errands, shopping, clinic visits, moving.',
+    icon: 'home',
+    tint: ['#FCEFD3', '#7A5200'],
   },
 ];
+
+export const typeInfo = (t: ProviderType) => PROVIDER_TYPES.find((p) => p.value === t) ?? PROVIDER_TYPES[0];
 
 export const typeTitle = (t: ProviderType) => PROVIDER_TYPES.find((p) => p.value === t)?.title ?? t;
 
@@ -71,6 +98,34 @@ export const SERVICES: Record<ProviderType, { value: string; label: string }[]> 
     { value: 'gardening', label: 'Gardening' },
     { value: 'driving', label: 'Driving' },
   ],
+};
+
+export const SERVICE_ICONS: Record<string, IconName> = {
+  elder_care: 'people',
+  dementia_care: 'extension-puzzle',
+  post_surgery: 'bandage',
+  bedridden_care: 'bed',
+  disability_care: 'accessibility',
+  child_care: 'happy',
+  medication: 'medkit',
+  wound_care: 'bandage',
+  vitals: 'pulse',
+  palliative: 'flower',
+  hospital_bedside: 'business',
+  home_bedside: 'home',
+  night_stay: 'moon',
+  feeding_toileting: 'restaurant',
+  clinic_escort: 'walk',
+  discharge_help: 'exit',
+  cleaning: 'sparkles',
+  cooking: 'restaurant',
+  laundry: 'shirt',
+  errands: 'bag-handle',
+  pharmacy_runs: 'medical',
+  companionship: 'chatbubbles',
+  moving: 'cube',
+  gardening: 'leaf',
+  driving: 'car',
 };
 
 const ALL_SERVICES = Object.values(SERVICES).flat();
@@ -176,8 +231,107 @@ export const isValidNic = (nic: string) => /^([0-9]{9}[VvXx]|[0-9]{12})$/.test(n
 export const formatLkr = (n?: number | null) =>
   n == null ? '' : 'Rs. ' + n.toLocaleString('en-LK', { maximumFractionDigits: 0 });
 
-export const formatWhen = (iso: string) =>
-  new Date(iso).toLocaleString('en-LK', { weekday: 'short', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' });
+const pad = (n: number) => String(n).padStart(2, '0');
+
+/** "Sat 13 Dec, 9:30 AM". Built by hand so it reads the same on Android, iOS and web. */
+export const formatWhen = (iso: string) => {
+  const d = new Date(iso);
+  const h = d.getHours();
+  return `${WEEKDAYS[d.getDay()]} ${d.getDate()} ${MONTHS[d.getMonth()]}, ${h % 12 || 12}:${pad(d.getMinutes())} ${h < 12 ? 'AM' : 'PM'}`;
+};
+
+export const formatTime = (iso: string) => {
+  const d = new Date(iso);
+  const h = d.getHours();
+  return `${h % 12 || 12}:${pad(d.getMinutes())} ${h < 12 ? 'AM' : 'PM'}`;
+};
+
+export const formatDay = (iso: string) => {
+  const d = new Date(iso);
+  const today = startOfDay(new Date());
+  const diff = Math.round((startOfDay(d).getTime() - today.getTime()) / 86400000);
+  if (diff === 0) return 'Today';
+  if (diff === 1) return 'Tomorrow';
+  if (diff === -1) return 'Yesterday';
+  return `${WEEKDAYS[d.getDay()]} ${d.getDate()} ${MONTHS[d.getMonth()]}`;
+};
+
+/** "just now", "5 min ago", "3 h ago", "2 d ago", then a date. */
+export const timeAgo = (iso: string) => {
+  const s = (Date.now() - new Date(iso).getTime()) / 1000;
+  if (s < 60) return 'just now';
+  if (s < 3600) return `${Math.floor(s / 60)} min ago`;
+  if (s < 86400) return `${Math.floor(s / 3600)} h ago`;
+  if (s < 7 * 86400) return `${Math.floor(s / 86400)} d ago`;
+  const d = new Date(iso);
+  return `${d.getDate()} ${MONTHS[d.getMonth()]}`;
+};
+
+/** "in 3 h", "in 2 days", "expired" for a future time. */
+export const timeLeft = (iso: string) => {
+  const s = (new Date(iso).getTime() - Date.now()) / 1000;
+  if (s <= 0) return 'expired';
+  if (s < 3600) return `${Math.max(1, Math.floor(s / 60))} min left`;
+  if (s < 86400) return `${Math.floor(s / 3600)} h left`;
+  return `${Math.floor(s / 86400)} days left`;
+};
+
+export const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+export const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+
+export const startOfDay = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate());
+
+/** The next 14 days as chips for the request form. */
+export const nextDays = (n = 14) => {
+  const today = startOfDay(new Date());
+  return Array.from({ length: n }, (_, i) => {
+    const d = new Date(today.getTime() + i * 86400000);
+    return {
+      value: d.toISOString(),
+      label: i === 0 ? 'Today' : i === 1 ? 'Tomorrow' : `${WEEKDAYS[d.getDay()]} ${d.getDate()}`,
+    };
+  });
+};
+
+export const START_TIMES = [
+  { value: 6, label: '6 AM' },
+  { value: 7, label: '7 AM' },
+  { value: 8, label: '8 AM' },
+  { value: 9, label: '9 AM' },
+  { value: 10, label: '10 AM' },
+  { value: 12, label: '12 PM' },
+  { value: 14, label: '2 PM' },
+  { value: 16, label: '4 PM' },
+  { value: 18, label: '6 PM' },
+  { value: 20, label: '8 PM' },
+];
+
+/** Short text for how long the job lasts. */
+export const durationText = (r: { pattern: string; hours_per_day: number | null; days: number }) => {
+  const days = r.days > 1 ? `${r.days} days` : '1 day';
+  if (r.pattern === 'daily_hours') return `${r.hours_per_day ? `${r.hours_per_day} h a day` : 'Daily'} · ${days}`;
+  if (r.pattern === 'overnight') return `Overnight · ${r.days > 1 ? `${r.days} nights` : '1 night'}`;
+  if (r.pattern === 'live_in') return `Live-in · ${days}`;
+  return `One visit${r.hours_per_day ? ` · ${r.hours_per_day} h` : ''}`;
+};
+
+/** Rough total for a request: rate × hours × days. */
+export const estimateTotal = (rate: number | null | undefined, unit: string | null | undefined, r: { hours_per_day: number | null; days: number }) => {
+  if (!rate) return null;
+  if (unit === 'hour') return rate * (r.hours_per_day ?? 1) * r.days;
+  if (unit === 'day') return rate * r.days;
+  return rate;
+};
+
+export const rateText = (amount?: number | null, unit?: string | null) =>
+  amount ? `${formatLkr(amount)}${unit === 'hour' ? ' / h' : unit === 'day' ? ' / day' : ''}` : 'Rate to agree';
+
+export const firstName = (name: string) => name.split(' ')[0] ?? name;
+
+export const greeting = () => {
+  const h = new Date().getHours();
+  return h < 12 ? 'Good morning' : h < 17 ? 'Good afternoon' : 'Good evening';
+};
 
 // --- Row types -------------------------------------------------------------
 
@@ -205,6 +359,7 @@ export type Provider = {
   review_note: string | null;
   rating_avg: number;
   rating_count: number;
+  submitted_at: string | null;
 };
 
 export type QualificationType = {
@@ -269,6 +424,7 @@ export type CareRequest = {
   budget_unit: string | null;
   notes: string;
   status: RequestStatus;
+  target_provider_id: string | null;
   expires_at: string;
   created_at: string;
 };
@@ -296,12 +452,13 @@ export type NearbyRequest = Pick<
   | 'notes'
   | 'expires_at'
   | 'created_at'
-> & { distance_km: number; my_response: ResponseStatus | null };
+> & { distance_km: number; my_response: ResponseStatus | null; is_direct: boolean; response_count: number };
 
 export type Responder = {
   response_id: string;
   provider_id: string;
   full_name: string;
+  avatar_url: string | null;
   gender: string | null;
   age: number | null;
   district: string;
@@ -315,10 +472,12 @@ export type Responder = {
   rating_avg: number;
   rating_count: number;
   badges: string[];
+  level: string;
   distance_km: number;
   message: string;
   proposed_rate: number | null;
   status: ResponseStatus;
+  created_at: string;
 };
 
 export type Booking = {
@@ -341,3 +500,163 @@ export const effectiveStatus = (r: Pick<CareRequest, 'status' | 'expires_at'>): 
 
 export const BOOKING_TEXT = { confirmed: 'Confirmed', in_progress: 'In progress', completed: 'Completed', cancelled: 'Cancelled' } as const;
 export const BOOKING_TONE = { confirmed: 'sage', in_progress: 'pink', completed: 'grey', cancelled: 'grey' } as const;
+export const REQUEST_TEXT = { open: 'Looking', filled: 'Booked', cancelled: 'Cancelled', expired: 'Expired' } as const;
+export const REQUEST_TONE = { open: 'info', filled: 'sage', cancelled: 'grey', expired: 'grey' } as const;
+
+export const LEVEL_TEXT: Record<string, string> = { nurse: 'Registered nurse', caregiver: 'Qualified caregiver', any: 'Verified' };
+
+export const REPORT_REASONS = [
+  { value: 'no_show', label: "Didn't come" },
+  { value: 'late', label: 'Very late' },
+  { value: 'unsafe', label: 'Unsafe or rough care' },
+  { value: 'payment', label: 'Payment problem' },
+  { value: 'rude', label: 'Rude or abusive' },
+  { value: 'theft', label: 'Theft or damage' },
+  { value: 'other', label: 'Something else' },
+];
+
+export const CARE_LOG_KINDS: { value: CareLogKind; label: string; icon: IconName; tone: string }[] = [
+  { value: 'note', label: 'Note', icon: 'document-text', tone: 'info' },
+  { value: 'medication', label: 'Medicine', icon: 'medkit', tone: 'pink' },
+  { value: 'meal', label: 'Meal', icon: 'restaurant', tone: 'warn' },
+  { value: 'vitals', label: 'BP / sugar', icon: 'pulse', tone: 'danger' },
+  { value: 'activity', label: 'Activity', icon: 'walk', tone: 'sage' },
+  { value: 'incident', label: 'Incident', icon: 'warning', tone: 'danger' },
+];
+
+// --- v2 rows ---------------------------------------------------------------
+
+export type CareLogKind = 'note' | 'medication' | 'meal' | 'vitals' | 'activity' | 'incident';
+
+/** Public carer card from search_providers(). */
+export type SearchProvider = {
+  id: string;
+  full_name: string;
+  avatar_url: string | null;
+  types: ProviderType[];
+  gender: string | null;
+  age: number | null;
+  district: string;
+  town: string;
+  languages: string[];
+  years_experience: number;
+  bio: string;
+  services: string[];
+  rate_hour: number | null;
+  rate_day: number | null;
+  live_in: boolean;
+  overnight: boolean;
+  available_now: boolean;
+  rating_avg: number;
+  rating_count: number;
+  badges: string[];
+  level: string;
+  distance_km: number | null;
+  completed_jobs: number;
+  is_saved: boolean;
+};
+
+export type ProviderReview = { stars: number; comment: string | null; author: string; created_at: string };
+
+/** One row of my_bookings(). role says which side of the booking I am on. */
+export type MyBooking = {
+  id: string;
+  request_id: string;
+  role: 'family' | 'carer';
+  status: BookingStatus;
+  other_id: string;
+  other_name: string;
+  other_avatar: string | null;
+  provider_type: ProviderType;
+  services: string[];
+  start_at: string;
+  pattern: string;
+  days: number;
+  district: string;
+  setting: string;
+  hospital_name: string | null;
+  agreed_rate: number | null;
+  agreed_unit: string | null;
+  unread: number;
+  last_message: string | null;
+  last_message_at: string | null;
+  created_at: string;
+};
+
+export type AppNotification = {
+  id: string;
+  user_id: string;
+  kind: string;
+  title: string;
+  body: string;
+  link: string | null;
+  read_at: string | null;
+  created_at: string;
+};
+
+export type Message = { id: string; booking_id: string; sender_id: string; body: string; read_at: string | null; created_at: string };
+
+export type CareLog = { id: string; booking_id: string; author_id: string; kind: CareLogKind; body: string; created_at: string };
+
+export type ProviderDashboard = {
+  completed_jobs: number;
+  earned_total: number;
+  earned_month: number;
+  upcoming: number;
+  nearby: number;
+  responses_open: number;
+};
+
+export type AdminStats = {
+  to_review: number;
+  approved: number;
+  open_requests: number;
+  active_bookings: number;
+  completed_bookings: number;
+  open_reports: number;
+};
+
+export const NOTIFICATION_ICONS: Record<string, IconName> = {
+  application: 'shield-checkmark',
+  request: 'megaphone',
+  response: 'hand-left',
+  booked: 'checkmark-circle',
+  filled: 'close-circle',
+  booking: 'calendar',
+  message: 'chatbubble',
+  care_log: 'document-text',
+};
+
+export const HELPLINES = [
+  { label: 'Ambulance (Suwa Seriya)', number: '1990' },
+  { label: 'Police emergency', number: '119' },
+  { label: 'Elders helpline (National Secretariat for Elders)', number: '1929' },
+];
+
+/**
+ * Reads date of birth and gender from a Sri Lankan NIC.
+ * Old: YY + day-of-year + ... + V/X. New: YYYY + day-of-year + ...
+ * Day-of-year counts every year as 366 days; women have 500 added.
+ */
+export function nicInfo(nic: string): { dob: string; gender: 'male' | 'female' } | null {
+  const n = nic.trim().toUpperCase();
+  let year: number;
+  let days: number;
+  if (/^\d{9}[VX]$/.test(n)) {
+    year = 1900 + Number(n.slice(0, 2));
+    days = Number(n.slice(2, 5));
+  } else if (/^\d{12}$/.test(n)) {
+    year = Number(n.slice(0, 4));
+    days = Number(n.slice(4, 7));
+  } else return null;
+  const gender = days > 500 ? 'female' : 'male';
+  if (days > 500) days -= 500;
+  if (days < 1 || days > 366) return null;
+  const lens = [31, 29, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
+  let m = 0;
+  while (days > lens[m]) {
+    days -= lens[m];
+    m++;
+  }
+  return { dob: `${year}-${String(m + 1).padStart(2, '0')}-${String(days).padStart(2, '0')}`, gender };
+}

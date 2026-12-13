@@ -44,3 +44,13 @@ export async function signedUrl(path: string): Promise<string | null> {
   const { data } = await supabase.storage.from('provider-docs').createSignedUrl(path, 60 * 10);
   return data?.signedUrl ?? null;
 }
+
+/** Uploads a profile photo to the public avatars bucket and returns its URL. */
+export async function uploadAvatar(userId: string, file: PickedFile): Promise<string> {
+  if (isDemo) return file.uri;
+  const path = `${userId}/avatar-${Date.now()}.${file.ext}`;
+  const body = await (await fetch(file.uri)).arrayBuffer();
+  const { error } = await supabase.storage.from('avatars').upload(path, body, { contentType: file.mimeType, upsert: true });
+  if (error) throw error;
+  return supabase.storage.from('avatars').getPublicUrl(path).data.publicUrl;
+}

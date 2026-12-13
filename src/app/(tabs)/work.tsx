@@ -1,134 +1,173 @@
-import { router, useFocusEffect } from 'expo-router';
-import { useCallback, useState } from 'react';
-import { Switch } from 'react-native';
+import { router } from 'expo-router';
+import { useState } from 'react';
+import { View } from 'react-native';
 
-import { Badge, Button, C, Card, Empty, H2, P, Row, Screen } from '@/components/ui';
+import { JobCard, TabHeader } from '@/components/care-cards';
+import { Banner, Button, Card, Chips, EmptyState, KeyValue, Loading, Pill, Row, Screen, Segmented, T, Toggle } from '@/components/ui';
 import { useAuth } from '@/lib/auth';
-import {
-  APPLICATION_STATUS_TEXT,
-  BUDGET_UNITS,
-  PATTERNS,
-  formatLkr,
-  formatWhen,
-  labelOf,
-  serviceLabel,
-  typeTitle,
-  type NearbyRequest,
-  type Provider,
-} from '@/lib/care';
+import { APPLICATION_STATUS_TEXT, PROVIDER_TYPES, formatWhen, typeInfo, type NearbyRequest, type Provider, type ProviderType } from '@/lib/care';
+import { must, useData } from '@/lib/hooks';
 import { supabase } from '@/lib/supabase';
+import { colors } from '@/theme';
+
+type Sort = 'near' | 'new' | 'pay';
 
 export default function Work() {
-  const { profile } = useAuth();
-  const [provider, setProvider] = useState<Provider | null | undefined>(undefined);
-  const [jobs, setJobs] = useState<NearbyRequest[]>([]);
-  const [refreshing, setRefreshing] = useState(false);
+  const { profile, refreshProfile } = useAuth();
+  const uid = profile?.id ?? null;
+  const [tab, setTab] = useState<'open' | 'offered'>('open');
+  const [type, setType] = useState<ProviderType | 'all'>('all');
+  const [sort, setSort] = useState<Sort>('near');
 
-  const load = useCallback(async () => {
-    if (!profile) return;
-    setRefreshing(true);
-    const { data } = await supabase.from('providers').select('*').eq('id', profile.id).maybeSingle();
-    setProvider(data);
-    if (data?.status === 'approved') {
-      const { data: rows } = await supabase.rpc('nearby_requests');
-      setJobs((rows as NearbyRequest[]) ?? []);
-    }
-    setRefreshing(false);
-  }, [profile]);
-
-  useFocusEffect(
-    useCallback(() => {
-      load();
-    }, [load])
+  const { data, setData, refreshing, refresh } = useData<{ provider: Provider | null; jobs: NearbyRequest[] }>(
+    async () => {
+      const p = must(await supabase.from('providers').select('*').eq('id', uid).maybeSingle()) as Provider | null;
+      const jobs = p?.status === 'approved' ? (must(await supabase.rpc('nearby_requests')) as NearbyRequest[]) : [];
+      return { provider: p, jobs };
+    },
+    [uid],
+    { live: uid }
   );
 
+  if (!data) return <Loading />;
+  const p = data.provider;
+
+  if (!p || p.status !== 'approved') {
+    const steps = [
+      { done: !!p, label: 'Fill in your profile and type of work' },
+      { done: !!p && p.status !== 'draft', label: 'Add NIC, selfie, Grama Niladhari certificate and qualifications' },
+      { done: !!p && ['submitted', 'under_review'].includes(p.status), label: 'Send for review' },
+      { done: false, label: 'Get approved and see jobs near you' },
+    ];
+    return (
+      <Screen edges={['top']} refreshing={refreshing} onRefresh={refresh}>
+        <TabHeader title="Jobs" />
+        {p?.status === 'changes_requested' ? <Banner tone="warn" icon="alert-circle" title="Changes needed" body={p.review_note ?? 'Open your application to see what to fix.'} /> : null}
+        {p?.status === 'rejected' || p?.status === 'suspended' ? (
+          <Banner tone="danger" icon="close-circle" title={APPLICATION_STATUS_TEXT[p.status]} body={p.review_note ?? 'Contact support if you think this is a mistake.'} />
+        ) : null}
+        <Card>
+          <T v="h2">{p ? APPLICATION_STATUS_TEXT[p.status] : 'Work with Lotus Link'}</T>
+          <T v="small">
+            {p?.status === 'submitted' || p?.status === 'under_review'
+              ? `Sent ${p.submitted_at ? formatWhen(p.submitted_at) : ''}. We check documents and call your references, usually within 2 working days.`
+              : 'Care workers, patient attendants and helpers can apply. Once approved you get alerts for requests near you and choose the ones you want.'}
+          </T>
+          <View style={{ gap: 10, marginTop: 6 }}>
+            {steps.map((s, i) => (
+              <Row key={i} gap={10}>
+                <View
+                  style={{
+                    width: 26,
+                    height: 26,
+                    borderRadius: 13,
+                    backgroundColor: s.done ? colors.primary : colors.surfaceAlt,
+                    borderWidth: s.done ? 0 : 1.5,
+                    borderColor: colors.lineStrong,
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                  }}>
+                  <T v="caption" color={s.done ? colors.white : colors.muted}>
+                    {s.done ? '✓' : i + 1}
+                  </T>
+                </View>
+                <T v="body" style={{ flex: 1 }} color={s.done ? colors.ink : colors.inkSoft}>
+                  {s.label}
+                </T>
+              </Row>
+            ))}
+          </View>
+        </Card>
+        <Button title={p ? 'Open my application' : 'Start my application'} icon="document-text" onPress={() => router.push('/provider/apply')} />
+        <Card tone="cream" style={{ borderWidth: 1, borderColor: colors.line }}>
+          <T v="h3">What you need</T>
+          <KeyValue icon="id-card-outline" k="Identity" v="NIC (front and back) and a selfie" />
+          <KeyValue icon="document-outline" k="Character" v="Grama Niladhari character certificate" />
+          <KeyValue icon="school-outline" k="Care workers" v="A care or nursing qualification, such as NVQ Level 3 or 4" />
+          <KeyValue icon="people-outline" k="References" v="Two people who have seen your work" />
+          <KeyValue icon="shield-checkmark-outline" k="Optional" v="Police clearance certificate, for an extra badge" />
+        </Card>
+        {p?.status === 'approved' ? null : (
+          <Button
+            title="Back to family mode"
+            kind="ghost"
+            onPress={async () => {
+              await supabase.from('profiles').update({ mode: 'family' }).eq('id', uid);
+              await refreshProfile();
+              router.replace('/(tabs)');
+            }}
+          />
+        )}
+      </Screen>
+    );
+  }
+
   async function setAvailable(v: boolean) {
-    setProvider((p) => (p ? { ...p, available_now: v } : p));
-    await supabase.from('providers').update({ available_now: v }).eq('id', profile!.id);
-    load();
+    setData({ ...data!, provider: { ...p!, available_now: v } });
+    await supabase.from('providers').update({ available_now: v }).eq('id', p!.id);
+    refresh();
   }
 
-  if (provider === undefined) return <Screen>{null}</Screen>;
-
-  if (provider === null) {
-    return (
-      <Screen>
-        <H2>Offer care with Lotus Link</H2>
-        <P>
-          Care workers, patient attendants and helpers can sign up, add their qualifications and get verified. Once approved,
-          you will see care requests near you and choose the ones you want.
-        </P>
-        <Card>
-          <P>You will need:</P>
-          <P muted>• Your NIC (front and back) and a selfie</P>
-          <P muted>• A Grama Niladhari character certificate</P>
-          <P muted>• Certificates such as NVQ Caregiver, Diploma in Nursing, BSc Nursing or Nursing Council registration (care workers)</P>
-          <P muted>• Two references (care workers and patient attendants)</P>
-        </Card>
-        <Button title="Start application" onPress={() => router.push('/provider/apply')} />
-      </Screen>
-    );
-  }
-
-  if (provider.status !== 'approved') {
-    const tone = provider.status === 'changes_requested' ? 'warn' : provider.status === 'rejected' || provider.status === 'suspended' ? 'danger' : 'sage';
-    const canEdit = provider.status === 'draft' || provider.status === 'changes_requested';
-    return (
-      <Screen refreshing={refreshing} onRefresh={load}>
-        <Card>
-          <Row style={{ justifyContent: 'space-between' }}>
-            <H2>Your application</H2>
-            <Badge text={APPLICATION_STATUS_TEXT[provider.status]} tone={tone} />
-          </Row>
-          <P muted>{provider.types.map(typeTitle).join(', ') || 'No type chosen yet'}</P>
-          {provider.review_note ? <P>Reviewer note: {provider.review_note}</P> : null}
-          {provider.status === 'submitted' || provider.status === 'under_review' ? (
-            <P muted>We check documents and call references, usually within 3 working days.</P>
-          ) : null}
-        </Card>
-        <Button title={canEdit ? 'Continue application' : 'View application'} onPress={() => router.push('/provider/apply')} />
-      </Screen>
-    );
-  }
+  const myTypes = PROVIDER_TYPES.filter((t) => p.types.includes(t.value));
+  let list = data.jobs.filter((j) => (tab === 'offered' ? j.my_response === 'interested' : j.my_response !== 'interested'));
+  if (type !== 'all') list = list.filter((j) => j.provider_type === type);
+  list = [...list].sort((a, b) =>
+    Number(b.is_direct) - Number(a.is_direct) ||
+    (sort === 'near' ? a.distance_km - b.distance_km : sort === 'new' ? (a.created_at < b.created_at ? 1 : -1) : (b.budget_amount ?? 0) - (a.budget_amount ?? 0))
+  );
+  const offered = data.jobs.filter((j) => j.my_response === 'interested').length;
 
   return (
-    <Screen refreshing={refreshing} onRefresh={load}>
-      <Card>
-        <Row style={{ justifyContent: 'space-between' }}>
-          <H2>Available for work</H2>
-          <Switch value={provider.available_now} onValueChange={setAvailable} trackColor={{ true: C.sage }} />
-        </Row>
-        <P muted>
-          {provider.types.map(typeTitle).join(', ')} · within {provider.radius_km} km of {provider.town || provider.district}
-        </P>
-        <Button title="Edit my profile" kind="secondary" onPress={() => router.push('/provider/apply')} />
-      </Card>
-
-      <H2>Requests near you</H2>
-      {!provider.available_now ? (
-        <Empty title="You are not available" body="Turn on availability to see new requests." />
-      ) : jobs.length === 0 ? (
-        <Empty title="Nothing nearby right now" body="Pull down to refresh. Requests that match your work types and area show up here." />
+    <Screen edges={['top']} refreshing={refreshing} onRefresh={refresh}>
+      <TabHeader
+        title="Jobs near you"
+        subtitle={`Within ${p.radius_km} km of ${p.town || p.district}`}
+        right={
+          <Row gap={6}>
+            <Pill text={p.available_now ? 'On' : 'Off'} tone={p.available_now ? 'ok' : 'grey'} />
+            <Toggle value={p.available_now} onChange={setAvailable} label="Available for new jobs" />
+          </Row>
+        }
+      />
+      <Segmented
+        options={[
+          { value: 'open', label: 'Open requests', count: data.jobs.length - offered },
+          { value: 'offered', label: 'My offers', count: offered },
+        ]}
+        value={tab}
+        onChange={setTab}
+      />
+      {myTypes.length > 1 ? (
+        <Chips
+          scroll
+          options={[{ value: 'all' as const, label: 'All types' }, ...myTypes.map((t) => ({ value: t.value, label: t.plural, icon: typeInfo(t.value).icon }))]}
+          value={type}
+          onChange={setType}
+        />
+      ) : null}
+      <Chips
+        scroll
+        options={[
+          { value: 'near' as Sort, label: 'Nearest', icon: 'navigate-outline' as const },
+          { value: 'new' as Sort, label: 'Newest', icon: 'time-outline' as const },
+          { value: 'pay' as Sort, label: 'Best pay', icon: 'cash-outline' as const },
+        ]}
+        value={sort}
+        onChange={setSort}
+      />
+      {!p.available_now ? <Banner tone="warn" icon="moon" title="You are off" body="You can still see requests, but you won't get new alerts until you turn availability on." /> : null}
+      {list.length ? (
+        list.map((j) => <JobCard key={j.id} j={j} />)
       ) : (
-        jobs.map((j) => (
-          <Card key={j.id} onPress={() => router.push(`/provider/job/${j.id}`)}>
-            <Row style={{ justifyContent: 'space-between' }}>
-              <P style={{ fontWeight: '700' }}>{typeTitle(j.provider_type)}</P>
-              <Row>
-                {j.urgency === 'asap' ? <Badge text="Urgent" tone="danger" /> : null}
-                {j.my_response === 'interested' ? <Badge text="You responded" /> : null}
-              </Row>
-            </Row>
-            <P>{j.services.map(serviceLabel).join(', ')}</P>
-            <P muted>
-              {j.distance_km} km · {j.setting === 'hospital' ? j.hospital_name : j.district} · {formatWhen(j.start_at)}
-            </P>
-            <P muted>
-              {labelOf(PATTERNS, j.pattern)}, {j.days} day(s)
-              {j.budget_amount ? ` · ${formatLkr(j.budget_amount)} ${labelOf(BUDGET_UNITS, j.budget_unit)}` : ''}
-            </P>
-          </Card>
-        ))
+        <Card>
+          <EmptyState
+            icon={tab === 'offered' ? 'hand-left-outline' : 'notifications-outline'}
+            title={tab === 'offered' ? 'No open offers' : 'No requests near you right now'}
+            body={tab === 'offered' ? 'When you offer to help on a request, it shows here until the family decides.' : 'We will alert you when a family nearby needs help. You can widen your travel distance in your profile.'}
+            action={tab === 'offered' ? undefined : 'Edit my carer profile'}
+            onAction={() => router.push('/provider/apply')}
+          />
+        </Card>
       )}
     </Screen>
   );

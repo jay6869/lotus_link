@@ -1,13 +1,17 @@
 import { Image } from 'expo-image';
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { useCallback, useState } from 'react';
-import { Linking, Switch } from 'react-native';
+import { Linking, View } from 'react-native';
 
-import { Badge, Button, C, Card, ErrorText, Field, H2, KeyValue, Loading, P, Row, Screen } from '@/components/ui';
+import { Avatar, Button, Card, ErrorText, Field, KeyValue, Loading, Pill, Row, Screen, Section, T, Toggle } from '@/components/ui';
+import { colors } from '@/theme';
 import {
   APPLICATION_STATUS_TEXT,
   DOC_LABELS,
+  LANGUAGES,
   formatLkr,
+  labelOf,
+  nicInfo,
   serviceLabel,
   typeTitle,
   type ApplicationStatus,
@@ -66,71 +70,77 @@ export default function ReviewApplication() {
   if (!p) return <Loading />;
   const age = p.date_of_birth ? Math.floor((Date.now() - new Date(p.date_of_birth).getTime()) / 3.15576e10) : null;
 
+  const fromNic = nicInfo(p.nic);
+  const nicMismatch = fromNic && p.date_of_birth && fromNic.dob !== p.date_of_birth;
   return (
     <Screen>
       <Card>
-        <Row style={{ justifyContent: 'space-between' }}>
-          <H2>{p.profile.full_name}</H2>
-          <Badge text={APPLICATION_STATUS_TEXT[p.status]} />
+        <Row gap={12}>
+          <Avatar name={p.profile.full_name} size={56} />
+          <View style={{ flex: 1 }}>
+            <T v="h2">{p.profile.full_name}</T>
+            <T v="small">{p.types.map(typeTitle).join(', ')}</T>
+          </View>
+          <Pill text={APPLICATION_STATUS_TEXT[p.status]} tone={p.status === 'approved' ? 'ok' : 'warn'} />
         </Row>
-        <KeyValue k="Work" v={p.types.map(typeTitle).join(', ')} />
-        <KeyValue k="NIC" v={p.nic} />
-        <KeyValue k="Gender, age" v={[p.gender, age ? `${age} yrs` : ''].filter(Boolean).join(', ')} />
-        <KeyValue k="Phone" v={p.profile.phone} />
-        <KeyValue k="Area" v={`${p.town ? p.town + ', ' : ''}${p.district}, ${p.radius_km} km`} />
-        <KeyValue k="Languages" v={p.languages.join(', ')} />
-        <KeyValue k="Experience" v={`${p.years_experience} years`} />
-        <KeyValue k="Services" v={p.services.map(serviceLabel).join(', ')} />
-        <KeyValue k="Rates" v={[p.rate_hour ? `${formatLkr(p.rate_hour)}/h` : '', p.rate_day ? `${formatLkr(p.rate_day)}/day` : ''].filter(Boolean).join(' · ')} />
-        <KeyValue k="About" v={p.bio} />
-        {p.profile.phone ? <Button title="Call provider" kind="ghost" onPress={() => Linking.openURL(`tel:${p.profile.phone}`)} /> : null}
+        <KeyValue icon="id-card-outline" k="NIC" v={p.nic} />
+        {nicMismatch ? <T v="small" color={colors.danger}>Date of birth does not match the NIC ({fromNic.dob}). Check the NIC photo.</T> : null}
+        <KeyValue icon="person-outline" k="Gender, age" v={[p.gender, age ? `${age} yrs` : ''].filter(Boolean).join(', ')} />
+        <KeyValue icon="call-outline" k="Phone" v={p.profile.phone} />
+        <KeyValue icon="location-outline" k="Area" v={`${p.town ? p.town + ', ' : ''}${p.district}, travels ${p.radius_km} km`} />
+        <KeyValue icon="chatbubbles-outline" k="Languages" v={p.languages.map((l) => labelOf(LANGUAGES, l)).join(', ')} />
+        <KeyValue icon="time-outline" k="Experience" v={`${p.years_experience} years`} />
+        <KeyValue icon="list-outline" k="Services" v={p.services.map(serviceLabel).join(', ')} />
+        <KeyValue icon="cash-outline" k="Rates" v={[p.rate_hour ? `${formatLkr(p.rate_hour)}/h` : '', p.rate_day ? `${formatLkr(p.rate_day)}/day` : ''].filter(Boolean).join(' · ')} />
+        <KeyValue icon="document-text-outline" k="About" v={p.bio} />
+        {p.profile.phone ? <Button title="Call carer" icon="call-outline" kind="soft" size="md" onPress={() => Linking.openURL(`tel:${p.profile.phone}`)} /> : null}
       </Card>
 
-      <H2>Documents</H2>
-      {docs.length === 0 ? <P muted>No documents uploaded.</P> : null}
-      {docs.map((d) => (
-        <DocReview
-          key={d.id}
-          doc={d}
-          title={d.kind === 'qualification' ? catalogue.find((q) => q.code === d.qualification_code)?.name ?? 'Qualification' : DOC_LABELS[d.kind]}
-          onChange={load}
-        />
-      ))}
+      <Section title={`Documents (${docs.filter((d) => d.status === 'verified').length}/${docs.length} verified)`}>
+        {docs.length === 0 ? <T v="small">No documents uploaded.</T> : null}
+        {docs.map((d) => (
+          <DocReview
+            key={d.id}
+            doc={d}
+            title={d.kind === 'qualification' ? catalogue.find((q) => q.code === d.qualification_code)?.name ?? 'Qualification' : DOC_LABELS[d.kind]}
+            onChange={load}
+          />
+        ))}
+      </Section>
 
-      <H2>References</H2>
-      {refs.length === 0 ? <P muted>None given.</P> : null}
-      {refs.map((r) => (
-        <Card key={r.id}>
-          <P style={{ fontWeight: '600' }}>{r.name}</P>
-          <P muted>
-            {r.relationship} · {r.phone}
-          </P>
-          <Row>
-            <Button title="Call" kind="ghost" onPress={() => Linking.openURL(`tel:${r.phone}`)} />
-            <Switch
-              value={r.checked}
-              trackColor={{ true: C.sage }}
-              onValueChange={async (v) => {
-                await supabase.from('provider_references').update({ checked: v }).eq('id', r.id);
-                load();
-              }}
-            />
-            <P>Checked</P>
-          </Row>
-        </Card>
-      ))}
+      <Section title="References">
+        {refs.length === 0 ? <T v="small">None given.</T> : null}
+        {refs.map((r) => (
+          <Card key={r.id}>
+            <T v="strong">{r.name}</T>
+            <T v="small">
+              {r.relationship} · {r.phone}
+            </T>
+            <Row>
+              <Button title="Call" icon="call-outline" kind="soft" size="sm" full={false} onPress={() => Linking.openURL(`tel:${r.phone}`)} />
+              <View style={{ flex: 1 }} />
+              <T v="small">Checked</T>
+              <Toggle value={r.checked} onChange={async (v) => {
+                  await supabase.from('provider_references').update({ checked: v }).eq('id', r.id);
+                  load();
+                }} />
+            </Row>
+          </Card>
+        ))}
+      </Section>
 
-      <H2>Decision</H2>
-      <Field label="Note to the provider" value={note} onChangeText={setNote} multiline placeholder="Needed for changes, rejection or suspension" />
-      <ErrorText text={err} />
-      {p.status === 'submitted' ? <Button title="Start review" kind="secondary" onPress={() => decide('under_review')} loading={busy} /> : null}
-      <Button title="Approve" onPress={() => decide('approved')} loading={busy} />
-      <Button title="Ask for changes" kind="secondary" onPress={() => decide('changes_requested')} disabled={busy} />
-      {p.status === 'approved' ? (
-        <Button title="Suspend" kind="danger" onPress={() => decide('suspended')} disabled={busy} />
-      ) : (
-        <Button title="Reject" kind="danger" onPress={() => decide('rejected')} disabled={busy} />
-      )}
+      <Section title="Decision">
+        <Field label="Note to the carer" value={note} onChangeText={setNote} multiline placeholder="Needed for changes, rejection or suspension" />
+        <ErrorText text={err} />
+        {p.status === 'submitted' ? <Button title="Start review" kind="secondary" onPress={() => decide('under_review')} loading={busy} /> : null}
+        {p.status !== 'approved' ? <Button title="Approve" icon="checkmark-circle" onPress={() => decide('approved')} loading={busy} /> : null}
+        <Button title="Ask for changes" kind="secondary" onPress={() => decide('changes_requested')} disabled={busy} />
+        {p.status === 'approved' ? (
+          <Button title="Suspend" kind="danger" onPress={() => decide('suspended')} disabled={busy} />
+        ) : (
+          <Button title="Reject" kind="danger" onPress={() => decide('rejected')} disabled={busy} />
+        )}
+      </Section>
     </Screen>
   );
 }
@@ -147,18 +157,24 @@ function DocReview({ doc, title, onChange }: { doc: ProviderDocument; title: str
   return (
     <Card>
       <Row style={{ justifyContent: 'space-between' }}>
-        <P style={{ fontWeight: '600', flex: 1 }}>{title}</P>
-        <Badge text={doc.status} tone={doc.status === 'verified' ? 'sage' : doc.status === 'rejected' ? 'danger' : 'grey'} />
+        <T v="strong" style={{ flex: 1 }}>
+          {title}
+        </T>
+        <Pill text={{ pending: 'Pending', verified: 'Verified', rejected: 'Rejected' }[doc.status]} tone={doc.status === 'verified' ? 'ok' : doc.status === 'rejected' ? 'danger' : 'grey'} />
       </Row>
       {doc.institution || doc.year || doc.reference_number ? (
-        <P muted>{[doc.institution, doc.year, doc.reference_number && `No. ${doc.reference_number}`].filter(Boolean).join(' · ')}</P>
+        <T v="small">{[doc.institution, doc.year, doc.reference_number && `No. ${doc.reference_number}`].filter(Boolean).join(' · ')}</T>
       ) : null}
       {url ? <Image source={{ uri: url }} style={{ width: '100%', height: 260, borderRadius: 8 }} contentFit="contain" /> : null}
-      <Button title={url ? 'Hide' : 'View document'} kind="ghost" onPress={async () => setUrl(url ? null : await signedUrl(doc.file_path))} />
+      <Button title={url ? 'Hide' : 'View document'} icon="eye-outline" kind="ghost" size="sm" full={false} onPress={async () => setUrl(url ? null : await signedUrl(doc.file_path))} />
       <Field label="Reason if rejecting" value={note} onChangeText={setNote} />
-      <Row style={{ flexWrap: 'nowrap' }}>
-        <Button title="Verify" onPress={() => set('verified')} />
-        <Button title="Reject" kind="secondary" onPress={() => set('rejected')} />
+      <Row>
+        <View style={{ flex: 1 }}>
+          <Button title="Verify" icon="checkmark" size="md" onPress={() => set('verified')} />
+        </View>
+        <View style={{ flex: 1 }}>
+          <Button title="Reject" kind="danger" size="md" onPress={() => set('rejected')} />
+        </View>
       </Row>
     </Card>
   );

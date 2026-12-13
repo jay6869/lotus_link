@@ -2,7 +2,7 @@
   "expo": {
     "name": "Lotus Link",
     "slug": "lotus-link",
-    "version": "0.1.0",
+    "version": "0.2.0",
     "orientation": "portrait",
     "icon": "./assets/images/icon.png",
     "scheme": "lotuslink",
@@ -17,7 +17,9 @@
         "foregroundImage": "./assets/images/android-icon-foreground.png",
         "monochromeImage": "./assets/images/android-icon-monochrome.png"
       },
-      "predictiveBackGestureEnabled": false
+      "predictiveBackGestureEnabled": false,
+      "versionCode": 2,
+      "softwareKeyboardLayoutMode": "resize"
     },
     "web": {
       "output": "single",
