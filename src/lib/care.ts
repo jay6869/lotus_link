@@ -273,7 +273,8 @@ export const timeLeft = (iso: string) => {
   if (s <= 0) return 'expired';
   if (s < 3600) return `${Math.max(1, Math.floor(s / 60))} min left`;
   if (s < 86400) return `${Math.floor(s / 3600)} h left`;
-  return `${Math.floor(s / 86400)} days left`;
+  const days = Math.floor(s / 86400);
+  return `${days} ${days === 1 ? 'day' : 'days'} left`;
 };
 
 export const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
@@ -327,6 +328,22 @@ export const rateText = (amount?: number | null, unit?: string | null) =>
   amount ? `${formatLkr(amount)}${unit === 'hour' ? ' / h' : unit === 'day' ? ' / day' : ''}` : 'Rate to agree';
 
 export const firstName = (name: string) => name.split(' ')[0] ?? name;
+
+/** "1 review", "6 reviews". */
+export const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
+
+/** "Today, 4:52 PM". */
+export const whenText = (iso: string) => `${formatDay(iso)}, ${formatTime(iso)}`;
+
+/** Services as one readable line, with the full list for screen readers. */
+export const serviceSummary = (services: string[], max = 2) => {
+  const names = services.map(serviceLabel);
+  const more = names.length - max;
+  return {
+    text: names.slice(0, max).join(' · ') + (more > 0 ? ` · +${more} more` : ''),
+    full: names.join(', '),
+  };
+};
 
 export const greeting = () => {
   const h = new Date().getHours();
@@ -499,7 +516,8 @@ export const effectiveStatus = (r: Pick<CareRequest, 'status' | 'expires_at'>): 
   r.status === 'open' && new Date(r.expires_at) < new Date() ? 'expired' : r.status;
 
 export const BOOKING_TEXT = { confirmed: 'Confirmed', in_progress: 'In progress', completed: 'Completed', cancelled: 'Cancelled' } as const;
-export const BOOKING_TONE = { confirmed: 'sage', in_progress: 'pink', completed: 'grey', cancelled: 'grey' } as const;
+export const BOOKING_TONE = { confirmed: 'sage', in_progress: 'ok', completed: 'grey', cancelled: 'grey' } as const;
+export const BOOKING_ICON = { confirmed: 'checkmark', in_progress: 'radio-button-on', completed: 'checkmark-done', cancelled: 'close' } as const;
 export const REQUEST_TEXT = { open: 'Looking', filled: 'Booked', cancelled: 'Cancelled', expired: 'Expired' } as const;
 export const REQUEST_TONE = { open: 'info', filled: 'sage', cancelled: 'grey', expired: 'grey' } as const;
 
@@ -617,14 +635,14 @@ export type AdminStats = {
 };
 
 export const NOTIFICATION_ICONS: Record<string, IconName> = {
-  application: 'shield-checkmark',
-  request: 'megaphone',
-  response: 'hand-left',
-  booked: 'checkmark-circle',
-  filled: 'close-circle',
-  booking: 'calendar',
-  message: 'chatbubble',
-  care_log: 'document-text',
+  application: 'shield-checkmark-outline',
+  request: 'megaphone-outline',
+  response: 'hand-left-outline',
+  booked: 'checkmark-circle-outline',
+  filled: 'close-circle-outline',
+  booking: 'calendar-outline',
+  message: 'chatbubble-outline',
+  care_log: 'document-text-outline',
 };
 
 export const HELPLINES = [

@@ -1,4 +1,6 @@
-import { Card, Screen, Section, T } from '@/components/ui';
+import { View } from 'react-native';
+
+import { Group, Screen, T } from '@/components/ui';
 import { colors } from '@/theme';
 
 const POINTS: { title: string; body: string }[] = [
@@ -28,13 +30,16 @@ export default function Privacy() {
   return (
     <Screen>
       <T color={colors.inkSoft}>Lotus Link only asks for what is needed to match care safely. Here is what happens to your information.</T>
-      {POINTS.map((p) => (
-        <Section key={p.title} title={p.title}>
-          <Card>
+      <Group>
+        {POINTS.map((p) => (
+          <View key={p.title} style={{ padding: 16, gap: 6 }}>
+            <T v="h3" header>
+              {p.title}
+            </T>
             <T color={colors.inkSoft}>{p.body}</T>
-          </Card>
-        </Section>
-      ))}
+          </View>
+        ))}
+      </Group>
       <T v="caption">This is a summary. The full privacy policy will be published before launch.</T>
     </Screen>
   );

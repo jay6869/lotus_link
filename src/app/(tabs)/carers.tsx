@@ -2,16 +2,28 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import { useState } from 'react';
 import { Pressable, TextInput, View } from 'react-native';
 
-import { CarerCard, TabHeader } from '@/components/care-cards';
-import { Button, Card, Chips, EmptyState, IconButton, Loading, Row, Screen, T } from '@/components/ui';
+import { CarerRow, TabHeader } from '@/components/care-cards';
+import { DistrictList } from '@/components/location-picker';
+import { Button, Chips, EmptyState, ErrorState, Group, Loading, notify, Row, ScreenList, Sheet, T, TextLink, Toggle } from '@/components/ui';
 import { useAuth } from '@/lib/auth';
-import { DISTRICTS, GENDERS, LANGUAGES, PROVIDER_TYPES, type ProviderType, type SearchProvider } from '@/lib/care';
+import { GENDERS, LANGUAGES, PROVIDER_TYPES, labelOf, plural, type ProviderType, type SearchProvider } from '@/lib/care';
+import { setSaved } from '@/lib/favourites';
 import { must, useData } from '@/lib/hooks';
 import { supabase } from '@/lib/supabase';
-import { colors, fonts, radius, shadow } from '@/theme';
+import { colors, fonts, radius } from '@/theme';
 
 type Filters = { district: string | null; gender: string | null; language: string | null; minRating: number; availableOnly: boolean };
 const noFilters: Filters = { district: null, gender: null, language: null, minRating: 0, availableOnly: false };
+
+function summary(f: Filters) {
+  return [
+    f.district,
+    f.gender ? labelOf(GENDERS, f.gender) : null,
+    f.language ? `Speaks ${labelOf(LANGUAGES, f.language)}` : null,
+    f.minRating ? `${f.minRating}+ stars` : null,
+    f.availableOnly ? 'Available now' : null,
+  ].filter(Boolean) as string[];
+}
 
 export default function Carers() {
   const { profile } = useAuth();
@@ -20,9 +32,9 @@ export default function Carers() {
   const [submitted, setSubmitted] = useState('');
   const [filters, setFilters] = useState<Filters>(noFilters);
   const [open, setOpen] = useState(false);
-  const active = [filters.district, filters.gender, filters.language, filters.minRating > 0, filters.availableOnly].filter(Boolean).length;
+  const active = summary(filters);
 
-  const { data, setData, refreshing, refresh } = useData<SearchProvider[]>(
+  const { data, setData, error, refreshing, refresh, reload } = useData<SearchProvider[]>(
     async () =>
       must(
         await supabase.rpc('search_providers', {
@@ -38,29 +50,41 @@ export default function Carers() {
   );
 
   async function toggleSave(c: SearchProvider) {
-    setData((list) => list?.map((x) => (x.id === c.id ? { ...x, is_saved: !x.is_saved } : x)));
-    if (c.is_saved) await supabase.from('favourites').delete().eq('user_id', profile!.id).eq('provider_id', c.id);
-    else await supabase.from('favourites').insert({ provider_id: c.id });
+    const save = !c.is_saved;
+    setData((list) => list?.map((x) => (x.id === c.id ? { ...x, is_saved: save } : x)));
+    const problem = await setSaved(profile!.id, c.id, save);
+    if (problem) {
+      // Undo the heart. A second tap while saving is simply ignored.
+      setData((list) => list?.map((x) => (x.id === c.id ? { ...x, is_saved: !save } : x)));
+      if (problem !== 'busy') notify(save ? 'Not saved' : 'Not removed', problem);
+    }
   }
 
+  if (!data && error) return <ErrorState message={error} onRetry={reload} />;
+
   const list = (data ?? []).filter((c) => !filters.availableOnly || c.available_now);
+  const clearAll = () => {
+    setFilters(noFilters);
+    setSubmitted('');
+    setQuery('');
+    setType('all');
+  };
 
-  return (
-    <Screen edges={['top']} refreshing={refreshing} onRefresh={refresh}>
-      <TabHeader title="Find a carer" subtitle={`${data?.length ?? '…'} verified carers`} />
-
-      <Row gap={10}>
-        <View style={[{ flex: 1, flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: colors.surface, borderRadius: radius.pill, paddingHorizontal: 16 }, shadow]}>
+  const header = (
+    <>
+      <TabHeader title="Find a carer" subtitle={data ? `${plural(list.length, 'approved carer')}${active.length ? ' match your filters' : ''}` : 'Loading carers…'} />
+      <Row gap={8}>
+        <View style={{ flex: 1, flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: colors.surface, borderRadius: radius.pill, borderWidth: 1, borderColor: colors.control, paddingLeft: 14, paddingRight: 6, minHeight: 48 }}>
           <Ionicons name="search" size={18} color={colors.muted} />
           <TextInput
             value={query}
             onChangeText={setQuery}
             onSubmitEditing={() => setSubmitted(query.trim())}
             returnKeyType="search"
-            placeholder="Name, town or service (e.g. dementia)"
-            placeholderTextColor="#A8A39A"
-            accessibilityLabel="Search carers"
-            style={{ flex: 1, paddingVertical: 13, fontFamily: fonts.regular, fontSize: 15, color: colors.ink, minWidth: 0 }}
+            placeholder="Search carers"
+            placeholderTextColor={colors.placeholder}
+            accessibilityLabel="Search carers by name, town or service"
+            style={[fonts.regular, { flex: 1, paddingVertical: 12, fontSize: 16, color: colors.ink, minWidth: 0 }]}
           />
           {query ? (
             <Pressable
@@ -69,93 +93,127 @@ export default function Carers() {
                 setSubmitted('');
               }}
               hitSlop={8}
-              accessibilityLabel="Clear search">
-              <Ionicons name="close-circle" size={18} color={colors.muted} />
+              accessibilityRole="button"
+              accessibilityLabel="Clear search"
+              style={{ padding: 8 }}>
+              <Ionicons name="close-circle" size={20} color={colors.muted} />
             </Pressable>
           ) : null}
         </View>
-        <IconButton name="options-outline" label="Filters" badge={active} onPress={() => setOpen(!open)} bg={open ? colors.primary : colors.surface} color={open ? colors.white : colors.ink} size={48} />
+        <Button
+          title={active.length ? `Filters (${active.length})` : 'Filters'}
+          icon="options-outline"
+          kind={active.length ? 'soft' : 'secondary'}
+          size="md"
+          full={false}
+          onPress={() => setOpen(true)}
+          accessibilityLabel={active.length ? `Filters, ${active.length} on` : 'Filters'}
+        />
       </Row>
-
       <Chips
         scroll
-        options={[{ value: 'all' as const, label: 'All', icon: 'apps' as const }, ...PROVIDER_TYPES.map((t) => ({ value: t.value, label: t.plural, icon: t.icon }))]}
+        options={[{ value: 'all' as const, label: 'All types' }, ...PROVIDER_TYPES.map((t) => ({ value: t.value, label: t.plural }))]}
         value={type}
         onChange={setType}
       />
-
-      {open ? (
-        <Card style={{ gap: 14 }}>
-          <Chips
-            label="District"
-            scroll
-            options={[{ value: '', label: 'Anywhere' }, ...DISTRICTS.map((d) => ({ value: d.name, label: d.name }))]}
-            value={filters.district ?? ''}
-            onChange={(v) => setFilters({ ...filters, district: v || null })}
-          />
-          <Chips
-            label="Gender"
-            options={[{ value: '', label: 'Any' }, ...GENDERS]}
-            value={filters.gender ?? ''}
-            onChange={(v) => setFilters({ ...filters, gender: v || null })}
-          />
-          <Chips
-            label="Speaks"
-            options={[{ value: '', label: 'Any' }, ...LANGUAGES]}
-            value={filters.language ?? ''}
-            onChange={(v) => setFilters({ ...filters, language: v || null })}
-          />
-          <Chips
-            label="Rating"
-            options={[
-              { value: 0, label: 'Any' },
-              { value: 4, label: '4+ stars' },
-              { value: 4.5, label: '4.5+ stars' },
-            ]}
-            value={filters.minRating}
-            onChange={(v) => setFilters({ ...filters, minRating: v })}
-          />
-          <Chips
-            options={[{ value: 'on', label: 'Available now only', icon: 'ellipse' as const }]}
-            value={filters.availableOnly ? ['on'] : []}
-            onChange={() => setFilters({ ...filters, availableOnly: !filters.availableOnly })}
-          />
-          <Row>
-            <View style={{ flex: 1 }}>
-              <Button title="Clear" kind="secondary" size="md" onPress={() => setFilters(noFilters)} />
-            </View>
-            <View style={{ flex: 1 }}>
-              <Button title={`Show ${list.length}`} size="md" onPress={() => setOpen(false)} />
-            </View>
-          </Row>
-        </Card>
+      {active.length ? (
+        <Row style={{ justifyContent: 'space-between', alignItems: 'flex-start' }} gap={12}>
+          <T v="small" style={{ flex: 1 }}>
+            {active.join(' · ')}
+          </T>
+          <TextLink title="Clear" accessibilityLabel="Clear filters" onPress={() => setFilters(noFilters)} />
+        </Row>
       ) : null}
+    </>
+  );
 
+  return (
+    <>
       {!data ? (
-        <Loading />
-      ) : list.length ? (
-        list.map((c) => <CarerCard key={c.id} c={c} onToggleSave={() => toggleSave(c)} />)
+        <View style={{ flex: 1 }}>
+          <Loading label="Loading carers" />
+        </View>
       ) : (
-        <Card>
-          <EmptyState
-            icon="search"
-            title="No carers match"
-            body="Try another type or fewer filters. You can also post a request and let carers nearby come to you."
-            action="Clear filters"
-            onAction={() => {
-              setFilters(noFilters);
-              setSubmitted('');
-              setQuery('');
-              setType('all');
-            }}
-          />
-        </Card>
+        <ScreenList
+          tab
+          data={list}
+          keyExtractor={(c) => c.id}
+          inset={80}
+          refreshing={refreshing}
+          onRefresh={refresh}
+          header={header}
+          renderItem={(c) => <CarerRow c={c} onToggleSave={() => toggleSave(c)} />}
+          empty={
+            <Group>
+              <EmptyState
+                icon="search"
+                title="No carers match"
+                body="Try another type or fewer filters. You can also post a request and let carers nearby come to you."
+                action="Clear search and filters"
+                onAction={clearAll}
+              />
+            </Group>
+          }
+          footer={
+            list.length ? (
+              <T v="caption" center>
+                Only approved carers are listed. Surnames are shortened for privacy.
+              </T>
+            ) : null
+          }
+        />
       )}
-      {data?.length ? (
-        <T v="caption" center>
-          Showing verified carers only. Names are shortened until you book.
-        </T>
+      {open ? (
+        <FilterSheet
+          value={filters}
+          onClose={() => setOpen(false)}
+          onApply={(f) => {
+            setFilters(f);
+            setOpen(false);
+          }}
+        />
       ) : null}
-    </Screen>
+    </>
+  );
+}
+
+/** Mounted only while open, so it always starts from the applied filters. */
+function FilterSheet({ value, onClose, onApply }: { value: Filters; onClose: () => void; onApply: (f: Filters) => void }) {
+  const [draft, setDraft] = useState<Filters>(value);
+  const set = (patch: Partial<Filters>) => setDraft((d) => ({ ...d, ...patch }));
+
+  return (
+    <Sheet
+      visible
+      onClose={onClose}
+      title="Filters"
+      headerAction={<TextLink title="Reset" accessibilityLabel="Reset filters" onPress={() => setDraft(noFilters)} />}
+      footer={<Button title="Show carers" onPress={() => onApply(draft)} />}>
+      <View style={{ gap: 10 }}>
+        <T v="label">District</T>
+        <DistrictList value={draft.district} onChange={(district) => set({ district })} anyLabel="Anywhere" />
+      </View>
+      <Chips label="Carer's gender" options={[{ value: '', label: 'Any' }, ...GENDERS]} value={draft.gender ?? ''} onChange={(v) => set({ gender: v || null })} />
+      <Chips label="Speaks" options={[{ value: '', label: 'Any' }, ...LANGUAGES]} value={draft.language ?? ''} onChange={(v) => set({ language: v || null })} />
+      <Chips
+        label="Rating"
+        options={[
+          { value: 0, label: 'Any' },
+          { value: 4, label: '4+ stars' },
+          { value: 4.5, label: '4.5+ stars' },
+        ]}
+        value={draft.minRating}
+        onChange={(v) => set({ minRating: v })}
+      />
+      <Group>
+        <Row style={{ padding: 16 }} gap={12}>
+          <View style={{ flex: 1 }}>
+            <T v="body">Available now only</T>
+            <T v="small">Hide carers who are busy at the moment.</T>
+          </View>
+          <Toggle value={draft.availableOnly} onChange={(v) => set({ availableOnly: v })} label="Available now only" />
+        </Row>
+      </Group>
+    </Sheet>
   );
 }

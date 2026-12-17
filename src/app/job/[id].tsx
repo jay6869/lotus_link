@@ -1,9 +1,10 @@
+import Ionicons from '@expo/vector-icons/Ionicons';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
-import { View } from 'react-native';
+import { Pressable, View } from 'react-native';
 
-import { MetaLine, ServiceTags } from '@/components/care-cards';
-import { Banner, Button, Card, confirm, EmptyState, ErrorText, Field, IconCircle, KeyValue, Loading, Pill, Row, Screen, Section, T } from '@/components/ui';
+import { ServiceTags } from '@/components/care-cards';
+import { Banner, Button, confirm, EmptyState, ErrorState, ErrorText, Field, Group, KeyValue, Loading, Pill, Row, Screen, Section, T, UrgentLabel } from '@/components/ui';
 import { useAuth } from '@/lib/auth';
 import {
   BUDGET_UNITS,
@@ -15,12 +16,13 @@ import {
   formatLkr,
   formatWhen,
   labelOf,
+  plural,
   timeAgo,
   timeLeft,
   typeInfo,
   type NearbyRequest,
 } from '@/lib/care';
-import { useData } from '@/lib/hooks';
+import { must, useData } from '@/lib/hooks';
 import { errorText, supabase } from '@/lib/supabase';
 import { colors } from '@/theme';
 
@@ -34,10 +36,11 @@ export default function Job() {
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
 
-  const { data: job, reload } = useData<NearbyRequest | null>(
+  const { data: job, error, reload } = useData<NearbyRequest | null>(
     async () => {
-      const { data } = await supabase.rpc('nearby_requests');
-      const found = ((data as NearbyRequest[]) ?? []).find((r) => r.id === id) ?? null;
+      // A failed load shows "Try again"; only a successful load that lacks the job means it closed.
+      const list = (must(await supabase.rpc('nearby_requests')) as NearbyRequest[] | null) ?? [];
+      const found = list.find((r) => r.id === id) ?? null;
       if (!found) {
         // Maybe the family already chose me.
         const { data: b } = await supabase.from('bookings').select('id').eq('request_id', id).maybeSingle();
@@ -49,13 +52,14 @@ export default function Job() {
     { live: profile?.id ?? null }
   );
 
-  if (job === undefined) return <Loading />;
+  if (job === undefined && error) return <ErrorState message={error} onRetry={reload} />;
+  if (job === undefined) return <Loading label="Loading request" />;
   if (job === null) {
     return (
       <Screen>
-        <Card>
+        <Group>
           <EmptyState icon="hourglass-outline" title="This request is no longer open" body="The family may have chosen someone, cancelled it, or it expired." action="See other requests" onAction={() => router.replace('/work')} />
-        </Card>
+        </Group>
       </Screen>
     );
   }
@@ -63,93 +67,119 @@ export default function Job() {
   const t = typeInfo(job.provider_type);
   const responded = job.my_response === 'interested';
   const total = estimateTotal(rate ? Number(rate) : job.budget_amount, job.budget_unit, job);
+  const pay = job.budget_amount ? `${formatLkr(job.budget_amount)} ${labelOf(BUDGET_UNITS, job.budget_unit)}` : 'No budget given. Offer your rate.';
 
   async function respond() {
+    if (busy) return;
     setErr(null);
     setBusy(true);
-    const { error } = await supabase.rpc('respond_to_request', { p_request: id, p_message: message.trim(), p_rate: rate ? Number(rate) : null });
+    const { error: e } = await supabase.rpc('respond_to_request', { p_request: id, p_message: message.trim(), p_rate: rate ? Number(rate) : null });
     setBusy(false);
-    if (error) return setErr(errorText(error));
+    if (e) return setErr(errorText(e));
     reload();
   }
 
   async function withdraw() {
+    if (busy) return;
     if (!(await confirm('Take back your offer?', 'The family will no longer see you for this request.', 'Take back'))) return;
+    setErr(null);
     setBusy(true);
-    await supabase.rpc('withdraw_response', { p_request: id });
+    const { error: e } = await supabase.rpc('withdraw_response', { p_request: id });
     setBusy(false);
+    if (e) return setErr(errorText(e));
     reload();
   }
 
+  const person = [job.patient_age ? `${job.patient_age} years` : null, labelOf(GENDERS, job.patient_gender)].filter(Boolean).join(', ') || 'Household help';
+
   return (
     <Screen
+      keyboard
       footer={
-        responded ? (
-          <Button title="Take back my offer" kind="secondary" onPress={withdraw} loading={busy} />
-        ) : (
-          <>
-            <ErrorText text={err} />
-            <Button title="I can help" icon="hand-left" onPress={respond} loading={busy} />
-          </>
-        )
+        <>
+          <ErrorText text={err} />
+          {responded ? <Button title="Take back my offer" kind="secondary" onPress={withdraw} loading={busy} /> : <Button title="I can help" icon="hand-left-outline" onPress={respond} loading={busy} />}
+        </>
       }>
-      <Card>
-        <Row gap={6} wrap>
-          {job.is_direct ? <Pill text="The family asked for you" tone="sage" icon="star" /> : null}
-          {job.urgency === 'asap' ? <Pill text="Urgent" tone="danger" icon="flash" /> : null}
-          <Pill text={`${job.response_count} offered`} tone="grey" icon="people" />
-          <Pill text={timeLeft(job.expires_at)} tone="info" icon="hourglass-outline" />
+      <View style={{ gap: 6 }}>
+        <Row gap={8} wrap>
+          {job.urgency === 'asap' ? <UrgentLabel /> : null}
+          {job.is_direct ? <Pill text="The family asked for you" tone="sage" icon="star-outline" /> : null}
+          <T v="caption">
+            {timeLeft(job.expires_at)} · {plural(job.response_count, 'offer')} so far
+          </T>
         </Row>
-        <Row gap={12}>
-          <IconCircle name={t.icon} size={50} bg={t.tint[0]} color={t.tint[1]} />
-          <View style={{ flex: 1 }}>
-            <T v="h2">{t.title}</T>
-            <T v="caption">Posted {timeAgo(job.created_at)}</T>
-          </View>
-        </Row>
-        <ServiceTags services={job.services} max={6} />
-        <View style={{ gap: 8, marginTop: 4 }}>
-          <MetaLine icon="calendar-outline" text={formatWhen(job.start_at)} color={colors.ink} />
-          <MetaLine icon="time-outline" text={durationText(job)} color={colors.ink} />
-          <MetaLine icon="location-outline" text={`${job.setting === 'hospital' ? `${job.hospital_name}, ` : ''}${job.district} · ${job.distance_km} km from you`} color={colors.ink} />
-          <MetaLine icon="cash-outline" text={job.budget_amount ? `${formatLkr(job.budget_amount)} ${labelOf(BUDGET_UNITS, job.budget_unit)}` : 'No budget given, offer your rate'} color={colors.ink} />
-        </View>
-      </Card>
+        <T v="title" header>
+          {t.title} {job.setting === 'hospital' ? 'at a hospital' : 'at home'}
+        </T>
+        <T v="small">Posted {timeAgo(job.created_at)}</T>
+      </View>
 
-      <Section title="About the person">
-        <Card>
-          <KeyValue icon="person-outline" k="Person" v={[job.patient_age ? `${job.patient_age} years` : null, labelOf(GENDERS, job.patient_gender)].filter(Boolean).join(', ') || 'Household help'} />
-          <KeyValue icon="accessibility-outline" k="Mobility" v={labelOf(MOBILITY, job.mobility)} />
-          <KeyValue icon="medical-outline" k="Condition" v={job.condition} />
-          <KeyValue icon="ribbon-outline" k="Needs" v={job.min_qualification !== 'any' ? labelOf(MIN_QUALIFICATION, job.min_qualification) : ''} />
-          <KeyValue icon="document-text-outline" k="Family's notes" v={job.notes} />
-        </Card>
-        <T v="caption">You will see the name, address and phone number only if the family chooses you.</T>
+      <Group>
+        <View style={{ padding: 16 }}>
+          <KeyValue icon="calendar-outline" k="Starts" v={formatWhen(job.start_at)} />
+        </View>
+        <View style={{ padding: 16 }}>
+          <KeyValue icon="time-outline" k="How long" v={durationText(job)} />
+        </View>
+        <View style={{ padding: 16 }}>
+          <KeyValue icon="location-outline" k="Distance" v={`${job.setting === 'hospital' ? `${job.hospital_name}, ` : ''}${job.district} · ${job.distance_km} km from you`} />
+        </View>
+        <View style={{ padding: 16 }}>
+          <KeyValue icon="cash-outline" k="Family's budget" v={pay} />
+        </View>
+      </Group>
+
+      <Section title="Care needed">
+        <ServiceTags services={job.services} max={job.services.length} />
+        <Group>
+          {[
+            { icon: 'person-outline' as const, k: 'Person', v: person },
+            { icon: 'accessibility-outline' as const, k: 'Mobility', v: labelOf(MOBILITY, job.mobility) },
+            { icon: 'medical-outline' as const, k: 'Condition', v: job.condition },
+            { icon: 'ribbon-outline' as const, k: 'Needs', v: job.min_qualification !== 'any' ? labelOf(MIN_QUALIFICATION, job.min_qualification) : '' },
+            { icon: 'document-text-outline' as const, k: "Family's notes", v: job.notes },
+          ]
+            .filter((x) => x.v)
+            .map((x) => (
+              <View key={x.k} style={{ padding: 16 }}>
+                <KeyValue icon={x.icon} k={x.k} v={x.v} />
+              </View>
+            ))}
+        </Group>
+        <Row gap={8} style={{ alignItems: 'flex-start' }}>
+          <Ionicons name="lock-closed-outline" size={16} color={colors.muted} style={{ marginTop: 2 }} />
+          <T v="caption" style={{ flex: 1 }}>
+            You will see the name, address and phone number only if the family chooses you.
+          </T>
+        </Row>
       </Section>
 
       {responded ? (
-        <Banner
-          tone="ok"
-          icon="checkmark-circle"
-          title="You offered to help"
-          body="The family can see your profile now. If they choose you, you get a notification and the booking appears in Bookings."
-        />
+        <Banner tone="ok" icon="checkmark-circle-outline" title="You offered to help" body="The family can see your profile now. If they choose you, you get a notification and the booking appears in Bookings." />
       ) : (
         <Section title="Your offer">
+          <Field label="Message to the family (optional)" value={message} onChangeText={setMessage} multiline placeholder="Say when you can come and your experience with this kind of care." />
+          <View style={{ gap: 8 }}>
+            <T v="caption">Add a sentence</T>
+            <Group>
+              {QUICK.map((q) => (
+                <Pressable
+                  key={q}
+                  onPress={() => setMessage((m) => (m ? `${m} ${q}` : q))}
+                  accessibilityRole="button"
+                  accessibilityLabel={`Add: ${q}`}
+                  style={({ pressed }) => [{ flexDirection: 'row', gap: 12, alignItems: 'center', minHeight: 48, paddingHorizontal: 16, paddingVertical: 10 }, pressed && { backgroundColor: colors.pressed }]}>
+                  <Ionicons name="add-circle-outline" size={20} color={colors.primary} />
+                  <T v="body" style={{ flex: 1 }}>
+                    {q}
+                  </T>
+                </Pressable>
+              ))}
+            </Group>
+          </View>
           <Field
-            label="Message to the family"
-            value={message}
-            onChangeText={setMessage}
-            multiline
-            placeholder="Say when you can come and your experience with this kind of care."
-          />
-          <Row gap={6} wrap>
-            {QUICK.map((q) => (
-              <Button key={q} title={q} kind="soft" size="sm" full={false} onPress={() => setMessage((m) => (m ? `${m} ${q}` : q))} />
-            ))}
-          </Row>
-          <Field
-            label={`Your rate ${labelOf(BUDGET_UNITS, job.budget_unit ?? 'day')}`}
+            label={`Your rate ${labelOf(BUDGET_UNITS, job.budget_unit ?? 'day')} (optional)`}
             prefix="Rs."
             value={rate}
             onChangeText={(v) => setRate(v.replace(/\D/g, ''))}

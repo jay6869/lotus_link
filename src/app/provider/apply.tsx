@@ -1,10 +1,11 @@
 import { Image } from 'expo-image';
+import Ionicons from '@expo/vector-icons/Ionicons';
 import { router, useFocusEffect } from 'expo-router';
 import { useCallback, useState } from 'react';
-import { View } from 'react-native';
+import { Pressable, View } from 'react-native';
 
 import { LocationPicker, type Place } from '@/components/location-picker';
-import { Banner, Button, Card, ChoiceCard, Chips, ErrorText, Field, IconCircle, KeyValue, Loading, notify, Pill, Progress, Row, Screen, Section, T, Toggle, toggleIn } from '@/components/ui';
+import { Banner, Button, Card, ChoiceCard, Chips, confirm, ErrorText, Field, Group, KeyValue, Loading, notify, Pill, Row, Screen, Section, StepHeader, T, Toggle, toggleIn } from '@/components/ui';
 import { colors } from '@/theme';
 import { useAuth } from '@/lib/auth';
 import {
@@ -15,7 +16,6 @@ import {
   PROVIDER_TYPES,
   RADII,
   SERVICES,
-  SERVICE_ICONS,
   formatWhen,
   isValidNic,
   nicInfo,
@@ -123,7 +123,7 @@ export default function Apply() {
     }, [load])
   );
 
-  if (provider === undefined) return <Loading />;
+  if (provider === undefined) return <Loading label="Loading your application" />;
 
   const locked = provider != null && ['submitted', 'under_review', 'rejected', 'suspended'].includes(provider.status);
   const set = <K extends keyof Form>(k: K, v: Form[K]) => setForm((f) => ({ ...f, [k]: v }));
@@ -216,17 +216,24 @@ export default function Apply() {
       footer={
         <>
           <ErrorText text={err} />
-          <Row>
+          <Row gap={12}>
             {step > 0 ? (
               <View style={{ flex: 1 }}>
-                <Button title="Back" kind="secondary" onPress={() => { setErr(null); setStep(step - 1); }} />
+                <Button
+                  title="Back"
+                  kind="secondary"
+                  onPress={() => {
+                    setErr(null);
+                    setStep(step - 1);
+                  }}
+                />
               </View>
             ) : null}
             <View style={{ flex: 2 }}>
               {step < STEPS.length - 1 ? (
                 <Button title={locked || step > 1 ? 'Next' : 'Save and continue'} icon="arrow-forward" onPress={next} loading={busy} />
               ) : provider && (provider.status === 'draft' || provider.status === 'changes_requested') ? (
-                <Button title="Send application" icon="paper-plane" onPress={submit} loading={busy} disabled={!checklist.every((c) => c.ok)} />
+                <Button title="Send application" icon="paper-plane-outline" onPress={submit} loading={busy} disabled={!checklist.every((c) => c.ok)} />
               ) : (
                 <Button title="Done" onPress={() => router.back()} />
               )}
@@ -234,18 +241,14 @@ export default function Apply() {
           </Row>
         </>
       }>
-      <View style={{ gap: 8 }}>
-        <Progress step={step} total={STEPS.length} />
-        <Row style={{ justifyContent: 'space-between' }}>
-          <T v="caption">
-            Step {step + 1} of {STEPS.length}
-          </T>
-          {provider ? <Pill text={APPLICATION_STATUS_TEXT[provider.status]} tone={provider.status === 'approved' ? 'ok' : provider.status === 'changes_requested' ? 'warn' : provider.status === 'draft' ? 'grey' : 'info'} /> : null}
-        </Row>
-        <T v="h1">{STEPS[step]}</T>
-      </View>
-      {provider?.review_note ? <Banner tone="warn" icon="chatbox-ellipses" title="Note from the reviewer" body={provider.review_note} /> : null}
-      {locked ? <Banner tone="info" icon="lock-closed" title="Locked while we review" body="Your application is with the reviewers, so it can't be changed right now." /> : null}
+      <StepHeader
+        step={step}
+        total={STEPS.length}
+        title={STEPS[step]}
+        right={provider ? <Pill text={APPLICATION_STATUS_TEXT[provider.status]} tone={provider.status === 'approved' ? 'ok' : provider.status === 'changes_requested' ? 'warn' : provider.status === 'draft' ? 'grey' : 'info'} /> : null}
+      />
+      {provider?.review_note ? <Banner tone="warn" icon="chatbox-ellipses-outline" title="Note from the reviewer" body={provider.review_note} /> : null}
+      {locked ? <Banner tone="info" icon="lock-closed-outline" title="Locked while we review" body="Your application is with the reviewers, so it can't be changed right now." /> : null}
 
       {step === 0 ? (
         <>
@@ -254,7 +257,7 @@ export default function Apply() {
             <ChoiceCard
               key={t.value}
               multi
-              icon={t.icon}
+              icon={`${t.icon}-outline` as typeof t.icon}
               title={t.title}
               body={t.value === 'care_worker' ? `${t.blurb} Needs a care or nursing qualification.` : t.blurb}
               selected={form.types.includes(t.value)}
@@ -281,23 +284,17 @@ export default function Apply() {
             editable={!locked}
             hint={nicHint ? `Born ${nicHint.dob}. Families never see your NIC.` : 'Families never see your NIC.'}
           />
-          <Row style={{ alignItems: 'flex-start' }}>
-            <View style={{ flex: 1 }}>
-              <Field label="Date of birth" value={form.date_of_birth} onChangeText={(v) => set('date_of_birth', v)} placeholder="1990-05-21" editable={!locked} hint="18 or older" />
-            </View>
-            <View style={{ flex: 1 }}>
-              <Chips label="Gender" options={GENDERS} value={form.gender} onChange={(v) => !locked && set('gender', v)} />
-            </View>
-          </Row>
+          <Field label="Date of birth" value={form.date_of_birth} onChangeText={(v) => set('date_of_birth', v)} placeholder="1990-05-21" editable={!locked} hint="Year-month-day. You must be 18 or older." />
+          <Chips label="Gender" options={GENDERS} value={form.gender} onChange={(v) => !locked && set('gender', v)} />
           <Chips label="Languages you speak" options={LANGUAGES} value={form.languages} onChange={(v) => !locked && set('languages', toggleIn(form.languages, v))} />
           <LocationPicker label="Where you live" value={form.place} onChange={(p) => !locked && set('place', p)} />
-          <Field label="Home town" icon="home-outline" value={form.town} onChangeText={(v) => set('town', v)} editable={!locked} placeholder="e.g. Nugegoda" />
+          <Field label="Home town" icon="home-outline" value={form.town} onChangeText={(v) => set('town', v)} editable={!locked} placeholder="For example Nugegoda" />
           <Chips label="How far will you travel?" options={RADII.map((r) => ({ value: r, label: `${r} km` }))} value={form.radius_km} onChange={(v) => !locked && set('radius_km', v)} />
           {form.types.map((t) => (
             <Chips
               key={t}
               label={`Services: ${typeInfo(t).title}`}
-              options={SERVICES[t].map((x) => ({ ...x, icon: SERVICE_ICONS[x.value] }))}
+              options={SERVICES[t]}
               value={form.services}
               onChange={(v) => !locked && set('services', toggleIn(form.services, v))}
             />
@@ -311,28 +308,38 @@ export default function Apply() {
             onChange={(v) => !locked && set('years_experience', v)}
           />
           <Field label="About you" value={form.bio} onChangeText={(v) => set('bio', v)} multiline placeholder="Where you have worked and who you have cared for. Families read this first." editable={!locked} />
-          <Row style={{ alignItems: 'flex-start' }}>
-            <View style={{ flex: 1 }}>
+          <Row wrap gap={12} style={{ alignItems: 'flex-start' }}>
+            <View style={{ flexGrow: 1, flexBasis: 140 }}>
               <Field label="Rate per hour" prefix="Rs." value={form.rate_hour} onChangeText={(v) => set('rate_hour', v.replace(/\D/g, ''))} keyboardType="number-pad" editable={!locked} />
             </View>
-            <View style={{ flex: 1 }}>
+            <View style={{ flexGrow: 1, flexBasis: 140 }}>
               <Field label="Rate per day" prefix="Rs." value={form.rate_day} onChangeText={(v) => set('rate_day', v.replace(/\D/g, ''))} keyboardType="number-pad" editable={!locked} />
             </View>
           </Row>
-          <Card>
-            <Row>
+          <Group>
+            <Row gap={12} style={{ paddingHorizontal: 16, minHeight: 56 }}>
               <T style={{ flex: 1 }}>Can stay overnight</T>
-              <Toggle value={form.overnight} onChange={(v) => {
+              <Toggle
+                value={form.overnight}
+                label="Can stay overnight"
+                disabled={locked}
+                onChange={(v) => {
                   if (!locked) set('overnight', v);
-                }} />
+                }}
+              />
             </Row>
-            <Row>
+            <Row gap={12} style={{ paddingHorizontal: 16, minHeight: 56 }}>
               <T style={{ flex: 1 }}>Can live in</T>
-              <Toggle value={form.live_in} onChange={(v) => {
+              <Toggle
+                value={form.live_in}
+                label="Can live in"
+                disabled={locked}
+                onChange={(v) => {
                   if (!locked) set('live_in', v);
-                }} />
+                }}
+              />
             </Row>
-          </Card>
+          </Group>
         </>
       ) : null}
 
@@ -340,7 +347,7 @@ export default function Apply() {
         <>
           <Banner
             tone={form.types.includes('care_worker') ? 'warn' : 'info'}
-            icon="school"
+            icon="school-outline"
             title={form.types.includes('care_worker') ? 'Care workers need a qualification' : 'Optional, but earns badges'}
             body={
               form.types.includes('care_worker')
@@ -357,14 +364,14 @@ export default function Apply() {
 
       {step === 3 ? (
         <>
-          <Banner tone="info" icon="lock-closed" title="Private to the review team" body="Only Lotus Link reviewers see these. Families see a 'ID verified' badge, never the documents." />
+          <Banner tone="info" icon="lock-closed-outline" title="Private to the review team" body="Only Lotus Link reviewers see these. Families see a 'ID verified' badge, never the documents." />
           {ID_DOCS.map((kind) => {
             const existing = docs.filter((d) => d.kind === kind);
             const has = existing.some((d) => d.status !== 'rejected');
             return (
               <Card key={kind}>
                 <Row gap={12}>
-                  <IconCircle name={kind === 'selfie' ? 'happy-outline' : kind === 'gn_certificate' ? 'document-text-outline' : kind === 'police_clearance' ? 'shield-checkmark-outline' : 'id-card-outline'} size={40} bg={has ? colors.okSoft : colors.primarySoft} color={has ? colors.ok : colors.primary} />
+                  <Ionicons name={has ? 'checkmark-circle' : kind === 'selfie' ? 'happy-outline' : kind === 'gn_certificate' ? 'document-text-outline' : kind === 'police_clearance' ? 'shield-checkmark-outline' : 'id-card-outline'} size={24} color={has ? colors.ok : colors.inkSoft} />
                   <T v="strong" style={{ flex: 1 }}>
                     {DOC_LABELS[kind]}
                   </T>
@@ -390,11 +397,11 @@ export default function Apply() {
           })}
           {needsRefs ? (
             <Section title="References">
-              <T v="small">Two people who have seen your work: a past employer, a ward sister or a patient's family. We will call them.</T>
+              <T v="small">Two people who have seen your work: a past employer, a ward sister or a patient’s family. We will call them.</T>
               {refs.map((r) => (
                 <Card key={r.id}>
-                  <Row>
-                    <IconCircle name="person" size={38} />
+                  <Row gap={12}>
+                    <Ionicons name="person-outline" size={22} color={colors.inkSoft} />
                     <View style={{ flex: 1 }}>
                       <T v="strong">{r.name}</T>
                       <T v="small">
@@ -409,7 +416,9 @@ export default function Apply() {
                       kind="ghost"
                       size="sm"
                       full={false}
+                      accessibilityLabel={`Remove reference ${r.name}`}
                       onPress={async () => {
+                        if (!(await confirm('Remove this reference?', `${r.name} will be taken off your application.`, 'Remove', true))) return;
                         await supabase.from('provider_references').delete().eq('id', r.id);
                         load();
                       }}
@@ -427,8 +436,8 @@ export default function Apply() {
         <>
           <Card style={{ gap: 10 }}>
             {checklist.map((c) => (
-              <Row key={c.label} gap={10}>
-                <IconCircle name={c.ok ? 'checkmark' : 'ellipse-outline'} size={28} bg={c.ok ? colors.primary : colors.surfaceAlt} color={c.ok ? colors.white : colors.muted} />
+              <Row key={c.label} gap={10} style={{ alignItems: 'flex-start' }}>
+                <Ionicons name={c.ok ? 'checkmark-circle' : 'alert-circle-outline'} size={22} color={c.ok ? colors.primary : colors.danger} accessibilityLabel={c.ok ? 'Done' : 'Missing'} />
                 <T style={{ flex: 1 }} color={c.ok ? colors.ink : colors.danger}>
                   {c.label}
                 </T>
@@ -443,7 +452,7 @@ export default function Apply() {
             {provider.submitted_at && provider.status !== 'draft' ? <KeyValue icon="time-outline" k="Sent" v={formatWhen(provider.submitted_at)} /> : null}
           </Card>
           {!checklist.every((c) => c.ok) && (provider.status === 'draft' || provider.status === 'changes_requested') ? (
-            <Banner tone="warn" icon="alert-circle" title="A few things are missing" body="Go back and add the items in red, then send." />
+            <Banner tone="warn" icon="alert-circle-outline" title="A few things are missing" body="Go back and add the items marked in red, then send." />
           ) : null}
           <T v="caption">By sending, you agree that Lotus Link may check your documents with the issuer and call your references.</T>
         </>
@@ -470,7 +479,7 @@ function PhotoButtons({ onPicked, front }: { onPicked: (f: NonNullable<Awaited<R
   }
   return (
     <View style={{ gap: 6 }}>
-      <Row>
+      <Row gap={12}>
         <View style={{ flex: 1 }}>
           <Button title="Take photo" icon="camera-outline" kind="soft" size="md" onPress={() => go('camera')} loading={busy} />
         </View>
@@ -516,7 +525,9 @@ function DocCard({ doc, title, onChange, locked, compact }: { doc: ProviderDocum
             kind="ghost"
             size="sm"
             full={false}
+            accessibilityLabel={title ? `Remove ${title}` : 'Remove this photo'}
             onPress={async () => {
+              if (!(await confirm('Remove this document?', 'The photo is deleted from your application. You can add a new one.', 'Remove', true))) return;
               await supabase.from('provider_documents').delete().eq('id', doc.id);
               await supabase.storage.from('provider-docs').remove([doc.file_path]);
               onChange();
@@ -538,22 +549,36 @@ function AddQualification({ uid, options, onAdded }: { uid: string; options: Qua
   const q = options.find((o) => o.code === code);
 
   return (
-    <Card tone="cream" style={{ borderWidth: 1, borderColor: colors.line, gap: 12 }}>
+    <Card tone="sunken" style={{ gap: 12 }}>
       <T v="h3">Add a qualification</T>
-      <View style={{ gap: 8 }}>
-        {options.map((o) => (
-          <Button key={o.code} title={o.name} kind={code === o.code ? 'primary' : 'secondary'} size="sm" onPress={() => setCode(code === o.code ? null : o.code)} />
-        ))}
-      </View>
+      <Group>
+        {options.map((o) => {
+          const on = code === o.code;
+          return (
+            <Pressable
+              key={o.code}
+              onPress={() => setCode(on ? null : o.code)}
+              accessibilityRole="radio"
+              accessibilityState={{ checked: on }}
+              accessibilityLabel={o.name}
+              style={({ pressed }) => [{ flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 48, paddingHorizontal: 16, paddingVertical: 10 }, pressed && { backgroundColor: colors.pressed }]}>
+              <Ionicons name={on ? 'radio-button-on' : 'radio-button-off'} size={22} color={on ? colors.primary : colors.control} />
+              <T v={on ? 'strong' : 'body'} style={{ flex: 1 }}>
+                {o.name}
+              </T>
+            </Pressable>
+          );
+        })}
+      </Group>
       {q ? (
         <>
           <T v="caption">Issued by: {q.issuer}</T>
-          <Field label="Institute" value={institution} onChangeText={setInstitution} placeholder="e.g. Lanka Hospitals Academy" />
-          <Row style={{ alignItems: 'flex-start' }}>
-            <View style={{ width: 110 }}>
+          <Field label="Institute" value={institution} onChangeText={setInstitution} placeholder="For example Lanka Hospitals Academy" />
+          <Row wrap gap={12} style={{ alignItems: 'flex-start' }}>
+            <View style={{ width: 120 }}>
               <Field label="Year" value={year} onChangeText={(v) => setYear(v.replace(/\D/g, ''))} keyboardType="number-pad" maxLength={4} />
             </View>
-            <View style={{ flex: 1 }}>
+            <View style={{ flexGrow: 1, flexBasis: 160 }}>
               <Field label={q.needs_number ? 'Certificate number' : 'Number (if any)'} value={number} onChangeText={setNumber} />
             </View>
           </Row>
@@ -597,10 +622,10 @@ function AddReference({ uid, onAdded }: { uid: string; onAdded: () => void }) {
   const [phone, setPhone] = useState('');
   const [err, setErr] = useState<string | null>(null);
   return (
-    <Card tone="cream" style={{ borderWidth: 1, borderColor: colors.line, gap: 12 }}>
+    <Card tone="sunken" style={{ gap: 12 }}>
       <T v="h3">Add a reference</T>
       <Field label="Name" value={name} onChangeText={setName} />
-      <Field label="How they know you" value={relationship} onChangeText={setRelationship} placeholder="e.g. Ward sister at Asiri Hospital" />
+      <Field label="How they know you" value={relationship} onChangeText={setRelationship} placeholder="For example ward sister at Asiri Hospital" />
       <Field label="Phone" value={phone} onChangeText={setPhone} keyboardType="phone-pad" maxLength={10} placeholder="07XXXXXXXX" />
       <ErrorText text={err} />
       <Button

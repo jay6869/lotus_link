@@ -2,7 +2,7 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import { useState } from 'react';
 import { Linking, Pressable, View } from 'react-native';
 
-import { Card, IconCircle, Row, Screen, Section, T } from '@/components/ui';
+import { Card, Group, Row, Screen, Section, T } from '@/components/ui';
 import { HELPLINES } from '@/lib/care';
 import { colors } from '@/theme';
 
@@ -13,7 +13,7 @@ const FAQ = [
   },
   {
     q: 'How do I pay?',
-    a: 'For now you pay the carer directly in cash or by bank transfer, at the rate shown in the booking. Never pay before the visit starts. In-app payment is coming.',
+    a: 'For now you pay the carer directly in cash or by bank transfer, at the rate shown in the booking. Never pay before the visit starts. Lotus Link does not take payments in the app.',
   },
   {
     q: 'What does a care worker cost?',
@@ -46,55 +46,75 @@ export default function Help() {
   return (
     <Screen>
       <Section title="Emergency numbers">
-        <Card pad={8} style={{ gap: 0 }}>
+        <Group inset={68}>
           {HELPLINES.map((h, i) => (
             <Pressable
               key={h.number}
               onPress={() => Linking.openURL(`tel:${h.number}`)}
               accessibilityRole="button"
-              style={({ pressed }) => [{ flexDirection: 'row', alignItems: 'center', gap: 12, padding: 10 }, i > 0 && { borderTopWidth: 1, borderTopColor: colors.line }, pressed && { opacity: 0.7 }]}>
-              <IconCircle name="call" size={38} bg={i === 0 ? colors.danger : colors.dangerSoft} color={i === 0 ? colors.white : colors.danger} />
-              <T v="strong" style={{ flex: 1 }}>
+              accessibilityLabel={`Call ${h.label}, ${h.number.split('').join(' ')}`}
+              style={({ pressed }) => [{ flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 16, minHeight: 60 }, pressed && { backgroundColor: colors.pressed }]}>
+              <View style={{ width: 40, height: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center', backgroundColor: i === 0 ? colors.danger : colors.dangerSoft }}>
+                <Ionicons name="call" size={18} color={i === 0 ? colors.white : colors.danger} />
+              </View>
+              <T v="body" style={{ flex: 1 }}>
                 {h.label}
               </T>
-              <T v="h2" color={colors.danger}>
+              <T v="h2" num color={colors.danger}>
                 {h.number}
               </T>
             </Pressable>
           ))}
-        </Card>
+        </Group>
       </Section>
 
       <Section title="Staying safe">
-        <Card style={{ gap: 10 }}>
-          {TIPS.map((t) => (
-            <Row key={t} gap={10} style={{ alignItems: 'flex-start' }}>
-              <Ionicons name="checkmark-circle" size={18} color={colors.primary} style={{ marginTop: 2 }} />
-              <T style={{ flex: 1 }}>{t}</T>
-            </Row>
-          ))}
-        </Card>
+        <Group>
+          <View style={{ padding: 16, gap: 12 }}>
+            {TIPS.map((t) => (
+              <Row key={t} gap={10} style={{ alignItems: 'flex-start' }}>
+                <Ionicons name="checkmark-circle-outline" size={20} color={colors.primary} style={{ marginTop: 1 }} />
+                <T style={{ flex: 1 }}>{t}</T>
+              </Row>
+            ))}
+          </View>
+        </Group>
       </Section>
 
       <Section title="Questions">
-        {FAQ.map((f, i) => (
-          <Card key={f.q} onPress={() => setOpen(open === i ? null : i)}>
-            <Row>
-              <T v="h3" style={{ flex: 1 }}>
-                {f.q}
-              </T>
-              <Ionicons name={open === i ? 'chevron-up' : 'chevron-down'} size={18} color={colors.muted} />
-            </Row>
-            {open === i ? <T color={colors.inkSoft}>{f.a}</T> : null}
-          </Card>
-        ))}
+        <Group>
+          {FAQ.map((f, i) => {
+            const isOpen = open === i;
+            return (
+              <View key={f.q}>
+                <Pressable
+                  onPress={() => setOpen(isOpen ? null : i)}
+                  accessibilityLabel={f.q}
+                  accessibilityRole="button"
+                  accessibilityState={{ expanded: isOpen }}
+                  style={({ pressed }) => [{ flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 16, paddingVertical: 14, minHeight: 52 }, pressed && { backgroundColor: colors.pressed }]}>
+                  <T v="h3" style={{ flex: 1 }}>
+                    {f.q}
+                  </T>
+                  <Ionicons name={isOpen ? 'chevron-up' : 'chevron-down'} size={18} color={colors.muted} />
+                </Pressable>
+                {isOpen ? (
+                  <View style={{ paddingHorizontal: 16, paddingBottom: 16 }}>
+                    <T color={colors.inkSoft}>{f.a}</T>
+                  </View>
+                ) : null}
+              </View>
+            );
+          })}
+        </Group>
       </Section>
 
       <Card tone="sage">
-        <T v="h3">Still need help?</T>
+        <T v="h3" header>
+          Still need help?
+        </T>
         <T v="small">Report a problem from any booking, or email support@lotuslink.lk. We reply within one working day.</T>
       </Card>
-      <View style={{ height: 8 }} />
     </Screen>
   );
 }

@@ -1,15 +1,13 @@
 import { Image } from 'expo-image';
-import { LinearGradient } from 'expo-linear-gradient';
 import { router } from 'expo-router';
 import { useState } from 'react';
-import { KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, View } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { View } from 'react-native';
 
-import { Banner, Button, Card, ChoiceCard, ErrorText, Field, Row, Segmented, T } from '@/components/ui';
+import { Banner, Button, Card, ChoiceCard, ErrorText, Field, Row, Screen, Segmented, T, TextLink } from '@/components/ui';
 import { useAuth } from '@/lib/auth';
 import { demoSignIn } from '@/lib/demo';
 import { errorText, isDemo, supabase } from '@/lib/supabase';
-import { colors, radius } from '@/theme';
+import { colors } from '@/theme';
 
 // Email + password for now. Phone OTP comes once an SMS provider is set up in Supabase.
 export default function SignIn() {
@@ -79,111 +77,93 @@ export default function SignIn() {
   }
 
   return (
-    <View style={{ flex: 1, backgroundColor: colors.bg }}>
-      <LinearGradient colors={['#F6E4DE', '#EEF2E8']} style={s.hero}>
-        <SafeAreaView edges={['top']} style={{ alignItems: 'center', gap: 6, paddingBottom: 28 }}>
-          <View style={s.logo}>
-            <Image source={require('@/assets/images/logo-mark.png')} style={{ width: 74, height: 74 }} contentFit="contain" />
-          </View>
-          <T v="display">Lotus Link</T>
-          <T v="small" center style={{ maxWidth: 300 }}>
-            Trusted care workers, patient attendants and helpers, near you.
+    <Screen headerless keyboard gap={16}>
+      <Row gap={12} style={{ paddingTop: 8 }}>
+        <Image source={require('@/assets/images/logo-mark.png')} style={{ width: 48, height: 48 }} contentFit="contain" accessible={false} />
+        <View style={{ flex: 1 }}>
+          <T v="display" accessibilityLabel="Lotus Link">
+            Lotus Link
           </T>
-        </SafeAreaView>
-      </LinearGradient>
+          <T v="small">Trusted care workers, patient attendants and helpers, near you.</T>
+        </View>
+      </Row>
 
-      <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ flex: 1 }}>
-        <ScrollView contentContainerStyle={s.body} keyboardShouldPersistTaps="handled">
-          {isDemo ? (
-            <Card tone="pink">
-              <T v="h3" color={colors.accent}>
-                Demo mode
-              </T>
-              <T v="small" color={colors.accent}>
-                Sample people and requests, nothing is saved. Pick a side to explore. Carers and families in the demo reply to you.
-              </T>
-              <Row style={{ marginTop: 6 }}>
-                <View style={{ flex: 1 }}>
-                  <Button title="As a family" icon="people" size="md" kind="accent" onPress={() => tryDemo('family')} />
-                </View>
-                <View style={{ flex: 1 }}>
-                  <Button title="As a carer" icon="medkit" size="md" kind="secondary" onPress={() => tryDemo('carer')} />
-                </View>
-              </Row>
-            </Card>
-          ) : null}
+      {isDemo ? (
+        <Card tone="info">
+          <T v="h3" header color={colors.info}>
+            Demo mode
+          </T>
+          <T v="small" color={colors.ink}>
+            Sample people and requests, nothing is saved. Pick a side to explore. Carers and families in the demo reply to you.
+          </T>
+          <Row gap={12} wrap>
+            <View style={{ flexGrow: 1, flexBasis: 140 }}>
+              <Button title="As a family" icon="people-outline" size="md" onPress={() => tryDemo('family')} />
+            </View>
+            <View style={{ flexGrow: 1, flexBasis: 140 }}>
+              <Button title="As a carer" icon="medkit-outline" size="md" kind="secondary" onPress={() => tryDemo('carer')} />
+            </View>
+          </Row>
+        </Card>
+      ) : null}
 
-          <Segmented
-            options={[
-              { value: 'sign_in', label: 'Sign in' },
-              { value: 'sign_up', label: 'Create account' },
-            ]}
-            value={mode}
-            onChange={(v) => {
-              setMode(v);
-              setErr(null);
-            }}
-          />
+      <Segmented
+        label="Account"
+        options={[
+          { value: 'sign_in', label: 'Sign in' },
+          { value: 'sign_up', label: 'Create account' },
+        ]}
+        value={mode}
+        onChange={(v) => {
+          setMode(v);
+          setErr(null);
+        }}
+      />
 
-          {mode === 'sign_up' ? (
-            <>
-              <T v="label">I want to</T>
-              <ChoiceCard icon="heart" title="Find care" body="For a parent, a patient or my home" selected={goal === 'family'} onPress={() => setGoal('family')} />
-              <ChoiceCard icon="medkit" title="Work as a carer" body="Care worker, attendant or helper" selected={goal === 'carer'} onPress={() => setGoal('carer')} />
-              <Field label="Full name" icon="person-outline" value={fullName} onChangeText={setFullName} autoComplete="name" placeholder="As on your NIC" />
-              <Field label="Mobile number" icon="call-outline" value={phone} onChangeText={setPhone} keyboardType="phone-pad" placeholder="07XXXXXXXX" maxLength={10} />
-            </>
-          ) : null}
-          <Field
-            label="Email"
-            icon="mail-outline"
-            value={email}
-            onChangeText={setEmail}
-            autoCapitalize="none"
-            keyboardType="email-address"
-            autoComplete="email"
-            placeholder="you@example.com"
-          />
-          <View>
-            <Field
-              label="Password"
-              icon="lock-closed-outline"
-              value={password}
-              onChangeText={setPassword}
-              secureTextEntry={!show}
-              autoComplete={mode === 'sign_in' ? 'current-password' : 'new-password'}
-              hint={mode === 'sign_up' ? 'At least 6 characters.' : undefined}
-              placeholder="••••••"
-            />
-            <Pressable onPress={() => setShow(!show)} style={s.eye} hitSlop={8} accessibilityRole="button" accessibilityLabel={show ? 'Hide password' : 'Show password'}>
-              <T v="caption" color={colors.primary}>
-                {show ? 'Hide' : 'Show'}
-              </T>
-            </Pressable>
+      {mode === 'sign_up' ? (
+        <>
+          <View style={{ gap: 10 }} accessibilityRole="radiogroup" accessibilityLabel="I want to">
+            <T v="label">I want to</T>
+            <ChoiceCard icon="heart-outline" title="Find care" body="For a parent, a patient or my home" selected={goal === 'family'} onPress={() => setGoal('family')} />
+            <ChoiceCard icon="medkit-outline" title="Work as a carer" body="Care worker, attendant or helper" selected={goal === 'carer'} onPress={() => setGoal('carer')} />
           </View>
-          <ErrorText text={err} />
-          {info ? <Banner tone="ok" icon="checkmark-circle" title={info} /> : null}
-          <Button title={mode === 'sign_in' ? 'Sign in' : 'Create account'} onPress={submit} loading={busy} />
-          {mode === 'sign_in' ? (
-            <Pressable onPress={forgot} style={{ alignSelf: 'center' }} hitSlop={8}>
-              <T v="strong" color={colors.primary}>
-                Forgot password?
-              </T>
-            </Pressable>
-          ) : (
-            <T v="caption" center>
-              By creating an account you agree to the Lotus Link terms and privacy policy.
-            </T>
-          )}
-        </ScrollView>
-      </KeyboardAvoidingView>
-    </View>
+          <Field label="Full name" icon="person-outline" value={fullName} onChangeText={setFullName} autoComplete="name" placeholder="As on your NIC" />
+          <Field label="Mobile number" icon="call-outline" value={phone} onChangeText={setPhone} keyboardType="phone-pad" placeholder="07XXXXXXXX" maxLength={10} autoComplete="tel" />
+        </>
+      ) : null}
+      <Field
+        label="Email"
+        icon="mail-outline"
+        value={email}
+        onChangeText={setEmail}
+        autoCapitalize="none"
+        keyboardType="email-address"
+        autoComplete="email"
+        placeholder="you@example.com"
+      />
+      <View style={{ gap: 8 }}>
+        <Field
+          label="Password"
+          icon="lock-closed-outline"
+          value={password}
+          onChangeText={setPassword}
+          secureTextEntry={!show}
+          autoComplete={mode === 'sign_in' ? 'current-password' : 'new-password'}
+          hint={mode === 'sign_up' ? 'At least 6 characters.' : undefined}
+        />
+        <Row style={{ justifyContent: mode === 'sign_in' ? 'space-between' : 'flex-end' }} gap={12} wrap>
+          {mode === 'sign_in' ? <TextLink title="Forgot password?" onPress={forgot} /> : null}
+          <TextLink title={show ? 'Hide password' : 'Show password'} onPress={() => setShow(!show)} color={colors.inkSoft} />
+        </Row>
+      </View>
+      <ErrorText text={err} />
+      {info ? <Banner tone="ok" icon="checkmark-circle-outline" title={info} /> : null}
+      <Button title={mode === 'sign_in' ? 'Sign in' : 'Create account'} onPress={submit} loading={busy} />
+      {mode === 'sign_up' ? (
+        <T v="caption" center>
+          By creating an account you agree to the Lotus Link terms and privacy policy.
+        </T>
+      ) : null}
+    </Screen>
   );
 }
-
-const s = StyleSheet.create({
-  hero: { borderBottomLeftRadius: radius.xl, borderBottomRightRadius: radius.xl },
-  logo: { width: 96, height: 96, borderRadius: 48, backgroundColor: colors.white, alignItems: 'center', justifyContent: 'center', marginTop: 12 },
-  body: { padding: 20, gap: 14, paddingBottom: 48 },
-  eye: { position: 'absolute', right: 14, top: 40 },
-});

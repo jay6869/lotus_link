@@ -1,42 +1,35 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { Image } from 'expo-image';
-import { LinearGradient } from 'expo-linear-gradient';
 import { router } from 'expo-router';
 import { useState } from 'react';
-import { Pressable, StyleSheet, View } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { Button, IconCircle, T, type IconName } from '@/components/ui';
+import { Button, Row, T, TextLink, useSide, type IconName } from '@/components/ui';
 import { markWelcomeSeen } from '@/lib/prefs';
-import { colors, radius, shadow } from '@/theme';
+import { colors, maxContentWidth } from '@/theme';
 
-const SLIDES: { title: string; body: string; icons: [IconName, string, string][] }[] = [
+const SLIDES: { title: string; body: string; icon: IconName | null }[] = [
   {
     title: 'Care for the people you love',
     body: 'Find verified care workers, patient attendants and helpers near you, in Sinhala, Tamil or English.',
-    icons: [],
+    icon: null,
   },
   {
     title: 'Post once, carers come to you',
     body: 'Tell us who needs care and when. Carers nearby get an alert and say if they can help. You choose.',
-    icons: [
-      ['megaphone', colors.accentSoft, colors.accent],
-      ['hand-left', colors.primarySoft, colors.primaryDark],
-      ['checkmark-circle', colors.infoSoft, colors.info],
-    ],
+    icon: 'megaphone-outline',
   },
   {
     title: 'Checked, rated and in touch',
-    body: 'Every carer shows their NIC check, qualifications and reviews. Chat in the app and get care notes after each visit.',
-    icons: [
-      ['shield-checkmark', colors.primarySoft, colors.primaryDark],
-      ['star', colors.warnSoft, colors.warn],
-      ['chatbubbles', colors.accentSoft, colors.accent],
-    ],
+    body: 'Carers are approved after an ID review, and profiles show qualifications and reviews. Chat in the app and get care notes after each visit.',
+    icon: 'shield-checkmark-outline',
   },
 ];
 
 export default function Welcome() {
+  const insets = useSafeAreaInsets();
+  const side = useSide();
   const [i, setI] = useState(0);
   const slide = SLIDES[i];
   const last = i === SLIDES.length - 1;
@@ -47,73 +40,49 @@ export default function Welcome() {
   }
 
   return (
-    <LinearGradient colors={['#FBF3EC', colors.bg, '#EEF2E8']} style={{ flex: 1 }}>
-      <SafeAreaView style={{ flex: 1, padding: 24 }}>
-        <View style={{ alignItems: 'flex-end', minHeight: 24 }}>
-          {!last ? (
-            <Pressable onPress={done} hitSlop={12} accessibilityRole="button">
-              <T v="strong" color={colors.muted}>
-                Skip
-              </T>
-            </Pressable>
-          ) : null}
-        </View>
+    <View style={{ flex: 1, backgroundColor: colors.bg, paddingTop: insets.top + 8, paddingBottom: Math.max(insets.bottom, 16) + 8, paddingHorizontal: side }}>
+      <View style={{ flex: 1, width: '100%', maxWidth: maxContentWidth, alignSelf: 'center' }}>
+        <View style={{ alignItems: 'flex-end', minHeight: 48, justifyContent: 'center' }}>{!last ? <TextLink title="Skip" accessibilityLabel="Skip the introduction" onPress={done} color={colors.inkSoft} /> : null}</View>
 
-        <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', gap: 28 }}>
-          {i === 0 ? (
-            <View style={[s.logoWrap, shadow]}>
-              <Image source={require('@/assets/images/logo-mark.png')} style={{ width: 150, height: 150 }} contentFit="contain" />
+        <View style={{ flex: 1, justifyContent: 'center', gap: 28 }}>
+          {slide.icon ? (
+            <View style={{ width: 72, height: 72, borderRadius: 36, backgroundColor: colors.primarySoft, alignItems: 'center', justifyContent: 'center' }}>
+              <Ionicons name={slide.icon} size={34} color={colors.primary} />
             </View>
           ) : (
-            <View style={s.iconStack}>
-              {slide.icons.map(([name, bg, fg], k) => (
-                <View key={name} style={[s.iconCard, shadow, { transform: [{ translateY: k === 1 ? -18 : 0 }] }]}>
-                  <IconCircle name={name} size={64} bg={bg} color={fg} />
-                </View>
-              ))}
-            </View>
+            <Row gap={14}>
+              <Image source={require('@/assets/images/logo-mark.png')} style={{ width: 64, height: 64 }} contentFit="contain" accessibilityIgnoresInvertColors accessible={false} />
+              <View>
+                <T v="display" accessibilityLabel="Lotus Link">
+                  Lotus Link
+                </T>
+                <T v="caption">Care · Home · You</T>
+              </View>
+            </Row>
           )}
-          {i === 0 ? (
-            <View style={{ alignItems: 'center', gap: 2 }}>
-              <T v="display" style={{ fontSize: 38, lineHeight: 46 }}>
-                Lotus Link
-              </T>
-              <T v="caption" style={{ letterSpacing: 3 }}>
-                CARE · HOME · YOU
-              </T>
-            </View>
-          ) : null}
-          <View style={{ gap: 10, maxWidth: 340 }}>
-            <T v="h1" center>
+          <View style={{ gap: 12, maxWidth: 420 }}>
+            <T v="title" header>
               {slide.title}
             </T>
-            <T center color={colors.inkSoft}>
-              {slide.body}
-            </T>
+            <T color={colors.inkSoft}>{slide.body}</T>
           </View>
         </View>
 
         <View style={{ gap: 20 }}>
-          <View style={{ flexDirection: 'row', justifyContent: 'center', gap: 8 }}>
+          <View style={{ flexDirection: 'row', gap: 8 }} accessible accessibilityRole="progressbar" accessibilityLabel={`Page ${i + 1} of ${SLIDES.length}`}>
             {SLIDES.map((_, k) => (
-              <View key={k} style={[s.dot, k === i && s.dotOn]} />
+              <View key={k} style={{ width: k === i ? 24 : 8, height: 8, borderRadius: 4, backgroundColor: k === i ? colors.primary : colors.line }} />
             ))}
           </View>
           <Button title={last ? 'Get started' : 'Next'} icon={last ? undefined : 'arrow-forward'} onPress={() => (last ? done() : setI(i + 1))} />
-          <View style={{ flexDirection: 'row', justifyContent: 'center', gap: 6, alignItems: 'center' }}>
-            <Ionicons name="lock-closed" size={13} color={colors.muted} />
-            <T v="caption">Your details stay private. Carers never see your NIC or address until you book.</T>
-          </View>
+          <Row gap={8} style={{ alignItems: 'flex-start' }}>
+            <Ionicons name="lock-closed-outline" size={16} color={colors.muted} style={{ marginTop: 1 }} />
+            <T v="caption" style={{ flex: 1 }}>
+              Your details stay private. Carers see the patient’s name and address only after you book them.
+            </T>
+          </Row>
         </View>
-      </SafeAreaView>
-    </LinearGradient>
+      </View>
+    </View>
   );
 }
-
-const s = StyleSheet.create({
-  logoWrap: { width: 200, height: 200, borderRadius: 100, backgroundColor: colors.white, alignItems: 'center', justifyContent: 'center' },
-  iconStack: { flexDirection: 'row', gap: 14, alignItems: 'center', height: 200 },
-  iconCard: { backgroundColor: colors.white, borderRadius: radius.xl, padding: 18 },
-  dot: { width: 8, height: 8, borderRadius: 4, backgroundColor: colors.lineStrong },
-  dotOn: { width: 26, backgroundColor: colors.primary },
-});

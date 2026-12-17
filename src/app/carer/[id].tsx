@@ -2,35 +2,26 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { View } from 'react-native';
 
-import { Avatar, Button, Card, EmptyState, IconButton, KeyValue, Loading, Pill, Row, Screen, Section, Stars, T } from '@/components/ui';
+import { ServiceTags } from '@/components/care-cards';
+import { Avatar, Banner, Button, EmptyState, ErrorState, Figures, Group, IconButton, KeyValue, Loading, notify, Pill, Row, Screen, Section, Stars, T } from '@/components/ui';
 import { useAuth } from '@/lib/auth';
-import {
-  LANGUAGES,
-  LEVEL_TEXT,
-  SERVICE_ICONS,
-  labelOf,
-  rateText,
-  serviceLabel,
-  timeAgo,
-  typeInfo,
-  type ProviderReview,
-  type SearchProvider,
-} from '@/lib/care';
+import { LANGUAGES, LEVEL_TEXT, firstName, labelOf, plural, rateText, timeAgo, typeInfo, type ProviderReview, type SearchProvider } from '@/lib/care';
+import { setSaved } from '@/lib/favourites';
 import { must, useData } from '@/lib/hooks';
 import { supabase } from '@/lib/supabase';
-import { colors, radius } from '@/theme';
+import { colors } from '@/theme';
 
 const BADGE_ICONS: Record<string, React.ComponentProps<typeof Ionicons>['name']> = {
-  'ID verified': 'id-card',
-  'Police cleared': 'shield-checkmark',
-  'First aid': 'medkit',
-  Driver: 'car',
+  'ID verified': 'id-card-outline',
+  'Police cleared': 'shield-checkmark-outline',
+  'First aid': 'medkit-outline',
+  Driver: 'car-outline',
 };
 
 export default function CarerProfile() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const { profile } = useAuth();
-  const { data, setData } = useData<{ c: SearchProvider | null; reviews: ProviderReview[] }>(
+  const { data, setData, error, reload } = useData<{ c: SearchProvider | null; reviews: ProviderReview[] }>(
     async () => {
       const [c, r] = await Promise.all([supabase.rpc('search_providers', { p_id: id }), supabase.rpc('provider_reviews', { p_provider: id })]);
       return { c: (must(c) as SearchProvider[])[0] ?? null, reviews: must(r) as ProviderReview[] };
@@ -38,93 +29,109 @@ export default function CarerProfile() {
     [id]
   );
 
-  if (!data) return <Loading />;
+  if (!data && error) return <ErrorState message={error} onRetry={reload} />;
+  if (!data) return <Loading label="Loading carer" />;
   const { c, reviews } = data;
   if (!c) {
     return (
       <Screen>
-        <EmptyState icon="person-remove" title="This carer is not available" body="They may have paused their profile." />
+        <Group>
+          <EmptyState icon="person-remove-outline" title="This carer isn't available" body="They may have paused their profile. You can still post a request for other carers nearby." action="Find another carer" onAction={() => router.replace('/carers')} />
+        </Group>
       </Screen>
     );
   }
   const mine = c.id === profile?.id;
+  const name = firstName(c.full_name);
 
   async function toggleSave() {
-    setData({ ...data!, c: { ...c!, is_saved: !c!.is_saved } });
-    if (c!.is_saved) await supabase.from('favourites').delete().eq('user_id', profile!.id).eq('provider_id', c!.id);
-    else await supabase.from('favourites').insert({ provider_id: c!.id });
+    const save = !c!.is_saved;
+    setData((d) => (d?.c ? { ...d, c: { ...d.c, is_saved: save } } : d));
+    const problem = await setSaved(profile!.id, c!.id, save);
+    if (problem) {
+      setData((d) => (d?.c ? { ...d, c: { ...d.c, is_saved: !save } } : d));
+      if (problem !== 'busy') notify(save ? 'Not saved' : 'Not removed', problem);
+    }
   }
 
   const stars = [5, 4, 3, 2, 1].map((n) => ({ n, count: reviews.filter((r) => r.stars === n).length }));
+  const details = [
+    { icon: 'location-outline' as const, k: 'Area', v: `${c.town ? `${c.town}, ` : ''}${c.district}${c.distance_km != null ? ` · ${c.distance_km} km away` : ''}` },
+    { icon: 'chatbubbles-outline' as const, k: 'Speaks', v: c.languages.map((l) => labelOf(LANGUAGES, l)).join(', ') },
+    { icon: 'person-outline' as const, k: 'About', v: [c.gender === 'female' ? 'Female' : c.gender === 'male' ? 'Male' : null, c.age ? `${c.age} years old` : null].filter(Boolean).join(', ') },
+    { icon: 'cash-outline' as const, k: 'Usual rates', v: [c.rate_hour ? rateText(c.rate_hour, 'hour') : null, c.rate_day ? rateText(c.rate_day, 'day') : null].filter(Boolean).join('  ·  ') || 'Agree with the carer' },
+    { icon: 'moon-outline' as const, k: 'Can do', v: [c.overnight ? 'Overnight stays' : null, c.live_in ? 'Live-in' : null].filter(Boolean).join(', ') || 'Day visits' },
+  ].filter((x) => x.v);
 
   return (
     <Screen
       footer={
         mine ? undefined : (
-          <Row>
+          <Row gap={12}>
             <IconButton
               name={c.is_saved ? 'heart' : 'heart-outline'}
-              color={c.is_saved ? colors.accent : colors.ink}
-              label={c.is_saved ? 'Remove from saved' : 'Save carer'}
+              color={c.is_saved ? colors.rose : colors.ink}
+              bg={c.is_saved ? colors.roseSoft : colors.sunken}
+              label={c.is_saved ? `Saved. Remove ${name} from saved` : `Save ${name}`}
               onPress={toggleSave}
               size={52}
             />
             <View style={{ flex: 1 }}>
-              <Button
-                title={`Request ${c.full_name.split(' ')[0]}`}
-                icon="paper-plane"
-                onPress={() => router.push(`/request/new?carer=${c.id}&type=${c.types[0]}`)}
-              />
+              <Button title={`Request ${name}`} icon="paper-plane-outline" onPress={() => router.push(`/request/new?carer=${c.id}&type=${c.types[0]}`)} />
             </View>
           </Row>
         )
       }>
       <Stack.Screen options={{ title: mine ? 'Your public profile' : '' }} />
-      <View style={{ alignItems: 'center', gap: 8 }}>
-        <Avatar name={c.full_name} url={c.avatar_url} size={104} verified={c.badges.includes('ID verified')} />
-        <T v="h1">{c.full_name}</T>
-        <T v="small">{c.types.map((t) => typeInfo(t).title).join(' · ')}</T>
-        <Row gap={8} wrap style={{ justifyContent: 'center' }}>
-          {c.level !== 'any' ? <Pill text={LEVEL_TEXT[c.level]} tone="sage" icon="ribbon" /> : null}
-          {c.available_now ? <Pill text="Available now" tone="ok" icon="ellipse" /> : <Pill text="Busy at the moment" tone="grey" />}
-        </Row>
-      </View>
+      {mine ? <Banner tone="info" title="This is how families see your profile" body="Change your photo, rates and services from Account, Edit profile." /> : null}
 
-      <Card style={{ flexDirection: 'row', paddingVertical: 14 }}>
-        {[
-          { v: c.rating_count ? Number(c.rating_avg).toFixed(1) : 'New', k: `${c.rating_count} reviews`, icon: 'star' as const, color: '#D99A00' },
-          { v: String(c.years_experience), k: 'years exp.', icon: 'time' as const, color: colors.primary },
-          { v: String(c.completed_jobs), k: 'jobs here', icon: 'checkmark-done' as const, color: colors.info },
-        ].map((x, i) => (
-          <View key={x.k} style={{ flex: 1, alignItems: 'center', gap: 2, borderLeftWidth: i ? 1 : 0, borderLeftColor: colors.line }}>
-            <Row gap={4}>
-              <Ionicons name={x.icon} size={16} color={x.color} />
-              <T v="h2">{x.v}</T>
-            </Row>
-            <T v="caption">{x.k}</T>
-          </View>
-        ))}
-      </Card>
+      <Row gap={16} style={{ alignItems: 'center' }}>
+        <Avatar name={c.full_name} url={c.avatar_url} size={80} verified={c.badges.includes('ID verified')} />
+        <View style={{ flex: 1, gap: 4 }}>
+          <T v="h1" header>
+            {c.full_name}
+          </T>
+          <T v="small">{c.types.map((t) => typeInfo(t).title).join(' · ')}</T>
+        </View>
+      </Row>
+      <Row gap={8} wrap style={{ marginTop: -8 }}>
+        {c.available_now ? <Pill text="Available now" tone="ok" icon="ellipse" /> : <Pill text="Busy at the moment" tone="grey" />}
+        {c.level !== 'any' ? <Pill text={LEVEL_TEXT[c.level]} tone="sage" icon="ribbon-outline" /> : null}
+      </Row>
+
+      <Group style={{ padding: 16 }}>
+        <Figures
+          items={[
+            {
+              value: c.rating_count ? Number(c.rating_avg).toFixed(1) : 'New',
+              label: c.rating_count ? plural(c.rating_count, 'review') : 'No reviews yet',
+              accessibilityLabel: c.rating_count ? `Rated ${Number(c.rating_avg).toFixed(1)} out of 5 from ${plural(c.rating_count, 'review')}` : 'New carer, no reviews yet',
+            },
+            { value: String(c.years_experience), label: c.years_experience === 1 ? 'year of experience' : 'years of experience' },
+            { value: String(c.completed_jobs), label: c.completed_jobs === 1 ? 'visit done here' : 'visits done here' },
+          ]}
+        />
+      </Group>
 
       <Section title="Checks and qualifications">
-        <Card style={{ gap: 10 }}>
+        <Group>
           {c.badges.length ? (
             c.badges.map((b) => (
-              <Row key={b} gap={10}>
-                <View style={{ width: 32, height: 32, borderRadius: 16, backgroundColor: colors.primarySoft, alignItems: 'center', justifyContent: 'center' }}>
-                  <Ionicons name={BADGE_ICONS[b] ?? 'ribbon'} size={17} color={colors.primary} />
-                </View>
-                <T v="strong" style={{ flex: 1 }}>
+              <Row key={b} gap={12} style={{ paddingHorizontal: 16, minHeight: 52 }}>
+                <Ionicons name={BADGE_ICONS[b] ?? 'ribbon-outline'} size={22} color={colors.inkSoft} />
+                <T v="body" style={{ flex: 1 }}>
                   {b}
                 </T>
-                <Ionicons name="checkmark-circle" size={20} color={colors.ok} />
+                <Ionicons name="checkmark-circle" size={20} color={colors.ok} accessibilityLabel="Checked" />
               </Row>
             ))
           ) : (
-            <T v="small">Identity checked by Lotus Link.</T>
+            <View style={{ padding: 16 }}>
+              <T v="body">Approved by the Lotus Link team.</T>
+            </View>
           )}
-          <T v="caption">Checked by the Lotus Link team against the original documents.</T>
-        </Card>
+        </Group>
+        <T v="caption">Badges are added by the Lotus Link team after reviewing the carer’s documents.</T>
       </Section>
 
       {c.bio ? (
@@ -133,62 +140,56 @@ export default function CarerProfile() {
         </Section>
       ) : null}
 
-      <Section title="Can help with">
-        <Row gap={8} wrap>
-          {c.services.map((s) => (
-            <Row key={s} gap={6} style={{ backgroundColor: colors.surface, borderRadius: radius.pill, paddingHorizontal: 12, paddingVertical: 8, borderWidth: 1, borderColor: colors.line }}>
-              <Ionicons name={SERVICE_ICONS[s] ?? 'checkmark'} size={15} color={colors.primary} />
-              <T v="small" color={colors.ink}>
-                {serviceLabel(s)}
-              </T>
-            </Row>
+      {c.services.length ? (
+        <Section title="Can help with">
+          <ServiceTags services={c.services} max={c.services.length} />
+        </Section>
+      ) : null}
+
+      <Section title="Details">
+        <Group>
+          {details.map((d) => (
+            <View key={d.k} style={{ padding: 16 }}>
+              <KeyValue icon={d.icon} k={d.k} v={d.v} />
+            </View>
           ))}
-        </Row>
+        </Group>
       </Section>
 
-      <Card>
-        <KeyValue icon="location-outline" k="Area" v={`${c.town ? `${c.town}, ` : ''}${c.district}${c.distance_km != null ? ` · ${c.distance_km} km away` : ''}`} />
-        <KeyValue icon="chatbubbles-outline" k="Speaks" v={c.languages.map((l) => labelOf(LANGUAGES, l)).join(', ')} />
-        <KeyValue icon="person-outline" k="About" v={[c.gender === 'female' ? 'Female' : c.gender === 'male' ? 'Male' : null, c.age ? `${c.age} years old` : null].filter(Boolean).join(', ')} />
-        <KeyValue icon="cash-outline" k="Usual rates" v={[c.rate_hour ? rateText(c.rate_hour, 'hour') : null, c.rate_day ? rateText(c.rate_day, 'day') : null].filter(Boolean).join('  ·  ') || 'Agree with the carer'} />
-        <KeyValue icon="moon-outline" k="Can do" v={[c.overnight ? 'Overnight stays' : null, c.live_in ? 'Live-in' : null].filter(Boolean).join(', ') || 'Day visits'} />
-      </Card>
-
-      <Section title={`Reviews (${reviews.length})`}>
+      <Section title={reviews.length ? `Reviews (${reviews.length})` : 'Reviews'}>
         {reviews.length ? (
-          <>
-            <Card style={{ gap: 6 }}>
+          <Group>
+            <View style={{ padding: 16, gap: 6 }} accessible accessibilityLabel={stars.map((x) => `${x.n} stars: ${x.count}`).join(', ')}>
               {stars.map((x) => (
                 <Row key={x.n} gap={8}>
-                  <T v="caption" style={{ width: 12 }}>
+                  <T v="caption" num style={{ width: 12 }}>
                     {x.n}
                   </T>
-                  <Ionicons name="star" size={12} color="#D99A00" />
-                  <View style={{ flex: 1, height: 6, borderRadius: 3, backgroundColor: colors.line }}>
-                    <View style={{ width: `${(x.count / reviews.length) * 100}%`, height: 6, borderRadius: 3, backgroundColor: '#D99A00' }} />
+                  <Ionicons name="star" size={12} color={colors.star} />
+                  <View style={{ flex: 1, height: 6, borderRadius: 3, backgroundColor: colors.sunken }}>
+                    <View style={{ width: `${(x.count / reviews.length) * 100}%`, height: 6, borderRadius: 3, backgroundColor: colors.star }} />
                   </View>
-                  <T v="caption" style={{ width: 20, textAlign: 'right' }}>
+                  <T v="caption" num style={{ width: 24, textAlign: 'right' }}>
                     {x.count}
                   </T>
                 </Row>
               ))}
-            </Card>
+            </View>
             {reviews.slice(0, 10).map((r, i) => (
-              <Card key={i}>
-                <Row style={{ justifyContent: 'space-between' }}>
-                  <Row gap={8}>
-                    <Avatar name={r.author} size={30} />
-                    <T v="strong">{r.author}</T>
-                  </Row>
+              <View key={i} style={{ padding: 16, gap: 6 }}>
+                <Row style={{ justifyContent: 'space-between' }} gap={8}>
+                  <T v="strong" style={{ flex: 1 }}>
+                    {r.author}
+                  </T>
                   <T v="caption">{timeAgo(r.created_at)}</T>
                 </Row>
                 <Stars value={r.stars} size={13} />
                 {r.comment ? <T color={colors.inkSoft}>{r.comment}</T> : null}
-              </Card>
+              </View>
             ))}
-          </>
+          </Group>
         ) : (
-          <T v="small">No reviews yet. Families can rate after each finished visit.</T>
+          <T v="small">No reviews yet. Families can rate a carer after each finished visit.</T>
         )}
       </Section>
     </Screen>

@@ -1,60 +1,86 @@
-// Lotus Link design tokens. Brand: sage, lotus pink, cream (see project-files/logo/lotus-link/README.md).
-import { Platform } from 'react-native';
+// Lotus Link design tokens: a quiet, near-white canvas with forest-sage actions.
+// Brand moments (wordmark, lotus mark) keep Marcellus and a trace of petal pink.
+// Contrast was checked for every text/background pair used here (WCAG AA).
+import { Platform, type TextStyle } from 'react-native';
 
 export const colors = {
-  bg: '#F7F2EA',
+  // Canvas and surfaces
+  bg: '#F7F8F6',
   surface: '#FFFFFF',
-  surfaceAlt: '#FBF8F3',
-  ink: '#1E2A22',
-  inkSoft: '#4E5A52',
-  muted: '#7D857F',
-  line: '#ECE5D9',
-  lineStrong: '#DCD3C4',
-  primary: '#5F7155',
-  primaryDark: '#46573E',
-  primarySoft: '#E7EEE1',
-  accent: '#B8665E',
-  accentSoft: '#F9E5E1',
-  pink: '#E8A39C',
-  warn: '#8F5C00',
-  warnSoft: '#FCEFD3',
-  danger: '#B3261E',
-  dangerSoft: '#FBE3E1',
-  ok: '#2F6B3A',
-  okSoft: '#E1F0E3',
-  info: '#2F5A86',
-  infoSoft: '#E3ECF6',
+  sunken: '#EEF1EE', // segmented track, pressed rows, quiet placeholders
+  pressed: '#F0F3F0',
+
+  // Text
+  ink: '#18211C',
+  inkSoft: '#53605A',
+  muted: '#626D66',
+  placeholder: '#6B746E',
+
+  // Lines
+  line: '#E1E6E1', // decorative hairlines
+  control: '#818B84', // essential field and switch boundaries (3:1)
+
+  // Actions
+  primary: '#315C46',
+  primaryPressed: '#234C39',
+  primarySoft: '#E9F2EB',
+
+  // Status
+  ok: '#315C46',
+  okSoft: '#E9F2EB',
+  danger: '#A72F30',
+  dangerSoft: '#FDECEA',
+  warn: '#925019',
+  warnSoft: '#FFF2DB',
+  info: '#2E5677',
+  infoSoft: '#E8EFF5',
+
+  // Brand moments only
+  petal: '#E8A39C',
+  rose: '#9E4A43',
+  roseSoft: '#FBEDEA',
+
+  star: '#B7791F',
   white: '#FFFFFF',
 };
 
-export const fonts = {
-  display: 'Marcellus_400Regular',
-  regular: 'DMSans_400Regular',
-  medium: 'DMSans_500Medium',
-  semibold: 'DMSans_600SemiBold',
-  bold: 'DMSans_700Bold',
-};
-
-export const radius = { sm: 10, md: 14, lg: 20, xl: 28, pill: 999 };
-
-export const space = { xs: 4, sm: 8, md: 12, lg: 16, xl: 24, xxl: 32 };
-
-export const shadow = Platform.select({
-  web: { boxShadow: '0 4px 16px rgba(30, 42, 34, 0.07)' } as object,
-  default: {
-    shadowColor: '#1E2A22',
-    shadowOpacity: 0.08,
-    shadowRadius: 12,
-    shadowOffset: { width: 0, height: 4 },
-    elevation: 2,
-  },
+/** The platform's own sans (Roboto on Android, SF Pro on iOS); a system stack on web. */
+const system = Platform.select<TextStyle>({
+  web: { fontFamily: 'system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif' },
+  default: {},
 })!;
 
-/** Soft colours for initials avatars, picked from the name. */
-export const avatarTints = [
-  ['#E7EEE1', '#46573E'],
-  ['#F9E5E1', '#9A4F48'],
-  ['#E3ECF6', '#2F5A86'],
-  ['#FCEFD3', '#7A5200'],
-  ['#EDE6F5', '#5B3F86'],
+export const fonts = {
+  regular: { ...system, fontWeight: '400' } as TextStyle,
+  medium: { ...system, fontWeight: '500' } as TextStyle,
+  semibold: { ...system, fontWeight: '600' } as TextStyle,
+  bold: { ...system, fontWeight: '700' } as TextStyle,
+  /** Lotus Link wordmark only. */
+  wordmark: { fontFamily: 'Marcellus_400Regular', fontWeight: '400' } as TextStyle,
+};
+
+/** Tabular figures for times, money and counts. */
+export const tabular: TextStyle = { fontVariant: ['tabular-nums'] };
+
+export const radius = { sm: 10, md: 14, lg: 18, pill: 999 };
+
+/** 4-unit rhythm. */
+export const space = { xs: 4, sm: 8, md: 12, lg: 16, xl: 24, xxl: 28 };
+
+/** Readable column on tablets and wide web. */
+export const maxContentWidth = 680;
+
+/** Elevation is reserved for overlays (sheets, menus). */
+export const overlayShadow = Platform.select({
+  web: { boxShadow: '0 -8px 32px rgba(24, 33, 28, 0.14)' } as object,
+  default: { shadowColor: '#18211C', shadowOpacity: 0.14, shadowRadius: 24, shadowOffset: { width: 0, height: -8 }, elevation: 12 },
+})!;
+
+/** Quiet initials avatars, picked from the name. */
+export const avatarTints: [string, string][] = [
+  ['#E9F2EB', '#315C46'],
+  ['#FBEDEA', '#9E4A43'],
+  ['#E8EFF5', '#2E5677'],
+  ['#FFF2DB', '#7A4413'],
+  ['#EEF1EE', '#3F4B44'],
 ];

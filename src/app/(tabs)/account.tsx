@@ -1,9 +1,10 @@
+import Ionicons from '@expo/vector-icons/Ionicons';
 import Constants from 'expo-constants';
 import { router } from 'expo-router';
 import { Pressable, View } from 'react-native';
 
 import { TabHeader } from '@/components/care-cards';
-import { Avatar, Button, Card, confirm, ListRow, notify, Pill, Row, Screen, Segmented, T } from '@/components/ui';
+import { Avatar, confirm, Group, ListRow, notify, Screen, Section, Segmented, T } from '@/components/ui';
 import { useAuth, type Mode } from '@/lib/auth';
 import { APPLICATION_STATUS_TEXT } from '@/lib/care';
 import { errorText, isDemo, supabase } from '@/lib/supabase';
@@ -39,25 +40,32 @@ export default function Account() {
   }
 
   return (
-    <Screen edges={['top']}>
+    <Screen tab>
       <TabHeader title="Profile" />
-      <Pressable onPress={() => router.push('/profile/edit')} accessibilityRole="button">
-        <Card>
-          <Row gap={14}>
-            <Avatar name={profile.full_name} url={profile.avatar_url} size={64} />
-            <View style={{ flex: 1, gap: 2 }}>
-              <T v="h2">{profile.full_name}</T>
-              <T v="small">{session?.user.email}</T>
-              <T v="small">{profile.phone}</T>
-            </View>
-            <Pill text="Edit" tone="sage" icon="pencil" />
-          </Row>
-        </Card>
-      </Pressable>
+      <Group>
+        <Pressable
+          onPress={() => router.push('/profile/edit')}
+          accessibilityRole="button"
+          accessibilityLabel={`${profile.full_name}. Edit profile`}
+          style={({ pressed }) => [{ flexDirection: 'row', alignItems: 'center', gap: 14, padding: 16 }, pressed && { backgroundColor: colors.pressed }]}>
+          <Avatar name={profile.full_name} url={profile.avatar_url} size={56} />
+          <View style={{ flex: 1, gap: 2 }}>
+            <T v="h3">{profile.full_name}</T>
+            <T v="small" lines={1}>
+              {session?.user.email}
+            </T>
+            {profile.phone ? <T v="small">{profile.phone}</T> : null}
+          </View>
+          <T v="smallStrong" color={colors.primary}>
+            Edit
+          </T>
+          <Ionicons name="chevron-forward" size={18} color={colors.muted} />
+        </Pressable>
+      </Group>
 
-      <Card>
-        <T v="label">Use Lotus Link as</T>
+      <Section title="Use Lotus Link as">
         <Segmented
+          label="Use Lotus Link as"
           options={[
             { value: 'family', label: 'Family' },
             { value: 'carer', label: 'Carer' },
@@ -65,12 +73,12 @@ export default function Account() {
           value={profile.mode}
           onChange={switchMode}
         />
-        <T v="caption">
+        <T v="small">
           {carer ? 'Carer mode shows jobs near you and your work bookings.' : 'Family mode is for finding and booking care.'} You can switch any time.
         </T>
-      </Card>
+      </Section>
 
-      <Card pad={8} style={{ gap: 0 }}>
+      <Group inset={52}>
         {carer || providerStatus ? (
           <ListRow
             icon="document-text-outline"
@@ -88,29 +96,34 @@ export default function Account() {
           onPress={() => router.push('/profile/edit')}
         />
         {!carer && !providerStatus ? <ListRow icon="medkit-outline" title="Become a carer" subtitle="Earn by caring for people near you" onPress={() => switchMode('carer')} /> : null}
-      </Card>
+      </Group>
 
       {profile.is_admin ? (
-        <Card pad={8} style={{ gap: 0 }}>
+        <Group inset={52}>
           <ListRow icon="shield-checkmark-outline" title="Reviewer dashboard" subtitle="Approve carers, handle reports" onPress={() => router.push('/admin')} />
-        </Card>
+        </Group>
       ) : null}
 
-      <Card pad={8} style={{ gap: 0 }}>
+      <Group inset={52}>
         <ListRow icon="help-buoy-outline" title="Help and safety" onPress={() => router.push('/help')} />
         <ListRow icon="lock-closed-outline" title="Privacy and your data" onPress={() => router.push('/privacy')} />
-        <ListRow icon="language-outline" title="Language" value="English" subtitle="Sinhala and Tamil coming soon" />
-      </Card>
+        <ListRow icon="language-outline" title="Language" value="English" subtitle="The app is in English for now" />
+      </Group>
 
-      <Button title="Sign out" kind="secondary" icon="log-out-outline" onPress={signOut} />
-      <Button title="Delete my account" kind="ghost" onPress={deleteAccount} />
-      <T v="caption" center>
-        Lotus Link {Constants.expoConfig?.version ?? ''}
-        {isDemo ? ' · demo mode' : ''}
-      </T>
-      <T v="caption" center color={colors.muted}>
-        Made in Sri Lanka
-      </T>
+      <Group inset={52}>
+        <ListRow icon="log-out-outline" title="Sign out" onPress={signOut} right={<View />} />
+        <ListRow icon="trash-outline" title="Delete my account" subtitle="Removes your data for good" onPress={deleteAccount} danger right={<View />} />
+      </Group>
+
+      <View style={{ gap: 2 }}>
+        <T v="caption" center>
+          Lotus Link {Constants.expoConfig?.version ?? ''}
+          {isDemo ? ' · demo mode' : ''}
+        </T>
+        <T v="caption" center>
+          Made in Sri Lanka
+        </T>
+      </View>
     </Screen>
   );
 }

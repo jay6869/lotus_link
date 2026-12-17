@@ -1,28 +1,21 @@
 import { router } from 'expo-router';
 import { View } from 'react-native';
 
-import { BellButton, BookingCard, JobCard, TabHeader } from '@/components/care-cards';
-import { Banner, Button, Card, EmptyState, IconCircle, Loading, Row, Screen, Section, Stat, T, Toggle } from '@/components/ui';
+import { ApplicationStatusPanel } from '@/components/application-status';
+import { AvailabilityRow, BellButton, BookingRow, JobRow, TabHeader } from '@/components/care-cards';
+import { ErrorState, Figures, Group, Loading, Screen, Section, T, TextLink } from '@/components/ui';
 import { useAuth } from '@/lib/auth';
-import {
-  APPLICATION_STATUS_TEXT,
-  firstName,
-  formatLkr,
-  greeting,
-  type MyBooking,
-  type NearbyRequest,
-  type Provider,
-  type ProviderDashboard,
-} from '@/lib/care';
+import { useAvailability } from '@/lib/availability';
+import { firstName, formatLkr, greeting, plural, type MyBooking, type NearbyRequest, type Provider, type ProviderDashboard } from '@/lib/care';
 import { must, useData } from '@/lib/hooks';
+import { orderActiveBookings } from '@/lib/order';
 import { supabase } from '@/lib/supabase';
 import { useUnread } from '@/lib/unread';
-import { colors } from '@/theme';
 
 type Data = {
   provider: Provider | null;
   dash: ProviderDashboard | null;
-  upcoming: MyBooking[];
+  visits: MyBooking[];
   jobs: NearbyRequest[];
 };
 
@@ -31,31 +24,28 @@ export function CarerHome() {
   const { alerts, messages } = useUnread();
   const uid = profile?.id ?? null;
 
-  const { data, setData, refreshing, refresh } = useData<Data>(
+  const { data, error, refreshing, refresh, reload } = useData<Data>(
     async () => {
       const p = must(await supabase.from('providers').select('*').eq('id', uid).maybeSingle()) as Provider | null;
-      if (p?.status !== 'approved') return { provider: p, dash: null, upcoming: [], jobs: [] };
+      if (p?.status !== 'approved') return { provider: p, dash: null, visits: [], jobs: [] };
       const [d, b, j] = await Promise.all([supabase.rpc('provider_dashboard'), supabase.rpc('my_bookings'), supabase.rpc('nearby_requests')]);
+      const jobs = must(j) as NearbyRequest[];
       return {
         provider: p,
         dash: must(d) as ProviderDashboard,
-        upcoming: (must(b) as MyBooking[]).filter((x) => x.role === 'carer' && ['confirmed', 'in_progress'].includes(x.status)),
-        jobs: must(j) as NearbyRequest[],
+        // my_bookings() sorts newest start first; Home needs "what is next".
+        visits: orderActiveBookings(must(b) as MyBooking[], 'carer'),
+        // Direct requests first, otherwise keep the server's order (urgent, then nearest).
+        jobs: [...jobs].sort((a, c) => Number(c.is_direct) - Number(a.is_direct)),
       };
     },
     [uid],
     { live: uid }
   );
+  const p = data?.provider ?? null;
+  const availability = useAvailability(p?.id ?? null, p?.available_now, reload);
 
-  if (!data) return <Loading />;
-  const p = data.provider;
-
-  async function setAvailable(v: boolean) {
-    if (!p) return;
-    setData({ ...data!, provider: { ...p, available_now: v } });
-    await supabase.from('providers').update({ available_now: v }).eq('id', p.id);
-    refresh();
-  }
+  if (!data) return error ? <ErrorState message={error} onRetry={reload} /> : <Loading />;
 
   const header = (
     <TabHeader
@@ -64,86 +54,90 @@ export function CarerHome() {
       right={<BellButton count={alerts + messages} onPress={() => router.push('/inbox')} />}
     />
   );
+  const switchToFamily = (
+    <View style={{ alignItems: 'flex-start' }}>
+      <TextLink title="Switch to family mode" onPress={() => setMode('family')} />
+    </View>
+  );
 
   if (!p || p.status !== 'approved') {
     return (
-      <Screen edges={['top']} refreshing={refreshing} onRefresh={refresh}>
+      <Screen tab refreshing={refreshing} onRefresh={refresh}>
         {header}
-        <Card>
-          <EmptyState
-            icon="medkit"
-            title={p ? APPLICATION_STATUS_TEXT[p.status] : 'Start working with Lotus Link'}
-            body={
-              p
-                ? p.status === 'changes_requested'
-                  ? p.review_note ?? 'The reviewer asked for a change. Open your application to fix it.'
-                  : 'You can see jobs here once your application is approved. We usually check within 2 working days.'
-                : 'Apply as a care worker, patient attendant or helper. It takes about 10 minutes with your NIC and certificates ready.'
-            }
-            action={p ? 'Open my application' : 'Apply now'}
-            onAction={() => router.push('/provider/apply')}
-          />
-        </Card>
-        <Button title="Switch to family mode" kind="secondary" icon="swap-horizontal" onPress={() => setMode('family')} />
+        <ApplicationStatusPanel p={p} />
+        {switchToFamily}
       </Screen>
     );
   }
 
   const dash = data.dash!;
+  const next = data.visits[0];
+  const on = availability.value;
+
+  const nextVisit = (
+    <Section title="Next visit" action={data.visits.length ? 'All bookings' : undefined} actionLabel="See all bookings" onAction={() => router.push('/bookings')}>
+      {next ? (
+        <Group>
+          <BookingRow b={next} lead="Next visit" />
+        </Group>
+      ) : (
+        <T v="small">No visits booked yet. When a family chooses you, the visit shows here.</T>
+      )}
+    </Section>
+  );
+
+  const nearby = (
+    <Section
+      title={`Nearby requests${data.jobs.length ? ` (${data.jobs.length})` : ''}`}
+      action={data.jobs.length ? 'All jobs' : undefined}
+      actionLabel="See all nearby jobs"
+      onAction={() => router.push('/work')}>
+      {data.jobs.length ? (
+        <Group>
+          {data.jobs.slice(0, 2).map((j) => (
+            <JobRow key={j.id} j={j} />
+          ))}
+        </Group>
+      ) : (
+        <T v="small">{on ? 'No open requests near you right now. We will alert you when a family nearby posts one.' : 'Turn on availability to receive nearby requests.'}</T>
+      )}
+    </Section>
+  );
+
   return (
-    <Screen edges={['top']} refreshing={refreshing} onRefresh={refresh}>
+    <Screen tab refreshing={refreshing} onRefresh={refresh}>
       {header}
 
-      <Card tone={p.available_now ? 'sage' : 'cream'} style={{ borderWidth: 1, borderColor: p.available_now ? '#CFDCC6' : colors.line }}>
-        <Row gap={12}>
-          <IconCircle name={p.available_now ? 'radio' : 'moon'} bg={p.available_now ? colors.primary : colors.lineStrong} color={colors.white} />
-          <View style={{ flex: 1 }}>
-            <T v="h3">{p.available_now ? 'You are available' : 'You are off'}</T>
-            <T v="small">{p.available_now ? 'Families near you can send you requests.' : 'Turn on to get new request alerts.'}</T>
+      <AvailabilityRow a={availability} />
+
+      {next ? nextVisit : null}
+      {nearby}
+      {next ? null : nextVisit}
+
+      <Section title="Your activity">
+        <Group>
+          <View style={{ padding: 16 }}>
+            <Figures
+              items={[
+                { value: formatLkr(dash.earned_month) || 'Rs. 0', label: 'This month', accessibilityLabel: `${formatLkr(dash.earned_month) || 'Rs. 0'} earned this month` },
+                { value: String(dash.completed_jobs), label: dash.completed_jobs === 1 ? 'Job done' : 'Jobs done' },
+                {
+                  value: p.rating_count ? Number(p.rating_avg).toFixed(1) : 'New',
+                  label: p.rating_count ? plural(p.rating_count, 'review') : 'No ratings yet',
+                  accessibilityLabel: p.rating_count ? `Rated ${Number(p.rating_avg).toFixed(1)} from ${plural(p.rating_count, 'review')}` : 'No ratings yet',
+                },
+              ]}
+            />
           </View>
-          <Toggle value={p.available_now} onChange={setAvailable} label="Available for new jobs" />
-        </Row>
-      </Card>
-
-      <Row gap={10}>
-        <Stat label="This month" value={formatLkr(dash.earned_month) || 'Rs. 0'} icon="wallet" tone="ok" />
-        <Stat label="Jobs done" value={String(dash.completed_jobs)} icon="checkmark-done" tone="info" />
-        <Stat label={`${p.rating_count} reviews`} value={p.rating_count ? Number(p.rating_avg).toFixed(1) : 'New'} icon="star" tone="warn" />
-      </Row>
-
-      <Section title="Your next jobs" action={data.upcoming.length ? 'See all' : undefined} onAction={() => router.push('/bookings')}>
-        {data.upcoming.length ? (
-          data.upcoming.slice(0, 2).map((b) => <BookingCard key={b.id} b={b} />)
-        ) : (
-          <Card>
-            <T v="small">No bookings yet. Offer to help on a request below and the family will pick from the carers who offered.</T>
-          </Card>
-        )}
-      </Section>
-
-      <Section title={`Requests near you${data.jobs.length ? ` (${data.jobs.length})` : ''}`} action="See all" onAction={() => router.push('/work')}>
-        {data.jobs.length ? (
-          data.jobs.slice(0, 3).map((j) => <JobCard key={j.id} j={j} />)
-        ) : (
-          <Banner
-            tone="info"
-            title="No open requests near you right now"
-            body={p.available_now ? 'We will send you an alert as soon as a family nearby posts one.' : 'Turn on availability to get alerts.'}
-          />
-        )}
-      </Section>
-
-      <Card tone="cream" style={{ borderWidth: 1, borderColor: colors.line }}>
-        <Row gap={12}>
-          <IconCircle name="wallet-outline" bg={colors.okSoft} color={colors.ok} />
-          <View style={{ flex: 1 }}>
-            <T v="h3">Earned so far</T>
-            <T v="small">{formatLkr(dash.earned_total) || 'Rs. 0'} from {dash.completed_jobs} finished jobs. Families pay you directly for now.</T>
+          <View style={{ padding: 16 }}>
+            <T v="small">
+              {formatLkr(dash.earned_total) || 'Rs. 0'} earned in total from {plural(dash.completed_jobs, 'finished job')}. Families pay you directly, in cash or by bank
+              transfer; Lotus Link does not hold your money.
+            </T>
           </View>
-        </Row>
-      </Card>
-
-      <Button title="Switch to family mode" kind="secondary" icon="swap-horizontal" onPress={() => setMode('family')} />
+        </Group>
+        {switchToFamily}
+      </Section>
     </Screen>
   );
 }

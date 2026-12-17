@@ -11,9 +11,10 @@ import {
   Card,
   Chips,
   confirm,
+  ErrorState,
   ErrorText,
   Field,
-  IconCircle,
+  Group,
   KeyValue,
   Loading,
   notify,
@@ -36,12 +37,14 @@ import {
   REPORT_REASONS,
   durationText,
   estimateTotal,
+  firstName,
   formatLkr,
   formatTime,
   formatWhen,
   labelOf,
   timeAgo,
   typeInfo,
+  whenText,
   type Booking,
   type CareLog,
   type CareLogKind,
@@ -70,7 +73,7 @@ export default function BookingDetail() {
   const [reason, setReason] = useState('');
   const [details, setDetails] = useState('');
 
-  const { data, reload, refreshing, refresh } = useData<Data>(
+  const { data, error, reload, refreshing, refresh } = useData<Data>(
     async () => {
       const booking = must(await supabase.from('bookings').select('*').eq('id', id).single()) as Data['booking'];
       const otherId = booking.provider_id === me ? booking.seeker_id : booking.provider_id;
@@ -88,196 +91,228 @@ export default function BookingDetail() {
     { live: me || null }
   );
 
-  if (!data) return <Loading />;
+  if (!data && error) return <ErrorState message={error} onRetry={reload} />;
+  if (!data) return <Loading label="Loading booking" />;
   const { booking, req, other, logs, reviewed, unread } = data;
   const carer = booking.provider_id === me;
   const active = booking.status === 'confirmed' || booking.status === 'in_progress';
   const t = typeInfo(req.provider_type);
-  const first = other.full_name.split(' ')[0];
+  const first = firstName(other.full_name);
   const total = estimateTotal(booking.agreed_rate, booking.agreed_unit, req);
 
   async function act(action: 'start' | 'finish' | 'cancel') {
+    if (busy) return;
     setErr(null);
     if (action === 'finish' && !(await confirm('Finish this visit?', `${first} will be asked to rate the visit.`, 'Finish'))) return;
     setBusy(action);
-    const { error } = await supabase.rpc('update_booking', {
+    const { error: e } = await supabase.rpc('update_booking', {
       p_booking: id,
       p_action: action,
       p_reason: action === 'cancel' ? [reason, details.trim()].filter(Boolean).join(': ') : null,
     });
     setBusy(null);
-    if (error) return setErr(errorText(error));
+    if (e) return setErr(errorText(e));
     setPanel('none');
     reload();
   }
 
   async function addLog() {
+    if (busy) return;
     if (!logText.trim()) return setErr('Write a short note first.');
     setErr(null);
     setBusy('log');
-    const { error } = await supabase.from('care_logs').insert({ booking_id: id, kind: logKind, body: logText.trim() });
+    const { error: e } = await supabase.from('care_logs').insert({ booking_id: id, kind: logKind, body: logText.trim() });
     setBusy(null);
-    if (error) return setErr(errorText(error));
+    if (e) return setErr(errorText(e));
     setLogText('');
     reload();
   }
 
   async function review() {
+    if (busy) return;
     if (!stars) return setErr('Tap the stars to rate.');
+    setErr(null);
     setBusy('review');
-    const { error } = await supabase.from('reviews').insert({ booking_id: id, target_id: other.id, stars, comment: comment.trim() });
+    const { error: e } = await supabase.from('reviews').insert({ booking_id: id, target_id: other.id, stars, comment: comment.trim() });
     setBusy(null);
-    if (error) return setErr(errorText(error));
+    if (e) return setErr(errorText(e));
     notify('Thank you', 'Your rating helps other families choose.');
     reload();
   }
 
   async function report() {
+    if (busy) return;
     if (!reason) return setErr('Choose what happened.');
+    setErr(null);
     setBusy('report');
-    const { error } = await supabase.from('reports').insert({ booking_id: id, reported_id: other.id, reason: [reason, details.trim()].filter(Boolean).join(': ') });
+    const { error: e } = await supabase.from('reports').insert({ booking_id: id, reported_id: other.id, reason: [reason, details.trim()].filter(Boolean).join(': ') });
     setBusy(null);
-    if (error) return setErr(errorText(error));
+    if (e) return setErr(errorText(e));
     setPanel('none');
     setReason('');
     setDetails('');
     notify('Report sent', 'A Lotus Link reviewer will call you within one working day. In an emergency call 119.');
   }
 
+  const closePanel = () => {
+    setPanel('none');
+    setReason('');
+    setDetails('');
+    setErr(null);
+  };
+
   const steps = [
     { label: 'Booked', at: booking.created_at, done: true },
     { label: carer ? 'You arrived' : `${first} arrived`, at: booking.started_at, done: !!booking.started_at },
     { label: 'Finished', at: booking.completed_at, done: booking.status === 'completed' },
   ];
+  const where = req.setting === 'hospital' ? [req.hospital_name, req.ward, req.district].filter(Boolean).join(', ') : [req.address_line, req.district].filter(Boolean).join(', ');
 
   return (
     <Screen
+      keyboard
       refreshing={refreshing}
       onRefresh={refresh}
       footer={
         carer && active ? (
           booking.status === 'confirmed' ? (
-            <Button title="I've arrived, start the visit" icon="play-circle" onPress={() => act('start')} loading={busy === 'start'} />
+            <Button title="I've arrived, start the visit" icon="play-circle-outline" onPress={() => act('start')} loading={busy === 'start'} />
           ) : (
-            <Button title="Finish the visit" icon="checkmark-done-circle" onPress={() => act('finish')} loading={busy === 'finish'} />
+            <Button title="Finish the visit" icon="checkmark-done-outline" onPress={() => act('finish')} loading={busy === 'finish'} />
           )
         ) : undefined
       }>
-      <Card>
-        <Row gap={12}>
-          <Avatar name={other.full_name} url={other.avatar_url} size={56} verified={!carer} />
-          <View style={{ flex: 1 }}>
-            <T v="h2">{other.full_name}</T>
-            <T v="small">{carer ? 'Family' : t.title}</T>
-          </View>
-          <Pill text={BOOKING_TEXT[booking.status]} tone={BOOKING_TONE[booking.status]} />
-        </Row>
-        {active || booking.status === 'completed' ? (
-          <Row style={{ marginTop: 4 }}>
-            <View style={{ flex: 1 }}>
-              <Button title="Call" icon="call" kind="soft" size="md" onPress={() => Linking.openURL(`tel:${other.phone}`)} disabled={!active} />
-            </View>
-            <View style={{ flex: 1 }}>
-              <Button title={unread ? `Chat (${unread})` : 'Chat'} icon="chatbubble-ellipses" kind={unread ? 'accent' : 'soft'} size="md" onPress={() => router.push(`/chat/${id}`)} />
-            </View>
-          </Row>
-        ) : null}
-      </Card>
+      <View style={{ gap: 6 }}>
+        <Pill text={BOOKING_TEXT[booking.status]} tone={BOOKING_TONE[booking.status]} icon={booking.status === 'in_progress' ? 'radio-button-on' : undefined} />
+        <T v="title" header num>
+          {booking.status === 'in_progress' ? 'Visit in progress' : whenText(req.start_at)}
+        </T>
+        <T v="small" num>
+          {t.title} · {durationText(req)}
+        </T>
+      </View>
 
-      {booking.status !== 'cancelled' ? (
-        <Card>
-          <Row style={{ alignItems: 'flex-start' }}>
-            {steps.map((s, i) => (
-              <View key={s.label} style={{ flex: 1, alignItems: 'center', gap: 6 }}>
-                <Row gap={0} style={{ width: '100%' }}>
-                  <View style={{ flex: 1, height: 2, backgroundColor: i === 0 ? 'transparent' : s.done ? colors.primary : colors.line }} />
-                  <View
-                    style={{
-                      width: 26,
-                      height: 26,
-                      borderRadius: 13,
-                      backgroundColor: s.done ? colors.primary : colors.surface,
-                      borderWidth: 2,
-                      borderColor: s.done ? colors.primary : colors.lineStrong,
-                      alignItems: 'center',
-                      justifyContent: 'center',
-                    }}>
-                    {s.done ? <Ionicons name="checkmark" size={15} color={colors.white} /> : null}
-                  </View>
-                  <View style={{ flex: 1, height: 2, backgroundColor: i === steps.length - 1 ? 'transparent' : steps[i + 1].done ? colors.primary : colors.line }} />
-                </Row>
-                <T v="caption" center color={s.done ? colors.ink : colors.muted}>
-                  {s.label}
-                </T>
-                {s.at ? (
-                  <T v="caption" center>
-                    {formatTime(s.at)}
-                  </T>
-                ) : null}
-              </View>
-            ))}
+      <Group>
+        <View style={{ padding: 16, gap: 14 }}>
+          <Row gap={12}>
+            <Avatar name={other.full_name} url={other.avatar_url} size={48} verified={!carer} />
+            <View style={{ flex: 1 }}>
+              <T v="h3">{other.full_name}</T>
+              <T v="small">{carer ? 'Family' : t.title}</T>
+            </View>
           </Row>
-        </Card>
+          {active || booking.status === 'completed' ? (
+            <Row gap={12} wrap>
+              <View style={{ flexGrow: 1, flexBasis: 130 }}>
+                <Button
+                  title="Call"
+                  icon="call-outline"
+                  kind="secondary"
+                  size="md"
+                  onPress={() => Linking.openURL(`tel:${other.phone}`)}
+                  disabled={!active}
+                  accessibilityLabel={active ? `Call ${first}` : `Call ${first}, available only during the booking`}
+                />
+              </View>
+              <View style={{ flexGrow: 1, flexBasis: 130 }}>
+                <Button
+                  title={unread ? `Chat (${unread})` : 'Chat'}
+                  icon="chatbubble-ellipses-outline"
+                  kind={unread ? 'primary' : 'secondary'}
+                  size="md"
+                  onPress={() => router.push(`/chat/${id}`)}
+                  accessibilityLabel={unread ? `Chat with ${first}, ${unread} unread` : `Chat with ${first}`}
+                />
+              </View>
+            </Row>
+          ) : null}
+        </View>
+      </Group>
+
+      {booking.status === 'cancelled' ? (
+        <Banner tone="grey" icon="close-circle-outline" title={booking.cancelled_by === me ? 'You cancelled this booking' : 'This booking was cancelled'} body={booking.cancel_reason ?? undefined} />
       ) : (
-        <Banner tone="grey" icon="close-circle" title={booking.cancelled_by === me ? 'You cancelled this booking' : 'This booking was cancelled'} body={booking.cancel_reason ?? undefined} />
+        <Group>
+          {steps.map((s) => (
+            <Row key={s.label} gap={12} style={{ paddingHorizontal: 16, minHeight: 48 }}>
+              <Ionicons name={s.done ? 'checkmark-circle' : 'ellipse-outline'} size={20} color={s.done ? colors.primary : colors.control} />
+              <T v="body" color={s.done ? colors.ink : colors.inkSoft} style={{ flex: 1 }}>
+                {s.label}
+              </T>
+              <T v="small" num>
+                {s.at ? formatTime(s.at) : 'Not yet'}
+              </T>
+            </Row>
+          ))}
+        </Group>
       )}
 
       {carer && booking.status === 'confirmed' ? (
-        <Banner tone="info" icon="information-circle" title="When you reach, tap Start" body="The family gets a message that you have arrived. Add care notes during the visit." />
+        <Banner tone="info" icon="information-circle-outline" title="When you reach, tap Start" body="The family gets a message that you have arrived. Add care notes during the visit." />
       ) : null}
 
-      <ErrorText text={err} />
+      {panel === 'none' ? <ErrorText text={err} /> : null}
 
       <Section title="Visit details">
-        <Card>
-          <ServiceTags services={req.services} max={6} />
-          <KeyValue icon="calendar-outline" k="Starts" v={formatWhen(req.start_at)} />
-          <KeyValue icon="time-outline" k="How long" v={durationText(req)} />
-          <KeyValue
-            icon="location-outline"
-            k="Where"
-            v={req.setting === 'hospital' ? [req.hospital_name, req.ward, req.district].filter(Boolean).join(', ') : [req.address_line, req.district].filter(Boolean).join(', ')}
-          />
-          <KeyValue icon="person-outline" k="Person" v={[req.patient_label, req.patient_age ? `${req.patient_age} yrs` : '', labelOf(MOBILITY, req.mobility)].filter(Boolean).join(', ')} />
-          <KeyValue icon="medical-outline" k="Condition" v={req.condition} />
-          <KeyValue icon="document-text-outline" k="Notes" v={req.notes} />
-          <KeyValue
-            icon="cash-outline"
-            k="Agreed rate"
-            v={booking.agreed_rate ? `${formatLkr(booking.agreed_rate)} ${labelOf(BUDGET_UNITS, booking.agreed_unit)}${total && booking.agreed_unit !== 'total' ? ` · about ${formatLkr(total)} in all` : ''}` : 'Agree with each other'}
-          />
-          <KeyValue icon="wallet-outline" k="Payment" v={carer ? 'The family pays you in cash or bank transfer' : `Pay ${first} directly, in cash or bank transfer`} />
-          {carer && other.emergency_phone ? <KeyValue icon="alert-circle-outline" k="Family emergency contact" v={`${other.emergency_name ?? ''} ${other.emergency_phone}`} /> : null}
-        </Card>
+        <ServiceTags services={req.services} max={req.services.length} />
+        <Group>
+          {[
+            { icon: 'calendar-outline' as const, k: 'Starts', v: formatWhen(req.start_at) },
+            { icon: 'time-outline' as const, k: 'How long', v: durationText(req) },
+            { icon: 'location-outline' as const, k: 'Where', v: where },
+            { icon: 'person-outline' as const, k: 'Person', v: [req.patient_label, req.patient_age ? `${req.patient_age} years` : '', labelOf(MOBILITY, req.mobility)].filter(Boolean).join(', ') },
+            { icon: 'medical-outline' as const, k: 'Condition', v: req.condition },
+            { icon: 'document-text-outline' as const, k: 'Notes', v: req.notes },
+            {
+              icon: 'cash-outline' as const,
+              k: 'Agreed rate',
+              v: booking.agreed_rate
+                ? `${formatLkr(booking.agreed_rate)} ${labelOf(BUDGET_UNITS, booking.agreed_unit)}${total && booking.agreed_unit !== 'total' ? ` · about ${formatLkr(total)} in all` : ''}`
+                : 'Agree with each other',
+            },
+            { icon: 'wallet-outline' as const, k: 'Payment', v: carer ? 'The family pays you in cash or bank transfer' : `Pay ${first} directly, in cash or bank transfer` },
+            ...(carer && other.emergency_phone ? [{ icon: 'alert-circle-outline' as const, k: 'Family emergency contact', v: `${other.emergency_name ?? ''} ${other.emergency_phone}`.trim() }] : []),
+          ]
+            .filter((x) => x.v)
+            .map((x) => (
+              <View key={x.k} style={{ padding: 16 }}>
+                <KeyValue icon={x.icon} k={x.k} v={x.v} />
+              </View>
+            ))}
+        </Group>
       </Section>
 
       <Section title="Care notes">
         {carer && active ? (
-          <Card style={{ gap: 10 }}>
-            <Chips scroll options={CARE_LOG_KINDS.map((k) => ({ value: k.value, label: k.label, icon: k.icon }))} value={logKind} onChange={setLogKind} />
-            <Field
-              value={logText}
-              onChangeText={setLogText}
-              multiline
-              placeholder={logKind === 'vitals' ? 'e.g. BP 130/85, sugar 140 after lunch' : logKind === 'medication' ? 'e.g. Gave Metformin 500 mg at 8 AM' : 'What happened during the visit'}
-            />
-            <Button title="Add note" icon="add" size="md" onPress={addLog} loading={busy === 'log'} />
-          </Card>
+          <Group>
+            <View style={{ padding: 16, gap: 12 }}>
+              <Chips label="Kind of note" scroll options={CARE_LOG_KINDS.map((k) => ({ value: k.value, label: k.label }))} value={logKind} onChange={setLogKind} />
+              <Field
+                label="Note"
+                value={logText}
+                onChangeText={setLogText}
+                multiline
+                placeholder={logKind === 'vitals' ? 'For example: BP 130/85, sugar 140 after lunch' : logKind === 'medication' ? 'For example: gave Metformin 500 mg at 8 AM' : 'What happened during the visit'}
+              />
+              <Button title="Add note" icon="add" size="md" onPress={addLog} loading={busy === 'log'} />
+            </View>
+          </Group>
         ) : null}
         {logs.length ? (
-          <View style={{ gap: 0 }}>
-            {logs.map((l, i) => {
+          <Group>
+            {logs.map((l) => {
               const k = CARE_LOG_KINDS.find((x) => x.value === l.kind) ?? CARE_LOG_KINDS[0];
               const [bg, fg] = toneColors[k.tone as Tone];
               return (
-                <Row key={l.id} gap={12} style={{ alignItems: 'flex-start' }}>
-                  <View style={{ alignItems: 'center', alignSelf: 'stretch' }}>
-                    <IconCircle name={k.icon} size={34} bg={bg} color={fg} />
-                    {i < logs.length - 1 ? <View style={{ width: 2, flex: 1, backgroundColor: colors.line, marginVertical: 2 }} /> : null}
+                <Row key={l.id} gap={12} style={{ alignItems: 'flex-start', padding: 16 }}>
+                  <View style={{ width: 32, height: 32, borderRadius: 16, backgroundColor: bg, alignItems: 'center', justifyContent: 'center' }}>
+                    <Ionicons name={`${k.icon}-outline` as typeof k.icon} size={17} color={fg} />
                   </View>
-                  <View style={{ flex: 1, paddingBottom: 16 }}>
-                    <Row style={{ justifyContent: 'space-between' }}>
-                      <T v="strong">{k.label}</T>
+                  <View style={{ flex: 1, gap: 2 }}>
+                    <Row style={{ justifyContent: 'space-between' }} gap={8}>
+                      <T v="strong" style={{ flex: 1 }}>
+                        {k.label}
+                      </T>
                       <T v="caption">{timeAgo(l.created_at)}</T>
                     </Row>
                     <T color={colors.inkSoft}>{l.body}</T>
@@ -285,7 +320,7 @@ export default function BookingDetail() {
                 </Row>
               );
             })}
-          </View>
+          </Group>
         ) : (
           <T v="small">{carer ? 'Add what you did, meals, medicines and BP or sugar readings. The family sees them right away.' : `${first}'s notes about each visit (meals, medicines, BP and sugar) show here.`}</T>
         )}
@@ -293,20 +328,31 @@ export default function BookingDetail() {
 
       {booking.status === 'completed' && !reviewed ? (
         <Card tone="sage" style={{ gap: 12 }}>
-          <T v="h2">How was {first}?</T>
+          <T v="h2" header>
+            How was {first}?
+          </T>
           <StarInput value={stars} onChange={setStars} />
-          <Field value={comment} onChangeText={setComment} multiline placeholder={carer ? 'Anything other carers should know about this family?' : 'What went well? Your words help other families.'} />
+          <Field
+            label="Comment (optional)"
+            value={comment}
+            onChangeText={setComment}
+            multiline
+            placeholder={carer ? 'Anything other carers should know about this family?' : 'What went well? Your words help other families.'}
+          />
           <Button title="Send rating" onPress={review} loading={busy === 'review'} />
         </Card>
       ) : null}
-      {booking.status === 'completed' && reviewed ? <Banner tone="ok" icon="star" title="You rated this visit" body="Thank you for helping others choose." /> : null}
+      {booking.status === 'completed' && reviewed ? <Banner tone="ok" icon="star-outline" title="You rated this visit" body="Thank you for helping others choose." /> : null}
 
       {active && req.provider_type !== 'helper' ? (
         <Pressable
           onPress={() => Linking.openURL('tel:1990')}
-          style={{ flexDirection: 'row', alignItems: 'center', gap: 12, backgroundColor: colors.dangerSoft, borderRadius: radius.lg, padding: 14 }}
-          accessibilityRole="button">
-          <IconCircle name="call" size={38} bg={colors.danger} color={colors.white} />
+          style={({ pressed }) => [{ flexDirection: 'row', alignItems: 'center', gap: 12, backgroundColor: pressed ? '#F9DCD9' : colors.dangerSoft, borderRadius: radius.lg, padding: 16 }]}
+          accessibilityRole="button"
+          accessibilityLabel="Medical emergency. Call 1990 Suwa Seriya ambulance">
+          <View style={{ width: 40, height: 40, borderRadius: 20, backgroundColor: colors.danger, alignItems: 'center', justifyContent: 'center' }}>
+            <Ionicons name="call" size={20} color={colors.white} />
+          </View>
           <View style={{ flex: 1 }}>
             <T v="strong" color={colors.danger}>
               Medical emergency
@@ -319,39 +365,63 @@ export default function BookingDetail() {
       ) : null}
 
       {panel === 'none' ? (
-        <Row>
+        <Group>
           {active ? (
-            <View style={{ flex: 1 }}>
-              <Button title="Cancel booking" kind="secondary" size="md" onPress={() => setPanel('cancel')} />
-            </View>
+            <Pressable onPress={() => setPanel('cancel')} accessibilityRole="button" accessibilityLabel="Cancel booking" style={({ pressed }) => [{ flexDirection: 'row', alignItems: 'center', gap: 14, minHeight: 52, paddingHorizontal: 16 }, pressed && { backgroundColor: colors.pressed }]}>
+              <Ionicons name="close-circle-outline" size={22} color={colors.danger} />
+              <T v="body" color={colors.danger} style={{ flex: 1 }}>
+                Cancel booking
+              </T>
+            </Pressable>
           ) : null}
-          <View style={{ flex: 1 }}>
-            <Button title="Report a problem" kind="ghost" size="md" icon="flag-outline" onPress={() => setPanel('report')} />
-          </View>
-        </Row>
+          <Pressable onPress={() => setPanel('report')} accessibilityRole="button" accessibilityLabel="Report a problem" style={({ pressed }) => [{ flexDirection: 'row', alignItems: 'center', gap: 14, minHeight: 52, paddingHorizontal: 16 }, pressed && { backgroundColor: colors.pressed }]}>
+            <Ionicons name="flag-outline" size={22} color={colors.inkSoft} />
+            <T v="body" style={{ flex: 1 }}>
+              Report a problem
+            </T>
+            <Ionicons name="chevron-forward" size={18} color={colors.muted} />
+          </Pressable>
+        </Group>
       ) : (
-        <Card style={{ gap: 12 }}>
-          <T v="h3">{panel === 'cancel' ? 'Why are you cancelling?' : 'What happened?'}</T>
-          <Chips options={(panel === 'cancel' ? CANCEL_REASONS.map((r) => ({ value: r, label: r })) : REPORT_REASONS.map((r) => ({ value: r.label, label: r.label })))} value={reason} onChange={setReason} />
-          <Field value={details} onChangeText={setDetails} multiline placeholder={panel === 'cancel' ? 'Anything to add (optional)' : 'Tell us what happened'} />
-          {panel === 'cancel' ? (
-            <T v="caption">Please cancel at least 12 hours before. Late cancellations show on your profile.</T>
-          ) : (
-            <T v="caption">Only the Lotus Link team sees reports. If you are in danger, call 119 now.</T>
-          )}
-          <Row>
-            <View style={{ flex: 1 }}>
-              <Button title="Back" kind="secondary" size="md" onPress={() => { setPanel('none'); setReason(''); }} />
-            </View>
-            <View style={{ flex: 1 }}>
-              {panel === 'cancel' ? (
-                <Button title="Cancel booking" kind="danger" size="md" onPress={() => (reason ? act('cancel') : setErr('Choose a reason.'))} loading={busy === 'cancel'} />
-              ) : (
-                <Button title="Send report" kind="danger" size="md" onPress={report} loading={busy === 'report'} />
-              )}
-            </View>
-          </Row>
-        </Card>
+        <Group>
+          <View style={{ padding: 16, gap: 14 }}>
+            <T v="h3" header>
+              {panel === 'cancel' ? 'Why are you cancelling?' : 'What happened?'}
+            </T>
+            <Chips
+              options={panel === 'cancel' ? CANCEL_REASONS.map((r) => ({ value: r, label: r })) : REPORT_REASONS.map((r) => ({ value: r.label, label: r.label }))}
+              value={reason}
+              onChange={(v) => {
+                setReason(v);
+                setErr(null);
+              }}
+            />
+            <Field
+              label={panel === 'cancel' ? 'Anything to add (optional)' : 'Tell us what happened'}
+              value={details}
+              onChangeText={setDetails}
+              multiline
+            />
+            {panel === 'cancel' ? (
+              <T v="caption">Please cancel at least 12 hours before. Late cancellations show on your profile.</T>
+            ) : (
+              <T v="caption">Only the Lotus Link team sees reports. If you are in danger, call 119 now.</T>
+            )}
+            <ErrorText text={err} />
+            <Row gap={12}>
+              <View style={{ flex: 1 }}>
+                <Button title="Back" kind="secondary" size="md" onPress={closePanel} />
+              </View>
+              <View style={{ flex: 1 }}>
+                {panel === 'cancel' ? (
+                  <Button title="Cancel booking" kind="dangerSolid" size="md" onPress={() => (reason ? act('cancel') : setErr('Choose a reason.'))} loading={busy === 'cancel'} />
+                ) : (
+                  <Button title="Send report" kind="dangerSolid" size="md" onPress={report} loading={busy === 'report'} />
+                )}
+              </View>
+            </Row>
+          </View>
+        </Group>
       )}
     </Screen>
   );

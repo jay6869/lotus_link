@@ -1,29 +1,29 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
-import { LinearGradient } from 'expo-linear-gradient';
 import { router } from 'expo-router';
-import { Linking, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { Linking, View } from 'react-native';
 
-import { BellButton, BookingCard, CarerTile, RequestCard, TabHeader, TypeTile } from '@/components/care-cards';
-import { Button, Card, IconCircle, Loading, Row, Screen, Section, T } from '@/components/ui';
+import { BellButton, BookingRow, CarerRow, RequestRow, TabHeader, TypeRow } from '@/components/care-cards';
+import { Button, ErrorState, Group, ListRow, Loading, notify, Row, Screen, Section, T, TextLink } from '@/components/ui';
 import { useAuth } from '@/lib/auth';
 import { PROVIDER_TYPES, effectiveStatus, firstName, greeting, type CareRequest, type MyBooking, type SearchProvider } from '@/lib/care';
+import { setSaved } from '@/lib/favourites';
 import { must, useData } from '@/lib/hooks';
+import { orderActiveBookings } from '@/lib/order';
 import { supabase } from '@/lib/supabase';
 import { useUnread } from '@/lib/unread';
-import { colors, radius } from '@/theme';
+import { colors } from '@/theme';
 
-type HomeData = {
-  bookings: MyBooking[];
-  requests: (CareRequest & { responses: { count: number }[] })[];
-  carers: SearchProvider[];
-};
+type Req = CareRequest & { responses: { count: number }[] };
+type HomeData = { visits: MyBooking[]; requests: Req[]; carers: SearchProvider[] };
+
+const offersOf = (r: Req) => r.responses?.[0]?.count ?? 0;
 
 export function FamilyHome() {
   const { profile, providerStatus, setMode } = useAuth();
   const { alerts, messages } = useUnread();
   const uid = profile?.id ?? null;
 
-  const { data, refreshing, refresh } = useData<HomeData>(
+  const { data, setData, error, refreshing, refresh, reload } = useData<HomeData>(
     async () => {
       const [b, r, c] = await Promise.all([
         supabase.rpc('my_bookings'),
@@ -36,115 +36,125 @@ export function FamilyHome() {
         supabase.rpc('search_providers', {}),
       ]);
       return {
-        bookings: (must(b) as MyBooking[]).filter((x) => x.role === 'family' && ['confirmed', 'in_progress'].includes(x.status)),
-        requests: (must(r) as HomeData['requests']).filter((x) => effectiveStatus(x) === 'open'),
-        carers: (must(c) as SearchProvider[]).slice(0, 8),
+        visits: orderActiveBookings(must(b) as MyBooking[], 'family'),
+        requests: (must(r) as Req[]).filter((x) => effectiveStatus(x) === 'open'),
+        carers: (must(c) as SearchProvider[]).slice(0, 3),
       };
     },
     [uid],
     { live: uid }
   );
 
-  if (!data) return <Loading />;
+  if (!data) return error ? <ErrorState message={error} onRetry={reload} /> : <Loading />;
+
+  const live = data.visits.filter((v) => v.status === 'in_progress');
+  const next = data.visits.find((v) => v.status === 'confirmed');
+  const withOffers = data.requests.filter((r) => offersOf(r) > 0);
+  const waiting = data.requests.filter((r) => offersOf(r) === 0);
+  const quiet = !data.visits.length && !data.requests.length;
+
+  async function toggleSave(c: SearchProvider) {
+    const save = !c.is_saved;
+    setData((d) => d && { ...d, carers: d.carers.map((x) => (x.id === c.id ? { ...x, is_saved: save } : x)) });
+    const problem = await setSaved(profile!.id, c.id, save);
+    if (problem) {
+      setData((d) => d && { ...d, carers: d.carers.map((x) => (x.id === c.id ? { ...x, is_saved: !save } : x)) });
+      if (problem !== 'busy') notify(save ? 'Not saved' : 'Not removed', problem);
+    }
+  }
 
   return (
-    <Screen edges={['top']} refreshing={refreshing} onRefresh={refresh}>
-      <TabHeader
-        subtitle={greeting()}
-        title={firstName(profile?.full_name ?? '')}
-        right={<BellButton count={alerts + messages} onPress={() => router.push('/inbox')} />}
-      />
+    <Screen tab refreshing={refreshing} onRefresh={refresh}>
+      <TabHeader subtitle={greeting()} title={firstName(profile?.full_name ?? '')} right={<BellButton count={alerts + messages} onPress={() => router.push('/inbox')} />} />
 
-      <LinearGradient colors={[colors.primary, colors.primaryDark]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={s.hero}>
-        <View style={{ gap: 6 }}>
-          <T v="display" color={colors.white} style={{ fontSize: 24, lineHeight: 30 }}>
-            Who needs care today?
+      {live.length ? (
+        <Section title="Visit in progress">
+          <Group>
+            {live.map((b) => (
+              <BookingRow key={b.id} b={b} />
+            ))}
+          </Group>
+        </Section>
+      ) : null}
+
+      {withOffers.length ? (
+        <Section title="Needs your decision">
+          <Group>
+            {withOffers.map((r) => (
+              <RequestRow key={r.id} r={r} responses={offersOf(r)} />
+            ))}
+          </Group>
+        </Section>
+      ) : null}
+
+      <View style={{ gap: 10 }}>
+        <Button title="Post a care request" icon="add" onPress={() => router.push('/request/new')} />
+        {quiet ? (
+          <T v="small" center>
+            Tell us who needs care and when. Verified carers near you get an alert, and you choose who comes.
           </T>
-          <T v="small" color="#E4EBDD">
-            Post a request and verified carers near you get an alert. Most families get an answer within an hour.
-          </T>
-        </View>
-        <Pressable onPress={() => router.push('/request/new')} style={({ pressed }) => [s.heroBtn, pressed && { opacity: 0.9 }]} accessibilityRole="button">
-          <Ionicons name="add-circle" size={22} color={colors.primaryDark} />
-          <T v="strong" color={colors.primaryDark}>
-            Post a care request
-          </T>
-        </Pressable>
-      </LinearGradient>
+        ) : null}
+      </View>
+
+      {next ? (
+        <Section title="Next visit" action="All bookings" actionLabel="See all bookings" onAction={() => router.push('/bookings')}>
+          <Group>
+            <BookingRow b={next} lead="Next visit" />
+          </Group>
+        </Section>
+      ) : null}
+
+      {waiting.length ? (
+        <Section title="Waiting for offers">
+          <Group>
+            {waiting.map((r) => (
+              <RequestRow key={r.id} r={r} responses={0} />
+            ))}
+          </Group>
+        </Section>
+      ) : null}
 
       <Section title="What kind of help?">
-        <Row gap={10} style={{ alignItems: 'stretch' }}>
+        <Group inset={54}>
           {PROVIDER_TYPES.map((t) => (
-            <TypeTile key={t.value} type={t.value} onPress={() => router.push(`/request/new?type=${t.value}`)} />
+            <TypeRow key={t.value} type={t.value} onPress={() => router.push(`/request/new?type=${t.value}`)} />
           ))}
-        </Row>
+        </Group>
       </Section>
 
-      {data.bookings.length ? (
-        <Section title="Your bookings" action="See all" onAction={() => router.push('/bookings')}>
-          {data.bookings.slice(0, 2).map((b) => (
-            <BookingCard key={b.id} b={b} />
-          ))}
+      {data.carers.length ? (
+        <Section title="Top-rated carers" action="All carers" actionLabel="See all carers" onAction={() => router.push('/carers')}>
+          <Group inset={80}>
+            {data.carers.map((c) => (
+              <CarerRow key={c.id} c={c} onToggleSave={() => toggleSave(c)} />
+            ))}
+          </Group>
         </Section>
       ) : null}
 
-      {data.requests.length ? (
-        <Section title="Open requests">
-          {data.requests.map((r) => (
-            <RequestCard key={r.id} r={r} responses={r.responses?.[0]?.count ?? 0} />
-          ))}
-        </Section>
-      ) : null}
-
-      <Section title="Top carers" action="See all" onAction={() => router.push('/carers')}>
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 12, paddingRight: 16, paddingVertical: 4 }} style={{ marginHorizontal: -16, paddingLeft: 16 }}>
-          {data.carers.map((c) => (
-            <CarerTile key={c.id} c={c} />
-          ))}
-        </ScrollView>
-      </Section>
-
-      <Card tone="cream" style={{ borderWidth: 1, borderColor: colors.line }}>
-        <Row gap={12}>
-          <IconCircle name="shield-checkmark" bg={colors.primarySoft} />
-          <View style={{ flex: 1 }}>
-            <T v="h3">How we check carers</T>
-            <T v="small">NIC and selfie match, Grama Niladhari certificate, qualifications and two references, before anyone can work.</T>
-          </View>
-        </Row>
-      </Card>
-
-      <Pressable onPress={() => Linking.openURL('tel:1990')} style={({ pressed }) => [s.sos, pressed && { opacity: 0.85 }]} accessibilityRole="button">
-        <IconCircle name="call" size={40} bg={colors.danger} color={colors.white} />
-        <View style={{ flex: 1 }}>
-          <T v="strong" color={colors.danger}>
-            Medical emergency?
-          </T>
-          <T v="small" color={colors.danger}>
-            Call 1990 Suwa Seriya ambulance, free, 24 hours
-          </T>
+      <Group>
+        <View style={{ padding: 16, gap: 6 }}>
+          <Row gap={8}>
+            <Ionicons name="shield-checkmark-outline" size={20} color={colors.primary} />
+            <T v="h3">How carers are checked</T>
+          </Row>
+          <T v="small">NIC and selfie match, Grama Niladhari certificate, qualifications and two references, before anyone can take a job.</T>
         </View>
-        <Ionicons name="chevron-forward" size={18} color={colors.danger} />
-      </Pressable>
+        <ListRow
+          icon="call-outline"
+          danger
+          title="Medical emergency? Call 1990"
+          subtitle="Suwa Seriya ambulance, free, 24 hours"
+          accessibilityLabel="Medical emergency. Call 1990, Suwa Seriya ambulance"
+          onPress={() => Linking.openURL('tel:1990')}
+        />
+      </Group>
 
       {providerStatus === 'approved' ? (
-        <Button title="Switch to carer mode" kind="secondary" icon="swap-horizontal" onPress={() => setMode('carer')} />
+        <View style={{ alignItems: 'flex-start' }}>
+          <TextLink title="Switch to carer mode" onPress={() => setMode('carer')} />
+        </View>
       ) : null}
     </Screen>
   );
 }
-
-const s = StyleSheet.create({
-  hero: { borderRadius: radius.xl, padding: 20, gap: 18 },
-  heroBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-    backgroundColor: colors.white,
-    borderRadius: radius.pill,
-    paddingVertical: 13,
-    paddingHorizontal: 18,
-    alignSelf: 'flex-start',
-  },
-  sos: { flexDirection: 'row', alignItems: 'center', gap: 12, backgroundColor: colors.dangerSoft, borderRadius: radius.lg, padding: 14 },
-});

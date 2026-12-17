@@ -2,11 +2,10 @@ import { router } from 'expo-router';
 import { useState } from 'react';
 import { Pressable, View } from 'react-native';
 
-import { Avatar, Banner, Button, ErrorText, Field, Row, Screen, Section, T } from '@/components/ui';
+import { Avatar, Button, ErrorText, Field, Row, Screen, Section, T } from '@/components/ui';
 import { useAuth } from '@/lib/auth';
 import { errorText, supabase } from '@/lib/supabase';
 import { pickPhoto, uploadAvatar } from '@/lib/upload';
-import { colors } from '@/theme';
 
 export default function EditProfile() {
   const { profile, refreshProfile } = useAuth();
@@ -55,32 +54,38 @@ export default function EditProfile() {
   }
 
   return (
-    <Screen footer={<Button title="Save" onPress={save} loading={busy === 'save'} />}>
-      <View style={{ alignItems: 'center', gap: 10 }}>
-        <Pressable onPress={() => photo('library')} accessibilityRole="button" accessibilityLabel="Change photo">
-          <Avatar name={name || 'You'} url={avatar} size={110} />
+    <Screen
+      keyboard
+      footer={
+        <>
+          <ErrorText text={err} />
+          <Button title="Save changes" onPress={save} loading={busy === 'save'} />
+        </>
+      }>
+      <Row gap={16}>
+        <Pressable onPress={() => photo('library')} accessibilityRole="button" accessibilityLabel="Change photo from gallery">
+          <Avatar name={name || 'You'} url={avatar} size={80} />
         </Pressable>
-        <Row>
-          <Button title="Take photo" icon="camera-outline" kind="soft" size="sm" full={false} onPress={() => photo('camera')} loading={busy === 'photo'} />
-          <Button title="From gallery" icon="images-outline" kind="soft" size="sm" full={false} onPress={() => photo('library')} disabled={busy === 'photo'} />
-        </Row>
-        <T v="caption" center>
-          A clear photo of your face helps families and carers trust you.
-        </T>
-      </View>
+        <View style={{ flex: 1, gap: 8 }}>
+          <Row gap={8} wrap>
+            <Button title="Take photo" icon="camera-outline" kind="secondary" size="sm" full={false} onPress={() => photo('camera')} loading={busy === 'photo'} />
+            <Button title="From gallery" icon="images-outline" kind="secondary" size="sm" full={false} onPress={() => photo('library')} disabled={busy === 'photo'} />
+          </Row>
+          <T v="caption">A clear photo of your face helps families and carers trust you.</T>
+        </View>
+      </Row>
       <Section title="Your details">
-        <Field label="Full name" icon="person-outline" value={name} onChangeText={setName} />
-        <Field label="Mobile number" icon="call-outline" value={phone} onChangeText={setPhone} keyboardType="phone-pad" maxLength={10} hint="Shared only with the person you are booked with." />
+        <Field label="Full name" icon="person-outline" value={name} onChangeText={setName} autoComplete="name" />
+        <Field label="Mobile number" icon="call-outline" value={phone} onChangeText={setPhone} keyboardType="phone-pad" maxLength={10} hint="Shared only with the person you are booked with." autoComplete="tel" />
       </Section>
       <Section title="Emergency contact">
-        <Banner tone="info" icon="alert-circle" title="Someone we can call if something happens" body="Your carer sees this during a booking, in case they cannot reach you." />
-        <Field label="Name and relationship" value={eName} onChangeText={setEName} placeholder="e.g. Nimal (brother)" />
+        <T v="small" style={{ marginTop: -4 }}>
+          Someone we can call if something happens. Your carer sees this during a booking, in case they cannot reach you.
+        </T>
+        <Field label="Name and relationship" value={eName} onChangeText={setEName} placeholder="For example Nimal (brother)" />
         <Field label="Phone" value={ePhone} onChangeText={setEPhone} keyboardType="phone-pad" maxLength={10} placeholder="07XXXXXXXX" />
       </Section>
-      <ErrorText text={err} />
-      <T v="caption" color={colors.muted}>
-        To change your email, contact support.
-      </T>
+      <T v="caption">To change your email, contact support.</T>
     </Screen>
   );
 }

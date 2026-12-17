@@ -1,4 +1,3 @@
-import { DMSans_400Regular, DMSans_500Medium, DMSans_600SemiBold, DMSans_700Bold } from '@expo-google-fonts/dm-sans';
 import { Marcellus_400Regular } from '@expo-google-fonts/marcellus';
 import { useFonts } from 'expo-font';
 import { Stack, router, useSegments } from 'expo-router';
@@ -26,13 +25,9 @@ function AuthGate() {
 }
 
 export default function RootLayout() {
-  const [loaded, failed] = useFonts({
-    DMSans_400Regular,
-    DMSans_500Medium,
-    DMSans_600SemiBold,
-    DMSans_700Bold,
-    Marcellus_400Regular,
-  });
+  // Everyday text uses the phone's own font. Marcellus is only for the wordmark;
+  // if it fails to load, the app still starts (the wordmark falls back to the system font).
+  const [loaded, failed] = useFonts({ Marcellus_400Regular });
 
   useEffect(() => {
     if (loaded || failed) SplashScreen.hideAsync().catch(() => {});
@@ -49,8 +44,8 @@ export default function RootLayout() {
           screenOptions={{
             headerStyle: { backgroundColor: colors.bg },
             headerShadowVisible: false,
-            headerTintColor: colors.primaryDark,
-            headerTitleStyle: { color: colors.ink, fontFamily: fonts.semibold, fontSize: 17 },
+            headerTintColor: colors.primary,
+            headerTitleStyle: { color: colors.ink, ...(fonts.semibold as object), fontSize: 17 },
             headerBackButtonDisplayMode: 'minimal',
             contentStyle: { backgroundColor: colors.bg },
           }}>
@@ -58,12 +53,12 @@ export default function RootLayout() {
           <Stack.Screen name="welcome" options={{ headerShown: false }} />
           <Stack.Screen name="sign-in" options={{ headerShown: false }} />
           <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
-          <Stack.Screen name="request/new" options={{ title: 'Ask for help', presentation: 'card' }} />
+          <Stack.Screen name="request/new" options={{ title: 'Ask for help' }} />
           <Stack.Screen name="request/[id]" options={{ title: 'Your request' }} />
           <Stack.Screen name="carer/[id]" options={{ title: '' }} />
           <Stack.Screen name="job/[id]" options={{ title: 'Care request' }} />
           <Stack.Screen name="booking/[id]" options={{ title: 'Booking' }} />
-          <Stack.Screen name="chat/[id]" options={{ title: 'Chat' }} />
+          <Stack.Screen name="chat/[id]" options={{ title: '' }} />
           <Stack.Screen name="provider/apply" options={{ title: 'Become a carer' }} />
           <Stack.Screen name="profile/edit" options={{ title: 'Edit profile' }} />
           <Stack.Screen name="saved" options={{ title: 'Saved carers' }} />

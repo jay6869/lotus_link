@@ -1,11 +1,13 @@
+import Ionicons from '@expo/vector-icons/Ionicons';
 import { router } from 'expo-router';
 import { useState } from 'react';
-import { View } from 'react-native';
+import { Pressable, View } from 'react-native';
 
-import { Avatar, Button, Card, Chips, EmptyState, Loading, Pill, Row, Screen, Section, Stat, T } from '@/components/ui';
+import { Avatar, Button, Chips, confirm, EmptyState, ErrorState, Figures, Group, Loading, notify, Pill, Row, Screen, Section, T } from '@/components/ui';
 import { APPLICATION_STATUS_TEXT, timeAgo, typeTitle, type AdminStats, type ApplicationStatus, type Provider } from '@/lib/care';
 import { must, useData } from '@/lib/hooks';
-import { supabase } from '@/lib/supabase';
+import { errorText, supabase } from '@/lib/supabase';
+import { colors } from '@/theme';
 
 type Item = Provider & { submitted_at: string | null; profile: { full_name: string; phone: string } };
 type Report = { id: string; reason: string; created_at: string; booking_id: string | null; resolved: boolean; reported: { full_name: string } | null };
@@ -33,76 +35,92 @@ export default function AdminHome() {
     [filter]
   );
 
-  if (error) {
-    return (
-      <Screen>
-        <EmptyState icon="lock-closed" title="Reviewers only" body={error} />
-      </Screen>
-    );
-  }
-  if (!data) return <Loading />;
+  if (!data && error) return <ErrorState title="Reviewers only" message={error} onRetry={reload} />;
+  if (!data) return <Loading label="Loading reviewer dashboard" />;
   const { stats } = data;
 
   async function resolve(id: string) {
-    await supabase.from('reports').update({ resolved: true }).eq('id', id);
+    if (!(await confirm('Mark this report resolved?', 'It leaves the open list. Do this only after you have followed up with both sides.', 'Mark resolved'))) return;
+    const { error: e } = await supabase.from('reports').update({ resolved: true }).eq('id', id);
+    if (e) notify('Not saved', errorText(e));
     reload();
   }
 
   return (
     <Screen refreshing={refreshing} onRefresh={refresh}>
-      <Row gap={10}>
-        <Stat label="To review" value={String(stats.to_review)} icon="hourglass" tone="warn" />
-        <Stat label="Approved carers" value={String(stats.approved)} icon="shield-checkmark" tone="ok" />
-        <Stat label="Open reports" value={String(stats.open_reports)} icon="flag" tone="danger" />
-      </Row>
-      <Row gap={10}>
-        <Stat label="Open requests" value={String(stats.open_requests)} icon="megaphone" tone="info" />
-        <Stat label="Active bookings" value={String(stats.active_bookings)} icon="calendar" tone="sage" />
-        <Stat label="Completed" value={String(stats.completed_bookings)} icon="checkmark-done" tone="grey" />
-      </Row>
+      <Group>
+        <View style={{ padding: 16, gap: 16 }}>
+          <Figures
+            items={[
+              { value: String(stats.to_review), label: 'To review' },
+              { value: String(stats.open_reports), label: stats.open_reports === 1 ? 'Open report' : 'Open reports' },
+              { value: String(stats.approved), label: 'Approved carers' },
+            ]}
+          />
+          <Figures
+            items={[
+              { value: String(stats.open_requests), label: 'Open requests' },
+              { value: String(stats.active_bookings), label: 'Active bookings' },
+              { value: String(stats.completed_bookings), label: 'Completed' },
+            ]}
+          />
+        </View>
+      </Group>
 
       <Section title="Carer applications">
         <Chips scroll options={FILTERS} value={filter} onChange={setFilter} />
         {data.items.length === 0 ? (
-          <Card>
-            <EmptyState icon="checkmark-done-circle" title="Nothing here" body={filter === 'todo' ? 'All applications are reviewed. Nice work.' : undefined} />
-          </Card>
+          <Group>
+            <EmptyState icon="checkmark-done-circle-outline" title="Nothing here" body={filter === 'todo' ? 'All applications are reviewed.' : undefined} />
+          </Group>
         ) : (
-          data.items.map((p) => (
-            <Card key={p.id} onPress={() => router.push(`/admin/${p.id}`)}>
-              <Row gap={12}>
+          <Group inset={72}>
+            {data.items.map((p) => (
+              <Pressable
+                key={p.id}
+                onPress={() => router.push(`/admin/${p.id}`)}
+                accessibilityRole="button"
+                accessibilityLabel={[p.profile?.full_name || 'No name', APPLICATION_STATUS_TEXT[p.status], p.types.map(typeTitle).join(', '), p.district, p.submitted_at ? `sent ${timeAgo(p.submitted_at)}` : null].filter(Boolean).join(', ')}
+                style={({ pressed }) => [{ flexDirection: 'row', alignItems: 'center', gap: 12, padding: 16 }, pressed && { backgroundColor: colors.pressed }]}>
                 <Avatar name={p.profile?.full_name || '?'} size={44} />
-                <View style={{ flex: 1 }}>
+                <View style={{ flex: 1, gap: 4 }}>
                   <T v="h3">{p.profile?.full_name || 'No name'}</T>
                   <T v="small">
                     {p.types.map(typeTitle).join(', ')} · {p.district}
                   </T>
+                  <Row gap={8} wrap>
+                    <Pill text={APPLICATION_STATUS_TEXT[p.status]} tone={p.status === 'approved' ? 'ok' : p.status === 'submitted' ? 'warn' : 'grey'} />
+                    {p.submitted_at ? <T v="caption">Sent {timeAgo(p.submitted_at)}</T> : null}
+                  </Row>
                 </View>
-                <Pill text={APPLICATION_STATUS_TEXT[p.status]} tone={p.status === 'approved' ? 'ok' : p.status === 'submitted' ? 'warn' : 'grey'} />
-              </Row>
-              {p.submitted_at ? <T v="caption">Sent {timeAgo(p.submitted_at)}</T> : null}
-            </Card>
-          ))
+                <Ionicons name="chevron-forward" size={18} color={colors.muted} />
+              </Pressable>
+            ))}
+          </Group>
         )}
       </Section>
 
-      <Section title={`Reports (${data.reports.length})`}>
+      <Section title={`Open reports (${data.reports.length})`}>
         {data.reports.length === 0 ? (
           <T v="small">No open reports.</T>
         ) : (
-          data.reports.map((r) => (
-            <Card key={r.id}>
-              <Row style={{ justifyContent: 'space-between' }}>
-                <T v="h3">About {r.reported?.full_name ?? 'someone'}</T>
-                <T v="caption">{timeAgo(r.created_at)}</T>
-              </Row>
-              <T>{r.reason}</T>
-              <Row>
-                {r.booking_id ? <Button title="Open booking" kind="secondary" size="sm" full={false} onPress={() => router.push(`/booking/${r.booking_id}`)} /> : null}
-                <Button title="Mark resolved" kind="soft" size="sm" full={false} icon="checkmark" onPress={() => resolve(r.id)} />
-              </Row>
-            </Card>
-          ))
+          <Group>
+            {data.reports.map((r) => (
+              <View key={r.id} style={{ padding: 16, gap: 8 }}>
+                <Row style={{ justifyContent: 'space-between', alignItems: 'flex-start' }} gap={8}>
+                  <T v="h3" style={{ flex: 1 }}>
+                    About {r.reported?.full_name ?? 'someone'}
+                  </T>
+                  <T v="caption">{timeAgo(r.created_at)}</T>
+                </Row>
+                <T>{r.reason}</T>
+                <Row gap={8} wrap>
+                  {r.booking_id ? <Button title="Open booking" kind="secondary" size="sm" full={false} onPress={() => router.push(`/booking/${r.booking_id}`)} /> : null}
+                  <Button title="Mark resolved" kind="soft" size="sm" full={false} icon="checkmark" onPress={() => resolve(r.id)} />
+                </Row>
+              </View>
+            ))}
+          </Group>
         )}
       </Section>
     </Screen>

@@ -14,13 +14,19 @@ export function useData<T>(loader: () => Promise<T>, deps: DependencyList, opts:
   const [error, setError] = useState<string | null>(null);
   const loaderRef = useRef(loader);
   loaderRef.current = loader;
+  // Only the newest load may update the screen (filters can change mid-request).
+  const seq = useRef(0);
 
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const load = useCallback(async () => {
+    const mine = ++seq.current;
     try {
-      setData(await loaderRef.current());
+      const next = await loaderRef.current();
+      if (mine !== seq.current) return;
+      setData(next);
       setError(null);
     } catch (e) {
+      if (mine !== seq.current) return;
       setError(errorText(e));
     }
   }, deps);

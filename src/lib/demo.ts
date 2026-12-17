@@ -391,6 +391,16 @@ type ChannelListener = { table: string; event: string; filter?: [string, string]
 const channels = new Set<DemoChannel>();
 const changeListeners = new Set<() => void>();
 
+/**
+ * QA aid, demo mode only: the next write to these tables fails like a dropped
+ * connection, so failure and retry paths can be checked without a real backend.
+ * In a browser: __lotusDemo.failNext('providers').
+ */
+const failNext = new Set<string>();
+export function demoFailNext(table: string) {
+  failNext.add(table);
+}
+
 class DemoChannel {
   listeners: ChannelListener[] = [];
   on(_type: string, opts: { event: string; table: string; filter?: string }, cb: (payload: any) => void) {
@@ -917,6 +927,7 @@ class Query implements PromiseLike<Result> {
   }
 
   private run(): Result {
+    if (this.op !== 'select' && failNext.delete(this.table)) return fail('Network request failed');
     const all = this.rows();
     let affected: Row[] = [];
     if (this.op === 'insert') {
