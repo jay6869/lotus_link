@@ -7,6 +7,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Loading } from '@/components/ui';
 import { useAuth } from '@/lib/auth';
+import { tr } from '@/lib/i18n';
 import { useUnread } from '@/lib/unread';
 import { colors, fonts } from '@/theme';
 
@@ -40,7 +41,7 @@ export default function TabsLayout() {
         // Own label so its line height is fixed (12/16) and large text grows the bar instead of clipping.
         tabBarLabel: ({ color, children }) => (
           <Text maxFontSizeMultiplier={MAX_LABEL_SCALE} numberOfLines={1} style={[fonts.medium, { fontSize: 12, lineHeight: 16, color, textAlign: 'center' }]}>
-            {children}
+            {tr(children)}
           </Text>
         ),
         tabBarStyle: {
@@ -55,20 +56,20 @@ export default function TabsLayout() {
         tabBarHideOnKeyboard: true,
         sceneStyle: { backgroundColor: colors.bg },
       }}>
-      <Tabs.Screen name="index" options={{ title: 'Home', tabBarIcon: icon('home', 'home-outline') }} />
-      <Tabs.Screen name="carers" options={{ title: 'Carers', tabBarIcon: icon('people', 'people-outline'), href: carer ? null : undefined }} />
-      <Tabs.Screen name="work" options={{ title: 'Jobs', tabBarIcon: icon('briefcase', 'briefcase-outline'), href: carer ? undefined : null }} />
-      <Tabs.Screen name="bookings" options={{ title: 'Bookings', tabBarIcon: icon('calendar', 'calendar-outline') }} />
+      <Tabs.Screen name="index" options={{ title: tr('Home'), tabBarIcon: icon('home', 'home-outline') }} />
+      <Tabs.Screen name="carers" options={{ title: tr('Carers'), tabBarIcon: icon('people', 'people-outline'), href: carer ? null : undefined }} />
+      <Tabs.Screen name="work" options={{ title: tr('Jobs'), tabBarIcon: icon('briefcase', 'briefcase-outline'), href: carer ? undefined : null }} />
+      <Tabs.Screen name="bookings" options={{ title: tr('Bookings'), tabBarIcon: icon('calendar', 'calendar-outline') }} />
       <Tabs.Screen
         name="inbox"
         options={{
-          title: 'Inbox',
+          title: tr('Inbox'),
           tabBarIcon: icon('chatbubbles', 'chatbubbles-outline'),
           tabBarBadge: inbox ? (inbox > 9 ? '9+' : inbox) : undefined,
-          tabBarAccessibilityLabel: inbox ? `Inbox, ${inbox} unread` : 'Inbox',
+          tabBarAccessibilityLabel: inbox ? tr(`Inbox, ${inbox} unread`) : tr('Inbox'),
         }}
       />
-      <Tabs.Screen name="account" options={{ title: 'Profile', tabBarIcon: icon('person-circle', 'person-circle-outline') }} />
+      <Tabs.Screen name="account" options={{ title: tr('Profile'), tabBarIcon: icon('person-circle', 'person-circle-outline') }} />
     </Tabs>
   );
 }

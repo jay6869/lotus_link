@@ -246,6 +246,10 @@ const reports: Row[] = [
   { id: newId('rep'), reporter_id: 's-nazeer', reported_id: 'p-sunil', booking_id: null, reason: 'Very late: came 1 hour late to take my father to the clinic.', resolved: false, created_at: hours(-30) },
 ];
 
+// Carers sharing their location: the demo carer Ruwan is on his way to you.
+const visitLocations: Row[] = [{ booking_id: 'bk-ruwan', lat: 6.9365, lng: 79.8815, accuracy_m: 30, updated_at: hours(-0.02) }];
+const pushTokens: Row[] = [];
+
 const tables: Record<string, Row[]> = {
   profiles,
   providers,
@@ -261,6 +265,8 @@ const tables: Record<string, Row[]> = {
   messages,
   care_logs: careLogs,
   favourites,
+  visit_locations: visitLocations,
+  push_tokens: pushTokens,
 };
 
 const ID_PREFIX: Record<string, string> = {
@@ -383,6 +389,42 @@ function earned(b: Row) {
   if (b.agreed_unit === 'hour') return rate * (r?.hours_per_day ?? 1) * (r?.days ?? 1);
   if (b.agreed_unit === 'day') return rate * (r?.days ?? 1);
   return rate;
+}
+
+// --- Simulated location sharing ------------------------------------------------------
+
+/** A carer about 2.5 km away who gets closer each time they share. */
+const trips: Record<string, { lat: number; lng: number; to: { lat: number; lng: number } }> = {};
+
+/** The demo carer's next position for a booking (used by location-share.ts in demo mode). */
+export function demoLocationTick(bookingId: string, to: { lat: number; lng: number }) {
+  const t = (trips[bookingId] ??= { lat: to.lat + 0.018, lng: to.lng + 0.012, to });
+  t.lat += (t.to.lat - t.lat) * 0.3;
+  t.lng += (t.to.lng - t.lng) * 0.3;
+  return { latitude: t.lat, longitude: t.lng, accuracy: 25 };
+}
+
+/** The family's view: other demo carers who share move closer over time, as if driving. */
+function moveSimulatedCarers() {
+  for (const v of visitLocations) {
+    const b = bookings.find((x) => x.id === v.booking_id);
+    if (!b || b.provider_id === ME) continue;
+    if (Date.now() - new Date(v.updated_at).getTime() < 15000) continue;
+    const r = careRequests.find((x) => x.id === b.request_id);
+    if (!r) continue;
+    trips[b.id] ??= { lat: v.lat, lng: v.lng, to: { lat: r.lat, lng: r.lng } };
+    const next = demoLocationTick(b.id, { lat: r.lat, lng: r.lng });
+    Object.assign(v, { lat: next.latitude, lng: next.longitude, accuracy_m: 25, updated_at: stamp() });
+  }
+}
+
+/** Mirrors pause_provider(): an approved carer goes back to review and reviewers hear about it. */
+function pauseProvider(pid: string, note: string) {
+  const p = providers.find((x) => x.id === pid && x.status === 'approved');
+  if (!p) return;
+  Object.assign(p, { status: 'under_review', review_note: note });
+  notify(pid, 'application', 'Your carer profile is paused', note, '/work');
+  profiles.filter((x) => x.is_admin).forEach((a) => notify(a.id, 'review', 'Carer paused for review', `${firstName(pid)}: ${note}`, `/admin/${pid}`));
 }
 
 // --- Realtime ---------------------------------------------------------------------
@@ -513,9 +555,24 @@ const triggers: Record<string, { before?: (row: Row) => string | null; after?: (
     },
     after(review) {
       const p = providers.find((x) => x.id === review.target_id);
-      if (!p) return;
+      const b = bookings.find((x) => x.id === review.booking_id);
+      if (!p || b?.provider_id !== p.id) return;
       p.rating_avg = Math.round(((p.rating_avg * p.rating_count + review.stars) / (p.rating_count + 1)) * 100) / 100;
       p.rating_count += 1;
+      // Mirrors after_review_check(): 3 low ratings since approval pause the carer.
+      const since = p.approved_at ?? '';
+      const low = reviews.filter((r) => r.target_id === p.id && r.stars <= 2 && r.created_at >= since && bookings.some((x) => x.id === r.booking_id && x.provider_id === p.id));
+      if (low.length >= 3) pauseProvider(p.id, 'Paused after 3 low ratings. A reviewer will look at the recent visits and call you.');
+    },
+  },
+  reports: {
+    after(rep) {
+      // Mirrors after_report_insert(): a report about a carer pauses them while it is checked.
+      const b = bookings.find((x) => x.id === rep.booking_id);
+      if (b ? b.provider_id === rep.reported_id : providers.some((p) => p.id === rep.reported_id)) {
+        pauseProvider(rep.reported_id, 'Paused while a safety report is checked. A reviewer will call you.');
+      }
+      profiles.filter((x) => x.is_admin).forEach((a) => notify(a.id, 'review', 'New safety report', String(rep.reason).slice(0, 120), '/admin'));
     },
   },
   favourites: {
@@ -623,11 +680,25 @@ const rpcs: Record<string, (args: Row) => Result> = {
     if (!b) return fail('Booking not found.');
     const iAmProvider = b.provider_id === ME;
     if (p_action === 'start' && iAmProvider && b.status === 'confirmed') Object.assign(b, { status: 'in_progress', started_at: stamp() });
-    else if (p_action === 'finish' && iAmProvider && b.status === 'in_progress') Object.assign(b, { status: 'completed', completed_at: stamp() });
-    else if (p_action === 'cancel' && ['confirmed', 'in_progress'].includes(b.status)) {
+    else if (p_action === 'finish' && iAmProvider && b.status === 'in_progress') {
+      Object.assign(b, { status: 'completed', completed_at: stamp() });
+      // The demo family confirms a few seconds later.
+      later(4000, () => {
+        if (b.family_confirmed_at) return;
+        b.family_confirmed_at = stamp();
+        notify(ME, 'booking', `${firstName(b.seeker_id)} confirmed the visit`, 'The visit is now complete. Thank you for your work.', `/booking/${b.id}`);
+        emit('bookings', 'UPDATE', b);
+      });
+    } else if (p_action === 'confirm' && b.seeker_id === ME && b.status === 'completed' && !b.family_confirmed_at) {
+      b.family_confirmed_at = stamp();
+    } else if (p_action === 'cancel' && ['confirmed', 'in_progress'].includes(b.status)) {
       if (!p_reason?.trim()) return fail('Please give a reason.');
       Object.assign(b, { status: 'cancelled', cancel_reason: p_reason, cancelled_by: ME });
     } else return fail(`You cannot ${p_action} this booking now.`);
+    if (['completed', 'cancelled'].includes(b.status)) {
+      const i = visitLocations.findIndex((v) => v.booking_id === b.id);
+      if (i >= 0) visitLocations.splice(i, 1);
+    }
     emit('bookings', 'UPDATE', b);
     return ok(b.status);
   },
@@ -789,6 +860,37 @@ const rpcs: Record<string, (args: Row) => Result> = {
     });
   },
 
+  share_visit_location({ p_booking, p_lat, p_lng, p_accuracy }) {
+    const b = bookings.find((x) => x.id === p_booking);
+    if (!b || b.provider_id !== ME) return fail('Booking not found.');
+    if (!['confirmed', 'in_progress'].includes(b.status)) return fail('Location sharing ends when the visit ends.');
+    const row = { booking_id: b.id, lat: p_lat, lng: p_lng, accuracy_m: p_accuracy ?? null, updated_at: stamp() };
+    const existing = visitLocations.find((v) => v.booking_id === b.id);
+    if (existing) Object.assign(existing, row);
+    else visitLocations.push(row);
+    return ok(null);
+  },
+
+  stop_visit_location({ p_booking }) {
+    const i = visitLocations.findIndex((v) => v.booking_id === p_booking && bookings.some((b) => b.id === p_booking && b.provider_id === ME));
+    if (i >= 0) visitLocations.splice(i, 1);
+    return ok(null);
+  },
+
+  save_push_token({ p_token, p_platform }) {
+    if (!/^Expo(nent)?PushToken\[[^\]]+\]$/.test(String(p_token))) return fail('That is not a push token.');
+    const existing = pushTokens.find((t) => t.token === p_token);
+    if (existing) Object.assign(existing, { user_id: ME, platform: p_platform ?? 'android', updated_at: stamp() });
+    else pushTokens.push({ token: p_token, user_id: ME, platform: p_platform ?? 'android', updated_at: stamp() });
+    return ok(null);
+  },
+
+  delete_push_token({ p_token }) {
+    const i = pushTokens.findIndex((t) => t.token === p_token && t.user_id === ME);
+    if (i >= 0) pushTokens.splice(i, 1);
+    return ok(null);
+  },
+
   delete_my_account() {
     signOutNow();
     return ok(null);
@@ -913,6 +1015,7 @@ class Query implements PromiseLike<Result> {
   }
 
   private rows() {
+    if (this.table === 'visit_locations') moveSimulatedCarers();
     return (tables[this.table] ??= []);
   }
 
@@ -1020,7 +1123,7 @@ function seedCarer() {
   );
   bookings.push(
     booking({ id: 'bk-me-upcoming', request_id: upcoming.id, seeker_id: 's-nazeer', provider_id: ME, agreed_rate: 4000, agreed_unit: 'day', status: 'confirmed', created_at: hours(-24) }),
-    booking({ id: 'bk-me-done', request_id: past.id, seeker_id: 's-dilani', provider_id: ME, agreed_rate: 3500, agreed_unit: 'day', status: 'completed', started_at: hours(-96), completed_at: hours(-50), created_at: hours(-117) })
+    booking({ id: 'bk-me-done', request_id: past.id, seeker_id: 's-dilani', provider_id: ME, agreed_rate: 3500, agreed_unit: 'day', status: 'completed', started_at: hours(-96), completed_at: hours(-50), family_confirmed_at: hours(-49), created_at: hours(-117) })
   );
   reviews.push({ ...review(ME, 's-dilani', 5, 'Took great care of Thaththa both nights.', -48), booking_id: 'bk-me-done' });
   messages.push({ id: newId('msg'), booking_id: 'bk-me-upcoming', sender_id: 's-nazeer', body: 'The gate code is 1234. Umma is usually awake by 7.', read_at: null, created_at: hours(-1) });
@@ -1037,6 +1140,7 @@ type Listener = (event: string, session: any) => void;
 let session: any = null;
 const listeners: Listener[] = [];
 const files: Record<string, string> = {};
+let pendingName: string | undefined;
 
 function signIn(email: string, name?: string, phone?: string) {
   const me = profileOf(ME)!;
@@ -1088,6 +1192,22 @@ export function createDemoClient() {
       signUp: async ({ email, options }: { email: string; options?: { data?: Row } }) =>
         signIn(email, options?.data?.full_name, options?.data?.phone),
       resetPasswordForEmail: async () => ({ data: {}, error: null }),
+      // Phone sign-in: demo mode accepts the code 123456.
+      signInWithOtp: async ({ phone, options }: { phone: string; options?: { data?: Row } }) => {
+        await new Promise((r) => setTimeout(r, 300));
+        pendingName = options?.data?.full_name;
+        return /^\+947\d{8}$/.test(phone) ? { data: {}, error: null } : { data: null, error: { message: 'Enter a Sri Lankan mobile number.' } };
+      },
+      verifyOtp: async ({ phone, token }: { phone: string; token: string }) => {
+        await new Promise((r) => setTimeout(r, 300));
+        if (token !== '123456') return { data: { session: null }, error: { message: 'Token has expired or is invalid' } };
+        return signIn('', pendingName, phone);
+      },
+      // Reset-password link: any tokens work in the demo.
+      setSession: async () => signIn('demo@lotuslink.lk'),
+      exchangeCodeForSession: async () => signIn('demo@lotuslink.lk'),
+      updateUser: async ({ password }: { password?: string }) =>
+        password && password.length >= 6 ? { data: { user: session?.user ?? null }, error: null } : { data: null, error: { message: 'Password should be at least 6 characters.' } },
       signOut: async () => {
         signOutNow();
         return { error: null };

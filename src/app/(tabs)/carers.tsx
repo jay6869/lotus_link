@@ -10,6 +10,7 @@ import { GENDERS, LANGUAGES, PROVIDER_TYPES, labelOf, plural, type ProviderType,
 import { setSaved } from '@/lib/favourites';
 import { must, useData } from '@/lib/hooks';
 import { supabase } from '@/lib/supabase';
+import { tr } from '@/lib/i18n';
 import { colors, fonts, radius } from '@/theme';
 
 type Filters = { district: string | null; gender: string | null; language: string | null; minRating: number; availableOnly: boolean };
@@ -81,9 +82,9 @@ export default function Carers() {
             onChangeText={setQuery}
             onSubmitEditing={() => setSubmitted(query.trim())}
             returnKeyType="search"
-            placeholder="Search carers"
+            placeholder={tr('Search carers')}
             placeholderTextColor={colors.placeholder}
-            accessibilityLabel="Search carers by name, town or service"
+            accessibilityLabel={tr('Search carers by name, town or service')}
             style={[fonts.regular, { flex: 1, paddingVertical: 12, fontSize: 16, color: colors.ink, minWidth: 0 }]}
           />
           {query ? (

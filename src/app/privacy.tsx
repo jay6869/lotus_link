@@ -17,6 +17,14 @@ const POINTS: { title: string; body: string }[] = [
     body: 'Health details are sensitive under the Personal Data Protection Act No. 9 of 2022. We ask for your consent before sharing them with carers and use them only to match care.',
   },
   {
+    title: 'Location during a visit',
+    body: 'A carer can choose to share where they are during a booked visit, while Lotus Link is open on their phone. Only the family on that booking can see it. We keep only the latest position and delete it when the visit ends. Nobody is tracked in the background.',
+  },
+  {
+    title: 'Alerts and sign-in codes',
+    body: 'Alerts on your lock screen say what changed, such as a new offer or a booking update. Chat messages, care notes and reports are never shown in the alert itself. If you sign in with your mobile number, we send a one-time code by SMS.',
+  },
+  {
     title: 'How long we keep it',
     body: 'Requests and bookings are kept for 2 years for safety reviews. Carer ID documents are kept while the carer is active and deleted 6 months after they leave.',
   },

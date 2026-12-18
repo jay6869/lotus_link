@@ -24,6 +24,7 @@ import {
 } from '@/lib/care';
 import { must, useData } from '@/lib/hooks';
 import { errorText, supabase } from '@/lib/supabase';
+import { tr, trf } from '@/lib/i18n';
 import { colors } from '@/theme';
 
 const QUICK = ['I can come on time and stay the full hours.', 'I have done this kind of care before.', 'I live close by.'];
@@ -110,7 +111,7 @@ export default function Job() {
           </T>
         </Row>
         <T v="title" header>
-          {t.title} {job.setting === 'hospital' ? 'at a hospital' : 'at home'}
+          {trf(job.setting === 'hospital' ? '{0} at a hospital' : '{0} at home', tr(t.title))}
         </T>
         <T v="small">Posted {timeAgo(job.created_at)}</T>
       </View>
@@ -166,9 +167,9 @@ export default function Job() {
               {QUICK.map((q) => (
                 <Pressable
                   key={q}
-                  onPress={() => setMessage((m) => (m ? `${m} ${q}` : q))}
+                  onPress={() => setMessage((m) => (m ? `${m} ${tr(q)}` : tr(q)))}
                   accessibilityRole="button"
-                  accessibilityLabel={`Add: ${q}`}
+                  accessibilityLabel={tr(`Add: ${q}`)}
                   style={({ pressed }) => [{ flexDirection: 'row', gap: 12, alignItems: 'center', minHeight: 48, paddingHorizontal: 16, paddingVertical: 10 }, pressed && { backgroundColor: colors.pressed }]}>
                   <Ionicons name="add-circle-outline" size={20} color={colors.primary} />
                   <T v="body" style={{ flex: 1 }}>

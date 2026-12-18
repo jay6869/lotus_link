@@ -22,8 +22,20 @@ function copyFor(p: Provider | null): Copy {
   switch (p.status) {
     case 'draft':
       return { title: 'Your application is not sent yet', body: 'Finish the remaining steps and send it for review. Your answers are saved.', action: 'Continue application', kind: 'primary', tone: 'grey', icon: 'create-outline' };
-    case 'submitted':
     case 'under_review':
+      // An approved carer can be paused after a safety report or low ratings.
+      if (p.approved_at) {
+        return {
+          title: 'Paused while we check',
+          body: 'A reviewer is looking at a recent report or ratings and will call you. You do not get new jobs until then. Your confirmed bookings stay as they are.',
+          action: 'Get help',
+          kind: 'secondary',
+          tone: 'warn',
+          icon: 'pause-circle-outline',
+        };
+      }
+    // falls through
+    case 'submitted':
       return {
         title: APPLICATION_STATUS_TEXT[p.status],
         body: `${p.submitted_at ? `Sent ${formatWhen(p.submitted_at)}. ` : ''}We check your documents and call your references, usually within 2 working days. It is locked while we review.`,
@@ -46,7 +58,8 @@ function copyFor(p: Provider | null): Copy {
 /** What a carer sees before approval: the real status, any reviewer note, and one next step. */
 export function ApplicationStatusPanel({ p }: { p: Provider | null }) {
   const c = copyFor(p);
-  const help = p?.status === 'rejected' || p?.status === 'suspended';
+  const paused = p?.status === 'under_review' && !!p.approved_at;
+  const help = p?.status === 'rejected' || p?.status === 'suspended' || paused;
   const steps = [
     { done: !!p, label: 'Profile and type of work' },
     { done: !!p && p.status !== 'draft', label: 'NIC, selfie, Grama Niladhari certificate and qualifications' },

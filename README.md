@@ -6,26 +6,32 @@ Spec: [Lotus Link Care: care workers module spec](https://claude.ai/artifact/UHq
 
 The pharmacy stock finder is on hold and is not in this code yet.
 
-## What's in the app (version 0.2.0)
+## What's in the app (version 0.3.0)
 
 **For families**
 - Home with quick "Find a care worker / attendant / helper" tiles, upcoming visits, open requests and top-rated carers nearby.
 - **Carers** tab: search by name, filter by type, district, gender, language spoken, rating and "available now". Save favourites.
 - Carer profile: photo, checks passed (NIC, Grama Niladhari, police), qualifications, services, languages, reviews with a star breakdown, **Request this carer** directly.
-- Post a request in 4 short steps (who needs care, where, when, budget). Urgent requests go out as an alert. Offers arrive live; compare and **Choose**.
-- Bookings: status timeline, call or chat with the carer, care notes the carer writes during the visit, cancel with a reason, report a problem, rate after the visit, 1990 Suwa Seriya strip on every booking.
+- Post a request in 4 short steps (who needs care, where, when, budget). Urgent requests go out as an alert. Offers arrive live; compare and **Choose**. **Edit** a request while it is still open (carers who offered get an alert).
+- Bookings: status timeline, call or chat with the carer, care notes the carer writes during the visit, cancel with a reason, report a problem, 1990 Suwa Seriya strip on every booking.
+- When the carer finishes, the family **confirms the visit finished** (or reports a problem), then rates.
+- **See how far away the carer is** while they share their location during the visit, with "Open in Google Maps".
 
 **For carers**
 - Sign up as a carer and apply in 5 steps: type, profile (NIC fills date of birth and gender), Sri Lankan qualifications (NVQ, nursing diploma, SLMC/SLNC etc.), ID photos and 2 references, then send. Status shows on the home screen.
 - Once approved: availability switch, earnings and rating stats, nearby jobs with sort and type filters, send an offer with a message and your rate, withdraw an offer.
-- During a booking: Start and Finish visit, add care notes (meals, medicine, vitals, mood), chat with the family, rate the family.
+- During a booking: Start and Finish visit, add care notes (meals, medicine, vitals, mood), chat with the family, **share location while the app is open** (stops when the visit ends, no background tracking), rate the family.
+- A carer is **paused automatically** for review after any safety report about them, or after 3 ratings of 2 stars or less. Reviewers get an alert.
 
 **For everyone**
-- Inbox with alerts (new offers, booked, application approved) and messages, unread badges, live updates.
+- Sign in with **email and password** or with a **mobile number and SMS code**. Forgot password opens a **set-new-password** screen from the email link.
+- **Alerts when the app is closed** (push notifications), including urgent requests. Chat text, care notes and report reasons are never put in the push itself.
+- **Sinhala, Tamil and English**: pick on the welcome screen, sign-in screen or Profile.
+- Inbox with alerts and messages, unread badges, live updates.
 - Account: edit profile and photo, emergency contact, switch between family and carer mode, saved carers, help and safety (1990, 119, 1929), privacy (PDPA summary), delete account.
-- Reviewer dashboard (for `is_admin` accounts): stats, application queue with filters, verify or reject each document, approve or reject, warnings when the NIC does not match the date of birth, and the reports queue.
+- Reviewer dashboard (for `is_admin` accounts, English only): stats, application queue with filters, verify or reject each document, approve or reject, warnings when the NIC does not match the date of birth, and the reports queue.
 
-**Not built yet (on purpose):** phone number sign-in with SMS, in-app payments (PayHere), push notifications when the app is closed, live location during a visit, Sinhala and Tamil screens.
+**Not built yet:** in-app payments (PayHere). Families pay carers directly in cash or by bank transfer.
 
 ## Try it without Supabase (demo mode)
 
@@ -48,11 +54,59 @@ As soon as you add `.env.local` with real Supabase settings, the app uses Supaba
 4. In Supabase, open **SQL Editor** and run the migrations **in order**:
    1. `supabase/migrations/20261209000000_care_module.sql`
    2. `supabase/migrations/20261213000000_care_v2.sql` (chat, alerts, care notes, saved carers, photos, search)
+   3. `supabase/migrations/20261218000000_care_v3.sql` (edit requests, family confirms visits, auto-pause, location sharing, push alerts, phone sign-in)
 
    (Or with the Supabase CLI: `npx supabase link` then `npx supabase db push`.)
 5. Copy `.env.example` to `.env.local` and fill in the two values from **Project Settings > API** (Project URL and publishable key).
 6. For testing, turn off email confirmation: **Authentication > Sign In / Providers > Email > Confirm email** off.
 7. Run `npx expo start` and scan the QR code with Expo Go, or press `w` for the browser.
+
+## Going live: the switches only you can flip
+
+The code for everything above is done. These steps need your own accounts, so the app cannot do them for you. Until they are done, the matching feature simply stays off or shows a clear message.
+
+### 1. Password reset link
+
+Supabase > **Authentication > URL Configuration > Redirect URLs**: add `lotuslink://reset-password` (and `http://localhost:8081/reset-password` for testing in the browser). Without it, the reset email opens a page that cannot set the password.
+
+### 2. Phone number sign-in (SMS)
+
+1. Supabase > **Authentication > Sign In / Providers > Phone**: turn it on.
+2. Pick how the SMS is sent:
+   - **Notify.lk** (Sri Lankan, cheap, LKR billing): create an account at [notify.lk](https://notify.lk), get a Sender ID approved, then deploy the hook in this repo:
+     ```bash
+     npx supabase functions deploy send-sms-notifylk --no-verify-jwt
+     npx supabase secrets set NOTIFYLK_USER_ID=... NOTIFYLK_API_KEY=... NOTIFYLK_SENDER_ID=YourSenderID
+     ```
+     Then Supabase > **Authentication > Hooks > Send SMS hook**: choose HTTPS, paste the function URL, generate the secret, and save it too: `npx supabase secrets set SEND_SMS_HOOK_SECRET='v1,whsec_...'`. Use `NotifyDEMO` as the Sender ID while testing.
+   - **Twilio**: pick Twilio in the Phone provider settings and paste the Account SID, Auth Token and Message Service SID. No code needed.
+3. In `.env.local` and in `eas.json` (both build profiles) set `EXPO_PUBLIC_PHONE_SIGNIN=on`. Without it the sign-in screen only offers email (demo mode always shows both; the demo code is `123456`).
+
+### 3. Alerts when the app is closed (push)
+
+1. `npx eas-cli@latest init` links the app to your Expo account. If it says it cannot write to a dynamic config, add the project ID it prints to `app.json` as `"extra": { "eas": { "projectId": "..." } }`.
+2. In the [Firebase console](https://console.firebase.google.com) create a project, add an Android app with package `lk.lotuslink.app`, download `google-services.json` and put it in this folder (it is fine to commit). `app.config.js` picks it up.
+3. Firebase > Project settings > **Service accounts > Generate new private key**. Upload it with `npx eas-cli@latest credentials` > Android > production > Google Service Account > *Push Notifications (FCM V1)*. Never commit that key (it is in `.gitignore`).
+4. Build again (`eas build`). Push does not work in Expo Go or in the browser; use the APK.
+5. In Supabase, `pg_net` must be on (**Database > Extensions > pg_net**). Migration 3 turns it on if it can.
+
+### 4. Location sharing
+
+Nothing to set up. The carer's phone asks for location permission the first time they tap **Share my location**. For the Play Store, declare "location while in use" in the Data safety form.
+
+### 5. Sinhala and Tamil
+
+All app text is translated, but by machine. **Have a native speaker check it before launch**, especially medical and safety text:
+
+```bash
+node scripts/i18n.mjs --csv   # writes i18n-review.csv (English, Sinhala, Tamil, where it is used)
+```
+
+Open it in Excel or Google Sheets, fix the wording, then put the fixes into `src/i18n/strings.json`. After changing any English text in the app, run `node scripts/i18n.mjs` to list text that still needs translating. The reviewer dashboard stays in English. Alerts on the lock screen are still in English (the server writes them).
+
+### 6. Payments
+
+Not built yet. See the decision in the project chat.
 
 ### Make someone a reviewer
 
@@ -82,4 +136,5 @@ For the Play Store, use `--profile production`. That makes an `.aab` signed with
 ```bash
 npx tsc --noEmit      # types
 npx expo export --platform android   # makes sure the Android bundle builds
+node scripts/i18n.mjs # text that still needs Sinhala or Tamil
 ```

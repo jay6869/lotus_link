@@ -1,6 +1,6 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { router, useLocalSearchParams } from 'expo-router';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Linking, Pressable, View } from 'react-native';
 
 import { ServiceTags } from '@/components/care-cards';
@@ -24,6 +24,7 @@ import {
   Section,
   StarInput,
   T,
+  TextLink,
   toneColors,
   type Tone,
 } from '@/components/ui';
@@ -35,13 +36,16 @@ import {
   CARE_LOG_KINDS,
   MOBILITY,
   REPORT_REASONS,
+  awayText,
   durationText,
   estimateTotal,
   firstName,
   formatLkr,
   formatTime,
   formatWhen,
+  kmBetween,
   labelOf,
+  mapsUrl,
   timeAgo,
   typeInfo,
   whenText,
@@ -49,8 +53,10 @@ import {
   type CareLog,
   type CareLogKind,
   type CareRequest,
+  type VisitLocation,
 } from '@/lib/care';
 import { must, useData } from '@/lib/hooks';
+import { startSharing, stopSharing, useLocationShare } from '@/lib/location-share';
 import { errorText, supabase } from '@/lib/supabase';
 import { colors, radius } from '@/theme';
 
@@ -100,10 +106,10 @@ export default function BookingDetail() {
   const first = firstName(other.full_name);
   const total = estimateTotal(booking.agreed_rate, booking.agreed_unit, req);
 
-  async function act(action: 'start' | 'finish' | 'cancel') {
+  async function act(action: 'start' | 'finish' | 'cancel' | 'confirm') {
     if (busy) return;
     setErr(null);
-    if (action === 'finish' && !(await confirm('Finish this visit?', `${first} will be asked to rate the visit.`, 'Finish'))) return;
+    if (action === 'finish' && !(await confirm('Finish this visit?', `${first} will be asked to confirm and rate the visit.`, 'Finish'))) return;
     setBusy(action);
     const { error: e } = await supabase.rpc('update_booking', {
       p_booking: id,
@@ -112,6 +118,8 @@ export default function BookingDetail() {
     });
     setBusy(null);
     if (e) return setErr(errorText(e));
+    // The server ends location sharing with the visit; stop sending from this phone too.
+    if (action === 'finish' || action === 'cancel') stopSharing(false);
     setPanel('none');
     reload();
   }
@@ -161,10 +169,12 @@ export default function BookingDetail() {
     setErr(null);
   };
 
+  const confirmed = !!booking.family_confirmed_at;
   const steps = [
     { label: 'Booked', at: booking.created_at, done: true },
     { label: carer ? 'You arrived' : `${first} arrived`, at: booking.started_at, done: !!booking.started_at },
     { label: 'Finished', at: booking.completed_at, done: booking.status === 'completed' },
+    { label: carer ? `${first} confirmed` : 'You confirmed', at: booking.family_confirmed_at ?? null, done: confirmed },
   ];
   const where = req.setting === 'hospital' ? [req.hospital_name, req.ward, req.district].filter(Boolean).join(', ') : [req.address_line, req.district].filter(Boolean).join(', ');
 
@@ -251,6 +261,27 @@ export default function BookingDetail() {
         <Banner tone="info" icon="information-circle-outline" title="When you reach, tap Start" body="The family gets a message that you have arrived. Add care notes during the visit." />
       ) : null}
 
+      {carer && active ? <ShareLocation bookingId={id} family={first} near={{ lat: req.lat, lng: req.lng }} /> : null}
+      {!carer && active ? <CarerLocation bookingId={id} name={first} home={{ lat: req.lat, lng: req.lng }} /> : null}
+
+      {!carer && booking.status === 'completed' && !confirmed && panel === 'none' ? (
+        <Card tone="sage" style={{ gap: 12 }}>
+          <T v="h2" header>
+            Did the visit finish?
+          </T>
+          <T v="small" color={colors.ink}>
+            {first} marked it finished{booking.completed_at ? ` at ${formatTime(booking.completed_at)}` : ''}. Confirm it, or report a problem if something is not right.
+          </T>
+          <Button title="Yes, it finished" icon="checkmark-circle-outline" onPress={() => act('confirm')} loading={busy === 'confirm'} />
+          <View style={{ alignItems: 'center' }}>
+            <TextLink title="Something was wrong" onPress={() => setPanel('report')} />
+          </View>
+        </Card>
+      ) : null}
+      {carer && booking.status === 'completed' && !confirmed ? (
+        <Banner tone="info" icon="time-outline" title={`Waiting for ${first} to confirm`} body="They get a message asking them to confirm the visit finished." />
+      ) : null}
+
       {panel === 'none' ? <ErrorText text={err} /> : null}
 
       <Section title="Visit details">
@@ -315,7 +346,7 @@ export default function BookingDetail() {
                       </T>
                       <T v="caption">{timeAgo(l.created_at)}</T>
                     </Row>
-                    <T color={colors.inkSoft}>{l.body}</T>
+                    <T raw color={colors.inkSoft}>{l.body}</T>
                   </View>
                 </Row>
               );
@@ -326,7 +357,7 @@ export default function BookingDetail() {
         )}
       </Section>
 
-      {booking.status === 'completed' && !reviewed ? (
+      {booking.status === 'completed' && !reviewed && (carer || confirmed) ? (
         <Card tone="sage" style={{ gap: 12 }}>
           <T v="h2" header>
             How was {first}?
@@ -424,5 +455,79 @@ export default function BookingDetail() {
         </Group>
       )}
     </Screen>
+  );
+}
+
+/** Carer: share where you are with the family while on the way (only while the app is open). */
+function ShareLocation({ bookingId, family, near }: { bookingId: string; family: string; near: { lat: number; lng: number } }) {
+  const share = useLocationShare();
+  const mine = share.bookingId === bookingId;
+  const on = mine && share.status === 'on';
+  return (
+    <Group>
+      <View style={{ padding: 16, gap: 12 }}>
+        <Row gap={12} style={{ alignItems: 'flex-start' }}>
+          <Ionicons name={on ? 'navigate' : 'navigate-outline'} size={22} color={on ? colors.primary : colors.inkSoft} />
+          <View style={{ flex: 1, gap: 2 }}>
+            <T v="h3">{on ? `Sharing your location with ${family}` : `Let ${family} see you are on the way`}</T>
+            <T v="small">
+              {on
+                ? `Updated ${share.sentAt ? timeAgo(new Date(share.sentAt).toISOString()) : 'just now'}. Shared only while Lotus Link is open on your phone. It stops when the visit ends.`
+                : `${family} sees how far away you are and can open your position in Google Maps. Shared only while Lotus Link is open, and it stops when the visit ends.`}
+            </T>
+          </View>
+        </Row>
+        {mine && share.error ? <ErrorText text={share.error} /> : null}
+        {on || (mine && share.status === 'starting') ? (
+          <Button title="Stop sharing" kind="secondary" size="md" icon="stop-circle-outline" onPress={() => stopSharing()} />
+        ) : (
+          <Button title="Share my location" kind="secondary" size="md" icon="navigate-outline" onPress={() => startSharing(bookingId, near)} />
+        )}
+      </View>
+    </Group>
+  );
+}
+
+/** Family: how far away the carer is, while they share it. */
+function CarerLocation({ bookingId, name, home }: { bookingId: string; name: string; home: { lat: number; lng: number } }) {
+  const [loc, setLoc] = useState<VisitLocation | null>(null);
+  const [checkedAt, setCheckedAt] = useState(0);
+  useEffect(() => {
+    let alive = true;
+    const load = async () => {
+      const { data } = await supabase.from('visit_locations').select('booking_id, lat, lng, accuracy_m, updated_at').eq('booking_id', bookingId).maybeSingle();
+      if (!alive) return;
+      setLoc((data as VisitLocation | null) ?? null);
+      setCheckedAt(Date.now());
+    };
+    load();
+    const t = setInterval(load, 20000);
+    return () => {
+      alive = false;
+      clearInterval(t);
+    };
+  }, [bookingId]);
+
+  if (!loc) return null;
+  const away = awayText(kmBetween(loc.lat, loc.lng, home.lat, home.lng));
+  // Measured against the last check (every 20 seconds), not the clock during render.
+  const stale = checkedAt - new Date(loc.updated_at).getTime() > 10 * 60 * 1000;
+  return (
+    <Group>
+      <View style={{ padding: 16, gap: 12 }} accessibilityLiveRegion="polite">
+        <Row gap={12} style={{ alignItems: 'flex-start' }}>
+          <Ionicons name="navigate" size={22} color={colors.primary} />
+          <View style={{ flex: 1, gap: 2 }}>
+            <T v="h3">
+              {name} is {away}
+            </T>
+            <T v="small">
+              {stale ? `Last shared ${timeAgo(loc.updated_at)}. ${name} may have closed the app.` : `Updated ${timeAgo(loc.updated_at)}. Distance in a straight line from the visit address.`}
+            </T>
+          </View>
+        </Row>
+        <Button title="Open in Google Maps" kind="secondary" size="md" icon="map-outline" onPress={() => Linking.openURL(mapsUrl(loc.lat, loc.lng))} accessibilityLabel={`Open ${name}'s location in Google Maps`} />
+      </View>
+    </Group>
   );
 }

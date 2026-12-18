@@ -1,7 +1,7 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { Image } from 'expo-image';
 import { useHeaderHeight } from 'expo-router/react-navigation';
-import { Children, Fragment, isValidElement, useEffect, useRef, useState, type ComponentProps, type ComponentRef, type ReactNode, type Ref } from 'react';
+import { Children, createElement, Fragment, isValidElement, useEffect, useRef, useState, type ComponentProps, type ComponentRef, type ReactNode, type Ref } from 'react';
 import {
   AccessibilityInfo,
   ActivityIndicator,
@@ -16,19 +16,51 @@ import {
   ScrollView,
   StyleSheet,
   Switch,
-  Text,
+  Text as RNText,
   TextInput,
   useWindowDimensions,
   View,
   type LayoutChangeEvent,
   type StyleProp,
   type TextInputProps,
+  type TextProps,
   type TextStyle,
   type ViewStyle,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { currentLang, tr } from '@/lib/i18n';
 import { avatarTints, colors, fonts, maxContentWidth, overlayShadow, radius, space, tabular } from '@/theme';
+
+// ---------------------------------------------------------------------------
+// Language. Every text in the kit goes through this Text, which shows the
+// Sinhala or Tamil version when one exists (src/lib/i18n.ts). Mixed text such
+// as {n} visits is joined first, so "{0} visits" can be translated as a whole.
+// ---------------------------------------------------------------------------
+function trChildren(children: ReactNode): ReactNode[] {
+  const list = Array.isArray(children) ? (children as ReactNode[]) : [children];
+  const plain = list.every((c) => c == null || typeof c === 'boolean' || typeof c === 'string' || typeof c === 'number');
+  if (plain) {
+    const joined = list.map((c) => (typeof c === 'string' || typeof c === 'number' ? String(c) : '')).join('');
+    return [tr(joined)];
+  }
+  return list.map((c) => (typeof c === 'string' ? tr(c) : c));
+}
+
+// Sinhala and Tamil letters are taller than English ones: give lines more room.
+const TALL = 1.2;
+function tallStyle(style: TextProps['style']): TextProps['style'] {
+  const flat = StyleSheet.flatten(style);
+  return flat?.lineHeight ? [style, { lineHeight: Math.round(flat.lineHeight * TALL) }] : style;
+}
+
+/** `raw` is for people's own words (chat, notes, reviews): shown as written, never translated. */
+function Text({ raw, ...props }: TextProps & { children?: ReactNode; raw?: boolean }) {
+  if (currentLang() === 'en') return <RNText {...props} />;
+  if (raw) return <RNText {...props} style={tallStyle(props.style)} />;
+  const { children, accessibilityLabel, style, ...rest } = props;
+  return createElement(RNText, { ...rest, accessibilityLabel: tr(accessibilityLabel), style: tallStyle(style) }, ...trChildren(children));
+}
 
 export type IconName = ComponentProps<typeof Ionicons>['name'];
 export type InputRef = ComponentRef<typeof TextInput>;
@@ -65,6 +97,7 @@ export function T({
   style,
   children,
   accessibilityLabel,
+  raw,
 }: {
   v?: Variant;
   color?: string;
@@ -77,9 +110,12 @@ export function T({
   style?: StyleProp<TextStyle>;
   children: ReactNode;
   accessibilityLabel?: string;
+  /** People's own words: never translated. */
+  raw?: boolean;
 }) {
   return (
     <Text
+      raw={raw}
       numberOfLines={lines}
       accessibilityRole={header ? 'header' : undefined}
       accessibilityLabel={accessibilityLabel}
@@ -380,7 +416,7 @@ export function Card({
   const base: StyleProp<ViewStyle> = [s.card, { backgroundColor: toneBg[tone], padding: pad }, style];
   if (!onPress) return <View style={base}>{children}</View>;
   return (
-    <Pressable onPress={onPress} accessibilityRole="button" accessibilityLabel={accessibilityLabel} style={({ pressed }) => [base, pressed && { backgroundColor: tone === 'white' ? colors.pressed : toneBg[tone], opacity: tone === 'white' ? 1 : 0.85 }]}>
+    <Pressable onPress={onPress} accessibilityRole="button" accessibilityLabel={tr(accessibilityLabel)} style={({ pressed }) => [base, pressed && { backgroundColor: tone === 'white' ? colors.pressed : toneBg[tone], opacity: tone === 'white' ? 1 : 0.85 }]}>
       {children}
     </Pressable>
   );
@@ -431,8 +467,8 @@ export function Button({
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={accessibilityLabel ?? title}
-      accessibilityHint={accessibilityHint}
+      accessibilityLabel={tr(accessibilityLabel ?? title)}
+      accessibilityHint={tr(accessibilityHint)}
       accessibilityState={{ disabled: !!disabled, busy: !!loading }}
       onPress={onPress}
       disabled={off}
@@ -458,21 +494,25 @@ export function TextLink({
   accessibilityLabel,
   color = colors.primary,
   role = 'button',
+  disabled,
 }: {
   title: string;
   onPress: () => void;
   accessibilityLabel?: string;
   color?: string;
   role?: 'button' | 'link';
+  disabled?: boolean;
 }) {
   return (
     <Pressable
       onPress={onPress}
+      disabled={disabled}
       accessibilityRole={role}
-      accessibilityLabel={accessibilityLabel ?? title}
+      accessibilityLabel={tr(accessibilityLabel ?? title)}
+      accessibilityState={{ disabled: !!disabled }}
       hitSlop={{ top: 12, bottom: 12, left: 8, right: 8 }}
       style={({ pressed }) => [{ minHeight: 24, justifyContent: 'center' }, pressed && { opacity: 0.55 }]}>
-      <Text style={[fonts.semibold, { fontSize: 15, lineHeight: 20, color }]}>{title}</Text>
+      <Text style={[fonts.semibold, { fontSize: 15, lineHeight: 20, color: disabled ? colors.muted : color }]}>{title}</Text>
     </Pressable>
   );
 }
@@ -500,7 +540,7 @@ export function IconButton({
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={badge ? `${label}, ${badge} unread` : label}
+      accessibilityLabel={badge ? tr(`${label}, ${badge} unread`) : tr(label)}
       onPress={onPress}
       disabled={disabled}
       hitSlop={slop}
@@ -583,9 +623,9 @@ export function UrgentLabel({ text = 'Urgent' }: { text?: string }) {
 
 export function Stars({ value, count, size = 14 }: { value: number; count?: number; size?: number }) {
   const isNew = count === 0;
-  const label = isNew ? 'New, no ratings yet' : `Rated ${Number(value).toFixed(1)} out of 5${count ? ` from ${count} ${count === 1 ? 'review' : 'reviews'}` : ''}`;
+  const label = isNew ? 'New, no ratings yet' : `Rated ${Number(value).toFixed(1)} out of 5${count ? ` from ${count === 1 ? '1 review' : `${count} reviews`}` : ''}`;
   return (
-    <View accessible accessibilityLabel={label} style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
+    <View accessible accessibilityLabel={tr(label)} style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
       <Ionicons name={isNew ? 'star-outline' : 'star'} size={size} color={colors.star} />
       <Text style={[fonts.semibold, tabular, { fontSize: size, lineHeight: size + 6, color: colors.ink }]}>{isNew ? 'New' : Number(value).toFixed(1)}</Text>
       {count ? (
@@ -605,7 +645,7 @@ export function StarInput({ value, onChange }: { value: number; onChange: (n: nu
           hitSlop={4}
           accessibilityRole="radio"
           accessibilityState={{ checked: value === n }}
-          accessibilityLabel={`${n} ${n === 1 ? 'star' : 'stars'}`}
+          accessibilityLabel={tr(`${n} ${n === 1 ? 'star' : 'stars'}`)}
           style={({ pressed }) => [{ padding: 4 }, pressed && { opacity: 0.6 }]}>
           <Ionicons name={n <= value ? 'star' : 'star-outline'} size={34} color={colors.star} />
         </Pressable>
@@ -619,7 +659,7 @@ export function Figures({ items }: { items: { value: string; label: string; acce
   return (
     <View style={s.figures}>
       {items.map((x) => (
-        <View key={x.label} style={s.figure} accessible accessibilityLabel={x.accessibilityLabel ?? `${x.value} ${x.label}`}>
+        <View key={x.label} style={s.figure} accessible accessibilityLabel={tr(x.accessibilityLabel) ?? `${x.value} ${tr(x.label)}`}>
           <T v="number">{x.value}</T>
           <T v="caption">{x.label}</T>
         </View>
@@ -660,7 +700,7 @@ export function ListRow({
       onPress={onPress}
       disabled={!onPress}
       accessibilityRole={onPress ? role : undefined}
-      accessibilityLabel={accessibilityLabel ?? [title, subtitle, value].filter(Boolean).join(', ')}
+      accessibilityLabel={tr(accessibilityLabel) ?? [title, subtitle, value].filter(Boolean).map((x) => tr(x)).join(', ')}
       style={({ pressed }) => [s.listRow, pressed && { backgroundColor: colors.pressed }]}>
       {icon ? <Ionicons name={icon} size={22} color={danger ? colors.danger : colors.inkSoft} /> : null}
       <View style={{ flex: 1, gap: 2 }}>
@@ -730,7 +770,7 @@ export function EmptyState({
 export function Loading({ label }: { label?: string }) {
   const side = useSide();
   return (
-    <View style={{ flex: 1, backgroundColor: colors.bg }} accessible accessibilityRole="progressbar" accessibilityLabel={label ?? 'Loading'}>
+    <View style={{ flex: 1, backgroundColor: colors.bg }} accessible accessibilityRole="progressbar" accessibilityLabel={tr(label ?? 'Loading')}>
       <View style={[s.column, { paddingHorizontal: side, paddingTop: 24, gap: 24 }]}>
         <View style={{ gap: 10 }}>
           <View style={[s.block, { width: '30%', height: 14 }]} />
@@ -754,7 +794,17 @@ export function Loading({ label }: { label?: string }) {
 }
 
 /** A failed first load: say so plainly and offer Retry. */
-export function ErrorState({ message, onRetry, title = "Couldn't load this" }: { message?: string | null; onRetry?: () => void; title?: string }) {
+export function ErrorState({
+  message,
+  onRetry,
+  title = "Couldn't load this",
+  retryTitle = 'Try again',
+}: {
+  message?: string | null;
+  onRetry?: () => void;
+  title?: string;
+  retryTitle?: string;
+}) {
   return (
     <Screen>
       <View style={{ alignItems: 'center', paddingVertical: 40, gap: 10 }} accessibilityLiveRegion="polite">
@@ -767,7 +817,7 @@ export function ErrorState({ message, onRetry, title = "Couldn't load this" }: {
         </T>
         {onRetry ? (
           <View style={{ marginTop: 8 }}>
-            <Button title="Try again" icon="refresh" kind="soft" size="md" full={false} onPress={onRetry} />
+            <Button title={retryTitle} icon={retryTitle === 'Try again' ? 'refresh' : undefined} kind="soft" size="md" full={false} onPress={onRetry} />
           </View>
         ) : null}
       </View>
@@ -808,7 +858,7 @@ export function Progress({ step, total }: { step: number; total: number }) {
     <View
       accessible
       accessibilityRole="progressbar"
-      accessibilityLabel={`Step ${step + 1} of ${total}`}
+      accessibilityLabel={tr(`Step ${step + 1} of ${total}`)}
       accessibilityValue={{ min: 1, max: total, now: step + 1 }}
       style={{ flexDirection: 'row', gap: 4 }}>
       {Array.from({ length: total }).map((_, i) => (
@@ -870,9 +920,10 @@ export function Field({
         <TextInput
           ref={ref}
           placeholderTextColor={colors.placeholder}
-          accessibilityLabel={label}
-          accessibilityHint={error ?? hint}
+          accessibilityLabel={tr(label)}
+          accessibilityHint={tr(error ?? hint)}
           {...props}
+          placeholder={tr(props.placeholder)}
           onFocus={(e) => {
             setFocused(true);
             props.onFocus?.(e);
@@ -924,7 +975,7 @@ export function Chips<V extends string | number>({
         onPress={() => onChange(o.value)}
         accessibilityRole={multi ? 'checkbox' : 'radio'}
         accessibilityState={multi ? { checked: sel } : { selected: sel, checked: sel }}
-        accessibilityLabel={o.label}
+        accessibilityLabel={tr(o.label)}
         hitSlop={{ top: 4, bottom: 4 }}
         style={({ pressed }) => [s.chip, sel && s.chipOn, pressed && { backgroundColor: sel ? '#DCEADF' : colors.pressed }]}>
         {sel ? <Ionicons name="checkmark" size={16} color={colors.primary} /> : o.icon ? <Ionicons name={o.icon} size={15} color={colors.inkSoft} /> : null}
@@ -933,7 +984,7 @@ export function Chips<V extends string | number>({
     );
   });
   return (
-    <View style={{ gap: 8 }} accessibilityRole={multi ? undefined : 'radiogroup'} accessibilityLabel={label}>
+    <View style={{ gap: 8 }} accessibilityRole={multi ? undefined : 'radiogroup'} accessibilityLabel={tr(label)}>
       {label ? <T v="label">{label}</T> : null}
       {scroll ? (
         <ScrollView
@@ -975,7 +1026,7 @@ export function Segmented<V extends string>({
   const avail = (width / fontScale - 46) / options.length;
   const stack = options.some((o) => o.count && (o.label.length + String(o.count).length + 3) * 8.2 + 18 > avail);
   return (
-    <View style={s.segment} accessibilityRole="tablist" accessibilityLabel={label}>
+    <View style={s.segment} accessibilityRole="tablist" accessibilityLabel={tr(label)}>
       {options.map((o) => {
         const on = o.value === value;
         const text = [on ? fonts.semibold : fonts.medium, tabular, { fontSize: 15, lineHeight: 20, color: on ? colors.ink : colors.inkSoft, textAlign: 'center' as const }];
@@ -985,7 +1036,7 @@ export function Segmented<V extends string>({
             onPress={() => onChange(o.value)}
             style={({ pressed }) => [s.segmentItem, on && s.segmentOn, pressed && !on && { backgroundColor: colors.pressed }]}
             accessibilityRole="tab"
-            accessibilityLabel={o.count ? `${o.label}, ${o.count}` : o.label}
+            accessibilityLabel={o.count ? `${tr(o.label)}, ${o.count}` : tr(o.label)}
             accessibilityState={{ selected: on }}>
             {stack ? (
               <>
@@ -994,7 +1045,7 @@ export function Segmented<V extends string>({
               </>
             ) : (
               <Text style={text}>
-                {o.label}
+                {tr(o.label)}
                 {o.count ? `\u00A0·\u00A0${o.count}` : ''}
               </Text>
             )}
@@ -1030,7 +1081,7 @@ export function ChoiceCard({
       disabled={disabled}
       accessibilityRole={multi ? 'checkbox' : 'radio'}
       accessibilityState={{ checked: !!selected, disabled: !!disabled }}
-      accessibilityLabel={body ? `${title}. ${body}` : title}
+      accessibilityLabel={body ? `${tr(title)}. ${tr(body)}` : tr(title)}
       style={({ pressed }) => [s.choice, selected && s.choiceOn, pressed && !selected && { backgroundColor: colors.pressed }, disabled && { opacity: 0.6 }]}>
       {icon ? <Ionicons name={icon} size={22} color={selected ? colors.primary : colors.inkSoft} style={{ marginTop: 1 }} /> : null}
       <View style={{ flex: 1, gap: 2 }}>
@@ -1049,7 +1100,7 @@ export function Toggle({ value, onChange, label, disabled }: { value: boolean; o
       value={value}
       onValueChange={onChange}
       disabled={disabled}
-      accessibilityLabel={label}
+      accessibilityLabel={tr(label)}
       accessibilityRole="switch"
       accessibilityState={{ checked: value, disabled: !!disabled }}
       trackColor={{ true: colors.primary, false: colors.control }}
@@ -1068,7 +1119,7 @@ export function Checkbox({ checked, onChange, label, error }: { checked: boolean
         onPress={() => onChange(!checked)}
         accessibilityRole="checkbox"
         accessibilityState={{ checked }}
-        accessibilityLabel={label}
+        accessibilityLabel={tr(label)}
         style={({ pressed }) => [{ flexDirection: 'row', gap: 12, alignItems: 'flex-start', paddingVertical: 4 }, pressed && { opacity: 0.7 }]}>
         <View style={[s.box, checked && { backgroundColor: colors.primary, borderColor: colors.primary }, error && !checked ? { borderColor: colors.danger } : null]}>
           {checked ? <Ionicons name="checkmark" size={18} color={colors.white} /> : null}
@@ -1117,7 +1168,7 @@ export function Sheet({
   return (
     <Modal visible={visible} transparent animationType={reduced ? 'none' : 'fade'} onRequestClose={onClose} statusBarTranslucent navigationBarTranslucent>
       <View style={{ flex: 1, justifyContent: 'flex-end' }}>
-        <Pressable style={[StyleSheet.absoluteFill, { backgroundColor: 'rgba(24,33,28,0.32)' }]} onPress={onClose} accessibilityLabel="Close" accessibilityRole="button" />
+        <Pressable style={[StyleSheet.absoluteFill, { backgroundColor: 'rgba(24,33,28,0.32)' }]} onPress={onClose} accessibilityLabel={tr('Close')} accessibilityRole="button" />
         <View style={[s.sheet, overlayShadow, { paddingBottom: Math.max(insets.bottom, space.md) }]} accessibilityViewIsModal>
           <View style={s.grabber} />
           <Row style={{ paddingHorizontal: side, paddingBottom: 8, justifyContent: 'space-between' }}>
@@ -1141,16 +1192,18 @@ export function Sheet({
 // Dialogs that also work in the browser (Alert buttons do nothing on web)
 // ---------------------------------------------------------------------------
 export function confirm(title: string, message: string, okText: string, destructive = false): Promise<boolean> {
+  [title, message, okText] = [tr(title), tr(message), tr(okText)];
   if (Platform.OS === 'web') return Promise.resolve(window.confirm(`${title}\n\n${message}`));
   return new Promise((resolve) =>
     Alert.alert(title, message, [
-      { text: 'Not now', style: 'cancel', onPress: () => resolve(false) },
+      { text: tr('Not now'), style: 'cancel', onPress: () => resolve(false) },
       { text: okText, style: destructive ? 'destructive' : 'default', onPress: () => resolve(true) },
     ])
   );
 }
 
 export function notify(title: string, message: string) {
+  [title, message] = [tr(title), tr(message)];
   if (Platform.OS === 'web') window.alert(`${title}\n\n${message}`);
   else Alert.alert(title, message);
 }

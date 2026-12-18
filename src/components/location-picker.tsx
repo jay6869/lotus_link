@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { Pressable, Text, View } from 'react-native';
 
 import { DISTRICTS } from '@/lib/care';
+import { tr } from '@/lib/i18n';
 import { colors, fonts } from '@/theme';
 import { Banner, Button, ErrorText, Field, Group, Row, T, TextLink } from './ui';
 
@@ -116,7 +117,7 @@ export function LocationPicker({ value, onChange, label, error }: { value: Place
         <Row gap={6} style={{ alignItems: 'flex-start' }}>
           <Ionicons name="alert-circle" size={16} color={colors.danger} style={{ marginTop: 2 }} />
           <Text accessibilityRole="alert" accessibilityLiveRegion="polite" style={[fonts.regular, { fontSize: 14, lineHeight: 20, color: colors.danger, flex: 1 }]}>
-            {error}
+            {tr(error)}
           </Text>
         </Row>
       ) : null}

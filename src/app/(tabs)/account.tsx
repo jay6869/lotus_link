@@ -3,15 +3,20 @@ import Constants from 'expo-constants';
 import { router } from 'expo-router';
 import { Pressable, View } from 'react-native';
 
+import { AlertsRow } from '@/components/alerts';
+import { LanguageSwitch } from '@/components/language';
 import { TabHeader } from '@/components/care-cards';
 import { Avatar, confirm, Group, ListRow, notify, Screen, Section, Segmented, T } from '@/components/ui';
 import { useAuth, type Mode } from '@/lib/auth';
 import { APPLICATION_STATUS_TEXT } from '@/lib/care';
+import { useLang } from '@/lib/i18n';
+import { forgetPushOnSignOut } from '@/lib/push';
 import { errorText, isDemo, supabase } from '@/lib/supabase';
 import { colors } from '@/theme';
 
 export default function Account() {
   const { profile, session, providerStatus, setMode } = useAuth();
+  const lang = useLang();
   if (!profile) return null;
   const carer = profile.mode === 'carer';
 
@@ -21,6 +26,7 @@ export default function Account() {
   }
 
   async function signOut() {
+    await forgetPushOnSignOut();
     await supabase.auth.signOut();
     router.replace('/sign-in');
   }
@@ -33,6 +39,7 @@ export default function Account() {
       true
     );
     if (!yes) return;
+    await forgetPushOnSignOut();
     const { error } = await supabase.rpc('delete_my_account');
     if (error) return notify('Could not delete', errorText(error));
     await supabase.auth.signOut();
@@ -98,6 +105,13 @@ export default function Account() {
         {!carer && !providerStatus ? <ListRow icon="medkit-outline" title="Become a carer" subtitle="Earn by caring for people near you" onPress={() => switchMode('carer')} /> : null}
       </Group>
 
+      <AlertsRow carer={carer} />
+
+      <Section title="Language">
+        <LanguageSwitch onChange={() => setTimeout(() => router.navigate('/account'), 50)} />
+        {lang !== 'en' ? <T v="small">Translations are new. If something reads wrong, tell us from Help.</T> : null}
+      </Section>
+
       {profile.is_admin ? (
         <Group inset={52}>
           <ListRow icon="shield-checkmark-outline" title="Reviewer dashboard" subtitle="Approve carers, handle reports" onPress={() => router.push('/admin')} />
@@ -107,7 +121,6 @@ export default function Account() {
       <Group inset={52}>
         <ListRow icon="help-buoy-outline" title="Help and safety" onPress={() => router.push('/help')} />
         <ListRow icon="lock-closed-outline" title="Privacy and your data" onPress={() => router.push('/privacy')} />
-        <ListRow icon="language-outline" title="Language" value="English" subtitle="The app is in English for now" />
       </Group>
 
       <Group inset={52}>

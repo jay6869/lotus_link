@@ -2,6 +2,7 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import { router } from 'expo-router';
 import { Linking, View } from 'react-native';
 
+import { AlertsPrompt } from '@/components/alerts';
 import { BellButton, BookingRow, CarerRow, RequestRow, TabHeader, TypeRow } from '@/components/care-cards';
 import { Button, ErrorState, Group, ListRow, Loading, notify, Row, Screen, Section, T, TextLink } from '@/components/ui';
 import { useAuth } from '@/lib/auth';
@@ -95,6 +96,10 @@ export function FamilyHome() {
           </T>
         ) : null}
       </View>
+
+      {data.requests.length || data.visits.length ? (
+        <AlertsPrompt text="We will tell you when a carer offers to help, when they arrive and when they message you." />
+      ) : null}
 
       {next ? (
         <Section title="Next visit" action="All bookings" actionLabel="See all bookings" onAction={() => router.push('/bookings')}>

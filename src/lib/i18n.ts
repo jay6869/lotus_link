@@ -1,0 +1,154 @@
+// Sinhala and Tamil.
+//
+// The app is written in English. Every piece of text passes through the UI kit
+// (src/components/ui.tsx), which looks it up here, so screens do not need to
+// change. Translations live in src/i18n/strings.json, keyed by the English text.
+// Text with changing parts is stored with numbered holes:
+//   "{0} confirmed the visit": { si: "{0} සංචාරය තහවුරු කළා", ta: "{0} வருகையை உறுதிப்படுத்தினார்" }
+// `node scripts/i18n.mjs` lists text that still has no translation.
+//
+// Changing the language remounts the app (see _layout.tsx), so nothing needs
+// to subscribe to it except the root.
+import { useSyncExternalStore } from 'react';
+
+import 'expo-sqlite/localStorage/install';
+
+import strings from '../i18n/strings.json';
+
+export type Lang = 'en' | 'si' | 'ta';
+export const LANGUAGES: { value: Lang; label: string; english: string }[] = [
+  { value: 'si', label: 'සිංහල', english: 'Sinhala' },
+  { value: 'ta', label: 'தமிழ்', english: 'Tamil' },
+  { value: 'en', label: 'English', english: 'English' },
+];
+
+const KEY = 'lotus.lang';
+type Entry = { si?: string; ta?: string };
+const table = strings as Record<string, Entry>;
+
+function stored(): Lang {
+  try {
+    const v = globalThis.localStorage?.getItem(KEY);
+    return v === 'si' || v === 'ta' ? v : 'en';
+  } catch {
+    return 'en';
+  }
+}
+
+let lang: Lang = stored();
+const listeners = new Set<() => void>();
+const subscribe = (l: () => void) => {
+  listeners.add(l);
+  return () => {
+    listeners.delete(l);
+  };
+};
+const snapshot = () => lang;
+
+export function currentLang(): Lang {
+  return lang;
+}
+
+export function useLang(): Lang {
+  return useSyncExternalStore(subscribe, snapshot, snapshot);
+}
+
+export function setLang(next: Lang) {
+  if (next === lang) return;
+  lang = next;
+  cache.clear();
+  try {
+    globalThis.localStorage?.setItem(KEY, next);
+  } catch {
+    // Still changes for this session.
+  }
+  listeners.forEach((l) => l());
+}
+
+// Text with holes becomes a pattern. Longer fixed text is tried first, so
+// "{0} confirmed the visit" wins over "{0} the visit".
+type Pattern = { re: RegExp; entry: Entry; fixed: number; letters: number };
+const patterns: Pattern[] = Object.entries(table)
+  .filter(([k]) => /\{\d+\}/.test(k))
+  .map(([k, entry]) => {
+    const parts = k.split(/(\{\d+\})/);
+    const order: number[] = [];
+    const src = parts
+      .map((p) => {
+        const m = /^\{(\d+)\}$/.exec(p);
+        if (m) {
+          order.push(Number(m[1]));
+          return '([\\s\\S]*?)';
+        }
+        return p.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      })
+      .join('');
+    const fixedText = parts.filter((p) => !/^\{\d+\}$/.test(p)).join('');
+    const fixed = fixedText.length;
+    const letters = (fixedText.match(/\p{L}/gu) ?? []).length;
+    const re = new RegExp(`^${src}$`);
+    // Remember which hole each capture fills.
+    (re as RegExp & { order?: number[] }).order = order;
+    return { re, entry, fixed, letters };
+  })
+  .sort((a, b) => b.fixed - a.fixed);
+
+const cache = new Map<string, string>();
+const SENTENCE = /[.!?]\s+\S/;
+const NUMERIC = /^[\d\s.,:+\-/()%]*$/;
+
+function lookup(text: string, depth: number): string {
+  const l = lang as 'si' | 'ta';
+  const exact = table[text]?.[l];
+  if (exact) return exact;
+  // Keep surrounding spaces and a final full stop that were added in code.
+  const trimmed = text.trim();
+  if (trimmed !== text && trimmed) {
+    const inner = lookup(trimmed, depth);
+    if (inner !== trimmed) return text.replace(trimmed, inner);
+  }
+  if (depth > 2 || text.length > 600) return text;
+  // "Patient attendant · Asiri Hospital · 3 nights": translate each part.
+  if (/\s·\s/.test(text)) return text.split(/(\s·\s)/).map((part, i) => (i % 2 ? part : lookup(part, depth + 1))).join('');
+  for (const p of patterns) {
+    const target = p.entry[l];
+    if (!target) continue;
+    const m = p.re.exec(text);
+    if (!m) continue;
+    // Guard people's own words (chat, notes): a hole never holds a sentence or a
+    // paragraph, and text with almost no fixed words ("{0} for {1}") only
+    // matches when the holes are numbers.
+    const holes = m.slice(1);
+    if (holes.some((h) => h.length > 80 || SENTENCE.test(h))) continue;
+    if (p.letters < 4 && !holes.every((h) => NUMERIC.test(h))) continue;
+    const order = (p.re as RegExp & { order?: number[] }).order ?? [];
+    const values: string[] = [];
+    order.forEach((hole, i) => {
+      values[hole] = lookup(m[i + 1], depth + 1);
+    });
+    return target.replace(/\{(\d+)\}/g, (_, n) => values[Number(n)] ?? '');
+  }
+  return text;
+}
+
+/** The text in the chosen language, or the English text if there is no translation yet. */
+export function tr(text: string): string;
+export function tr(text: string | undefined): string | undefined;
+export function tr(text: string | undefined): string | undefined {
+  if (!text || lang === 'en') return text;
+  const hit = cache.get(text);
+  if (hit !== undefined) return hit;
+  const out = lookup(text, 0);
+  if (cache.size > 3000) cache.clear();
+  cache.set(text, out);
+  return out;
+}
+
+/**
+ * Fills a template from the table directly: trf('{0} for {1}', a, b).
+ * Use it where code joins words itself, so the word order can change by language.
+ */
+export function trf(key: string, ...values: (string | number)[]): string {
+  const template = (lang !== 'en' && table[key]?.[lang]) || key;
+  return template.replace(/\{(\d+)\}/g, (_, n) => String(values[Number(n)] ?? ''));
+}

@@ -28,6 +28,7 @@ import {
 } from '@/lib/care';
 import { must, useData } from '@/lib/hooks';
 import { errorText, supabase } from '@/lib/supabase';
+import { tr, trf } from '@/lib/i18n';
 import { colors } from '@/theme';
 
 type Data = { req: CareRequest; responders: Responder[]; bookingId: string | null; target: string | null };
@@ -98,8 +99,7 @@ export default function RequestDetail() {
           {st === 'open' ? <T v="caption">{timeLeft(req.expires_at)}</T> : null}
         </Row>
         <T v="title" header>
-          {t.title}
-          {req.patient_label ? ` for ${req.patient_label}` : ''}
+          {req.patient_label ? trf('{0} for {1}', tr(t.title), req.patient_label) : t.title}
         </T>
         <T v="small">
           Posted {timeAgo(req.created_at)}
@@ -192,7 +192,12 @@ export default function RequestDetail() {
         </Group>
       </Section>
 
-      {st === 'open' ? <Button title="Cancel request" kind="danger" icon="close-circle-outline" onPress={cancel} loading={cancelling} /> : null}
+      {st === 'open' ? (
+        <View style={{ gap: 12 }}>
+          <Button title="Edit request" kind="secondary" icon="create-outline" onPress={() => router.push(`/request/new?edit=${id}`)} />
+          <Button title="Cancel request" kind="danger" icon="close-circle-outline" onPress={cancel} loading={cancelling} />
+        </View>
+      ) : null}
     </Screen>
   );
 }
@@ -229,7 +234,7 @@ function OfferRow({ r, req, busy, disabled, onChoose }: { r: Responder; req: Car
       </Row>
       {r.message ? (
         <View style={{ backgroundColor: colors.sunken, borderRadius: 12, padding: 12 }}>
-          <T color={colors.inkSoft}>“{r.message}”</T>
+          <T raw color={colors.inkSoft}>“{r.message}”</T>
         </View>
       ) : null}
       <Row style={{ justifyContent: 'space-between' }} gap={8}>

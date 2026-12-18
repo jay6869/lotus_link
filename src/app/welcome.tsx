@@ -5,7 +5,9 @@ import { useState } from 'react';
 import { View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { LanguageSwitch } from '@/components/language';
 import { Button, Row, T, TextLink, useSide, type IconName } from '@/components/ui';
+import { tr } from '@/lib/i18n';
 import { markWelcomeSeen } from '@/lib/prefs';
 import { colors, maxContentWidth } from '@/theme';
 
@@ -66,10 +68,11 @@ export default function Welcome() {
             </T>
             <T color={colors.inkSoft}>{slide.body}</T>
           </View>
+          {i === 0 ? <LanguageSwitch /> : null}
         </View>
 
         <View style={{ gap: 20 }}>
-          <View style={{ flexDirection: 'row', gap: 8 }} accessible accessibilityRole="progressbar" accessibilityLabel={`Page ${i + 1} of ${SLIDES.length}`}>
+          <View style={{ flexDirection: 'row', gap: 8 }} accessible accessibilityRole="progressbar" accessibilityLabel={tr(`Page ${i + 1} of ${SLIDES.length}`)}>
             {SLIDES.map((_, k) => (
               <View key={k} style={{ width: k === i ? 24 : 8, height: 8, borderRadius: 4, backgroundColor: k === i ? colors.primary : colors.line }} />
             ))}

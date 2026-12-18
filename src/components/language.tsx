@@ -1,0 +1,42 @@
+import { Pressable, Text, View } from 'react-native';
+
+import { LANGUAGES, setLang, useLang, type Lang } from '@/lib/i18n';
+import { colors, fonts } from '@/theme';
+
+/**
+ * සිංහල · தமிழ் · English, each written in its own script so anyone can find
+ * theirs, whatever language the app is in now.
+ */
+export function LanguageSwitch({ onChange }: { onChange?: (l: Lang) => void }) {
+  const lang = useLang();
+  return (
+    <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }} accessibilityRole="radiogroup" accessibilityLabel="Language / භාෂාව / மொழி">
+      {LANGUAGES.map((l) => {
+        const on = l.value === lang;
+        return (
+          <Pressable
+            key={l.value}
+            onPress={() => {
+              setLang(l.value);
+              onChange?.(l.value);
+            }}
+            accessibilityRole="radio"
+            accessibilityState={{ checked: on }}
+            accessibilityLabel={`${l.label} (${l.english})`}
+            hitSlop={4}
+            style={({ pressed }) => ({
+              minHeight: 40,
+              paddingHorizontal: 14,
+              borderRadius: 20,
+              justifyContent: 'center',
+              borderWidth: 1,
+              borderColor: on ? colors.primary : colors.line,
+              backgroundColor: on ? colors.primarySoft : pressed ? colors.pressed : colors.surface,
+            })}>
+            <Text style={[on ? fonts.semibold : fonts.regular, { fontSize: 15, lineHeight: 22, color: on ? colors.primary : colors.ink }]}>{l.label}</Text>
+          </Pressable>
+        );
+      })}
+    </View>
+  );
+}

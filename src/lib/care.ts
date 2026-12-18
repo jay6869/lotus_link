@@ -3,6 +3,8 @@
 import type { ComponentProps } from 'react';
 import type Ionicons from '@expo/vector-icons/Ionicons';
 
+import { tr, trf } from './i18n';
+
 type IconName = ComponentProps<typeof Ionicons>['name'];
 
 export type ProviderType = 'care_worker' | 'attendant' | 'helper';
@@ -226,6 +228,13 @@ export const DOC_LABELS: Record<Exclude<DocKind, 'qualification'>, string> = {
 };
 
 /** Old NIC: 9 digits + V/X. New NIC: 12 digits. */
+/** 0771234567, 771234567, 94771234567 or +94 77 123 4567 → +94771234567. Null if not a Sri Lankan mobile. */
+export function toE164(raw: string): string | null {
+  const d = raw.replace(/[\s-]/g, '');
+  const m = d.match(/^(?:\+?94|0)?(7\d{8})$/);
+  return m ? `+94${m[1]}` : null;
+}
+
 export const isValidNic = (nic: string) => /^([0-9]{9}[VvXx]|[0-9]{12})$/.test(nic.trim());
 
 export const formatLkr = (n?: number | null) =>
@@ -243,17 +252,17 @@ export const formatWhen = (iso: string) => {
 export const formatTime = (iso: string) => {
   const d = new Date(iso);
   const h = d.getHours();
-  return `${h % 12 || 12}:${pad(d.getMinutes())} ${h < 12 ? 'AM' : 'PM'}`;
+  return trf(h < 12 ? '{0} AM' : '{0} PM', `${h % 12 || 12}:${pad(d.getMinutes())}`);
 };
 
 export const formatDay = (iso: string) => {
   const d = new Date(iso);
   const today = startOfDay(new Date());
   const diff = Math.round((startOfDay(d).getTime() - today.getTime()) / 86400000);
-  if (diff === 0) return 'Today';
-  if (diff === 1) return 'Tomorrow';
-  if (diff === -1) return 'Yesterday';
-  return `${WEEKDAYS[d.getDay()]} ${d.getDate()} ${MONTHS[d.getMonth()]}`;
+  if (diff === 0) return tr('Today');
+  if (diff === 1) return tr('Tomorrow');
+  if (diff === -1) return tr('Yesterday');
+  return `${tr(WEEKDAYS[d.getDay()])} ${d.getDate()} ${tr(MONTHS[d.getMonth()])}`;
 };
 
 /** "just now", "5 min ago", "3 h ago", "2 d ago", then a date. */
@@ -264,7 +273,7 @@ export const timeAgo = (iso: string) => {
   if (s < 86400) return `${Math.floor(s / 3600)} h ago`;
   if (s < 7 * 86400) return `${Math.floor(s / 86400)} d ago`;
   const d = new Date(iso);
-  return `${d.getDate()} ${MONTHS[d.getMonth()]}`;
+  return `${d.getDate()} ${tr(MONTHS[d.getMonth()])}`;
 };
 
 /** "in 3 h", "in 2 days", "expired" for a future time. */
@@ -274,7 +283,7 @@ export const timeLeft = (iso: string) => {
   if (s < 3600) return `${Math.max(1, Math.floor(s / 60))} min left`;
   if (s < 86400) return `${Math.floor(s / 3600)} h left`;
   const days = Math.floor(s / 86400);
-  return `${days} ${days === 1 ? 'day' : 'days'} left`;
+  return days === 1 ? '1 day left' : `${days} days left`;
 };
 
 export const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
@@ -289,7 +298,7 @@ export const nextDays = (n = 14) => {
     const d = new Date(today.getTime() + i * 86400000);
     return {
       value: d.toISOString(),
-      label: i === 0 ? 'Today' : i === 1 ? 'Tomorrow' : `${WEEKDAYS[d.getDay()]} ${d.getDate()}`,
+      label: i === 0 ? 'Today' : i === 1 ? 'Tomorrow' : `${tr(WEEKDAYS[d.getDay()])} ${d.getDate()}`,
     };
   });
 };
@@ -374,6 +383,7 @@ export type Provider = {
   available_now: boolean;
   status: ApplicationStatus;
   review_note: string | null;
+  approved_at?: string | null;
   rating_avg: number;
   rating_count: number;
   submitted_at: string | null;
@@ -507,9 +517,27 @@ export type Booking = {
   status: BookingStatus;
   started_at: string | null;
   completed_at: string | null;
+  /** The family confirmed the visit finished (after the carer tapped Finish). */
+  family_confirmed_at?: string | null;
   cancel_reason: string | null;
   created_at: string;
 };
+
+/** Where the carer was last seen while sharing their location for a booking. */
+export type VisitLocation = { booking_id: string; lat: number; lng: number; accuracy_m: number | null; updated_at: string };
+
+/** Straight-line distance in km between two points. */
+export function kmBetween(aLat: number, aLng: number, bLat: number, bLng: number) {
+  const r = (d: number) => (d * Math.PI) / 180;
+  const h = Math.sin(r(bLat - aLat) / 2) ** 2 + Math.cos(r(aLat)) * Math.cos(r(bLat)) * Math.sin(r(bLng - aLng) / 2) ** 2;
+  return 2 * 6371 * Math.asin(Math.sqrt(h));
+}
+
+/** "2.4 km away", or "less than 100 m away" when close. */
+export const awayText = (km: number) => (km < 0.1 ? 'less than 100 m away' : km < 1 ? `about ${Math.round(km * 10) * 100} m away` : `about ${km.toFixed(1)} km away`);
+
+/** Opens the point in Google Maps (app if installed, otherwise the website). */
+export const mapsUrl = (lat: number, lng: number) => `https://www.google.com/maps/search/?api=1&query=${lat.toFixed(5)},${lng.toFixed(5)}`;
 
 /** Requests past their expiry still say "open" in the database; show them as expired. */
 export const effectiveStatus = (r: Pick<CareRequest, 'status' | 'expires_at'>): RequestStatus =>
@@ -643,6 +671,8 @@ export const NOTIFICATION_ICONS: Record<string, IconName> = {
   booking: 'calendar-outline',
   message: 'chatbubble-outline',
   care_log: 'document-text-outline',
+  location: 'navigate-outline',
+  review: 'flag-outline',
 };
 
 export const HELPLINES = [

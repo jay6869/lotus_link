@@ -12,6 +12,9 @@ import { supabase } from '@/lib/supabase';
 import { useUnread } from '@/lib/unread';
 import { colors, fonts, tabular } from '@/theme';
 
+// These alerts carry someone's own words (a chat message, an offer note, a care note).
+const USER_WORDS = new Set(['message', 'response', 'care_log']);
+
 type Item = { kind: 'alert'; n: AppNotification } | { kind: 'thread'; b: MyBooking };
 
 export default function Inbox() {
@@ -126,7 +129,7 @@ function AlertRow({ n, onPress }: { n: AppNotification; onPress: () => void }) {
           </T>
         </Row>
         {n.body ? (
-          <T v="small" lines={3}>
+          <T v="small" lines={3} raw={USER_WORDS.has(n.kind)}>
             {n.body}
           </T>
         ) : null}

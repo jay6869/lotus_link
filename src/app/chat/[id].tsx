@@ -10,6 +10,7 @@ import { firstName, formatDay, formatTime, type Message } from '@/lib/care';
 import { must } from '@/lib/hooks';
 import { errorText, supabase } from '@/lib/supabase';
 import { useUnread } from '@/lib/unread';
+import { tr } from '@/lib/i18n';
 import { colors, fonts, maxContentWidth, radius } from '@/theme';
 
 type Other = { id: string; full_name: string; phone: string; avatar_url: string | null };
@@ -210,7 +211,7 @@ export default function Chat() {
                     style={[s.bubble, mine ? s.mine : s.theirs]}
                     accessible
                     accessibilityLabel={`${mine ? 'You' : name}, ${time}: ${item.body}${mine ? (item.read_at ? '. Read' : '. Sent') : ''}`}>
-                    <T color={mine ? colors.white : colors.ink}>{item.body}</T>
+                    <T raw color={mine ? colors.white : colors.ink}>{item.body}</T>
                     <Row gap={4} style={{ alignSelf: 'flex-end' }}>
                       <T v="caption" num color={mine ? '#E3ECE6' : colors.muted} style={{ fontSize: 12, lineHeight: 16 }}>
                         {time}
@@ -250,7 +251,7 @@ export default function Chat() {
                     disabled={sending}
                     style={({ pressed }) => [s.quick, pressed && { backgroundColor: '#DCEADF' }, sending && { opacity: 0.6 }]}
                     accessibilityRole="button"
-                    accessibilityLabel={`Send: ${q}`}
+                    accessibilityLabel={tr(`Send: ${q}`)}
                     hitSlop={{ top: 4, bottom: 4 }}>
                     <T v="smallStrong" color={colors.primary}>
                       {q}
@@ -265,10 +266,10 @@ export default function Chat() {
                     setText(v);
                     if (err) setErr(null);
                   }}
-                  placeholder={`Message ${name}`}
+                  placeholder={tr(`Message ${name}`)}
                   placeholderTextColor={colors.placeholder}
                   multiline
-                  accessibilityLabel={`Message ${name}`}
+                  accessibilityLabel={tr(`Message ${name}`)}
                   // Native multiline fields grow by themselves between min and max height; the web needs a measured height.
                   onContentSizeChange={WEB ? (e) => setInputHeight(Math.min(MAX_INPUT, Math.max(MIN_INPUT, Math.ceil(e.nativeEvent.contentSize.height)))) : undefined}
                   style={[s.input, WEB && { height: inputHeight }]}

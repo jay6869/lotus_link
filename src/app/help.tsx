@@ -24,12 +24,28 @@ const FAQ = [
     a: 'Call them from the booking. If you cannot reach them, cancel the booking and post again: carers nearby get a new alert. Report the no-show from the booking so our team can follow up.',
   },
   {
+    q: 'Can I see where the carer is?',
+    a: 'During a booked visit the carer can share their location from the booking, while Lotus Link is open on their phone. You see roughly how far away they are and can open it in Google Maps. Sharing stops when the visit ends or when they turn it off.',
+  },
+  {
+    q: 'Why should I confirm a finished visit?',
+    a: 'When the carer marks a visit finished, open the booking and tap "Yes, it finished", then rate them. Your rating helps other families. If something was wrong, tap "Something was wrong" to tell our team.',
+  },
+  {
+    q: 'Can I change a request after posting it?',
+    a: 'Yes, while it is still open. Open the request and tap "Edit request". Carers who already offered to help get an alert so they can check the changes.',
+  },
+  {
     q: 'Who sees my address and phone number?',
     a: 'Only the carer you choose, and only after you choose them. Carers who offer to help see the area, age, mobility and condition, never the name, address or phone number.',
   },
   {
     q: 'Can carers give medicines or injections?',
     a: 'Caregivers can remind and help with tablets. Injections, drips and wound dressing need a registered nurse. Choose "Registered nurse" as the minimum qualification when you post.',
+  },
+  {
+    q: 'Why was my carer profile paused?',
+    a: 'To keep families safe, a carer profile is paused while our team checks after any safety report, or after 3 ratings of 2 stars or less. You stay paused until the team has looked into it. We will contact you, and you can email support@lotuslink.lk.',
   },
 ];
 

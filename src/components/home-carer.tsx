@@ -1,6 +1,7 @@
 import { router } from 'expo-router';
 import { View } from 'react-native';
 
+import { AlertsPrompt } from '@/components/alerts';
 import { ApplicationStatusPanel } from '@/components/application-status';
 import { AvailabilityRow, BellButton, BookingRow, JobRow, TabHeader } from '@/components/care-cards';
 import { ErrorState, Figures, Group, Loading, Screen, Section, T, TextLink } from '@/components/ui';
@@ -109,6 +110,8 @@ export function CarerHome() {
       {header}
 
       <AvailabilityRow a={availability} />
+
+      <AlertsPrompt text="Urgent requests nearby go to the carers who answer first. Alerts reach you even when Lotus Link is closed." />
 
       {next ? nextVisit : null}
       {nearby}

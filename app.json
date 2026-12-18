@@ -2,7 +2,7 @@
   "expo": {
     "name": "Lotus Link",
     "slug": "lotus-link",
-    "version": "0.2.0",
+    "version": "0.3.0",
     "orientation": "portrait",
     "icon": "./assets/images/icon.png",
     "scheme": "lotuslink",
@@ -18,7 +18,7 @@
         "monochromeImage": "./assets/images/android-icon-monochrome.png"
       },
       "predictiveBackGestureEnabled": false,
-      "versionCode": 2,
+      "versionCode": 3,
       "softwareKeyboardLayoutMode": "resize"
     },
     "web": {
@@ -47,7 +47,15 @@
       [
         "expo-location",
         {
-          "locationWhenInUsePermission": "Lotus Link uses your location to match care requests with people nearby."
+          "locationWhenInUsePermission": "Lotus Link uses your location to match care requests with people nearby. During a visit, a carer can choose to share where they are with the family while the app is open."
+        }
+      ],
+      [
+        "expo-notifications",
+        {
+          "icon": "./assets/images/notification-icon.png",
+          "color": "#315C46",
+          "defaultChannel": "default"
         }
       ]
     ],

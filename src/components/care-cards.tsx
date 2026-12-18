@@ -31,6 +31,7 @@ import {
 } from '@/lib/care';
 import { colors, radius, space } from '@/theme';
 import type { useAvailability } from '@/lib/availability';
+import { tr, trf } from '@/lib/i18n';
 import { Avatar, IconButton, Pill, Row, Stars, T, Toggle, UrgentLabel, type IconName } from './ui';
 
 /** Title block for tab roots (they have no navigation header). */
@@ -157,7 +158,7 @@ export function BookingRow({ b, lead }: { b: MyBooking; lead?: string }) {
 export function RequestRow({ r, responses }: { r: CareRequest; responses: number }) {
   const t = typeInfo(r.provider_type);
   const status = effectiveStatus(r);
-  const title = `${t.title}${r.patient_label ? ` for ${r.patient_label}` : ''}`;
+  const title = r.patient_label ? trf('{0} for {1}', tr(t.title), r.patient_label) : t.title;
   const offers = status === 'open' && responses > 0;
   const note = status === 'open' ? (offers ? `${plural(responses, 'offer')} to review` : `Alert sent · ${timeLeft(r.expires_at)}`) : null;
   return (
@@ -188,12 +189,12 @@ export function JobRow({ j }: { j: NearbyRequest }) {
   const t = typeInfo(j.provider_type);
   const urgent = j.urgency === 'asap';
   const offered = j.my_response === 'interested';
-  const where = j.setting === 'hospital' ? `at ${j.hospital_name ?? 'a hospital'}` : 'at home';
+  const heading = j.setting === 'hospital' ? trf('{0} at {1}', tr(t.title), j.hospital_name ?? tr('a hospital')) : trf('{0} at home', tr(t.title));
   const person = [j.patient_age ? `${j.patient_age} yrs` : null, labelOf(GENDERS, j.patient_gender) || null, labelOf(MOBILITY, j.mobility) || null].filter(Boolean).join(' · ');
   const services = serviceSummary(j.services);
   const rate = j.budget_amount ? rateText(j.budget_amount, j.budget_unit) : 'Offer a rate';
   const flags = [urgent ? 'Urgent' : null, j.is_direct ? 'Asked for you' : null, offered ? 'You offered' : null].filter(Boolean);
-  const label = [...flags, `${t.title} ${where}`, `${whenText(j.start_at)}, ${j.distance_km} km away`, person, services.full, rate, `posted ${timeAgo(j.created_at)}`].filter(Boolean).join(', ');
+  const label = [...flags, heading, `${whenText(j.start_at)}, ${j.distance_km} km away`, person, services.full, rate, `posted ${timeAgo(j.created_at)}`].filter(Boolean).join(', ');
   return (
     <RowPress onPress={() => router.push(`/job/${j.id}`)} label={label} style={{ gap: 4 }}>
       {flags.length ? (
@@ -207,7 +208,7 @@ export function JobRow({ j }: { j: NearbyRequest }) {
       ) : null}
       <Row style={{ justifyContent: 'space-between', alignItems: 'flex-start' }} gap={12}>
         <T v="h3" style={{ flex: 1 }}>
-          {t.title} {where}
+          {heading}
         </T>
         {flags.length ? null : <T v="caption">{timeAgo(j.created_at)}</T>}
       </Row>

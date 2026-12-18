@@ -9,6 +9,7 @@ import { LANGUAGES, LEVEL_TEXT, firstName, labelOf, plural, rateText, timeAgo, t
 import { setSaved } from '@/lib/favourites';
 import { must, useData } from '@/lib/hooks';
 import { supabase } from '@/lib/supabase';
+import { tr } from '@/lib/i18n';
 import { colors } from '@/theme';
 
 const BADGE_ICONS: Record<string, React.ComponentProps<typeof Ionicons>['name']> = {
@@ -82,7 +83,7 @@ export default function CarerProfile() {
           </Row>
         )
       }>
-      <Stack.Screen options={{ title: mine ? 'Your public profile' : '' }} />
+      <Stack.Screen options={{ title: mine ? tr('Your public profile') : '' }} />
       {mine ? <Banner tone="info" title="This is how families see your profile" body="Change your photo, rates and services from Account, Edit profile." /> : null}
 
       <Row gap={16} style={{ alignItems: 'center' }}>
@@ -136,7 +137,7 @@ export default function CarerProfile() {
 
       {c.bio ? (
         <Section title="About">
-          <T color={colors.inkSoft}>{c.bio}</T>
+          <T raw color={colors.inkSoft}>{c.bio}</T>
         </Section>
       ) : null}
 
@@ -184,7 +185,7 @@ export default function CarerProfile() {
                   <T v="caption">{timeAgo(r.created_at)}</T>
                 </Row>
                 <Stars value={r.stars} size={13} />
-                {r.comment ? <T color={colors.inkSoft}>{r.comment}</T> : null}
+                {r.comment ? <T raw color={colors.inkSoft}>{r.comment}</T> : null}
               </View>
             ))}
           </Group>

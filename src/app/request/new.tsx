@@ -1,4 +1,4 @@
-import { router, useLocalSearchParams } from 'expo-router';
+import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { useRef, useState } from 'react';
 import { View } from 'react-native';
 
@@ -11,11 +11,13 @@ import {
   Checkbox,
   ChoiceCard,
   Chips,
+  ErrorState,
   ErrorText,
   Field,
   Group,
   IconButton,
   KeyValue,
+  Loading,
   Row,
   Screen,
   Segmented,
@@ -38,6 +40,7 @@ import {
   START_TIMES,
   URGENCY,
   durationText,
+  effectiveStatus,
   estimateTotal,
   firstName,
   formatLkr,
@@ -45,12 +48,15 @@ import {
   labelOf,
   nextDays,
   serviceLabel,
+  startOfDay,
   typeInfo,
+  type CareRequest,
   type ProviderType,
   type SearchProvider,
 } from '@/lib/care';
 import { must, useData } from '@/lib/hooks';
 import { errorText, supabase } from '@/lib/supabase';
+import { tr } from '@/lib/i18n';
 import { colors } from '@/theme';
 
 const STEPS = ['What help is needed?', 'Who is it for?', 'Where and when?', 'Anything else?'];
@@ -58,54 +64,77 @@ const HOURS = [2, 4, 6, 8, 10, 12];
 type Key = 'services' | 'patient' | 'hospital' | 'place' | 'time' | 'consent';
 type Errors = Partial<Record<Key, string>>;
 
+/** New request, or ?edit=<id> to change an open one. */
 export default function NewRequest() {
+  const { edit } = useLocalSearchParams<{ edit?: string }>();
+  const { data, error, reload } = useData<CareRequest | null>(
+    async () => (edit ? (must(await supabase.from('care_requests').select('*').eq('id', edit).single()) as CareRequest) : null),
+    [edit]
+  );
+  if (!edit) return <RequestForm />;
+  if (!data && error) return <ErrorState message={error} onRetry={reload} />;
+  if (!data) return <Loading label="Loading request" />;
+  if (effectiveStatus(data) !== 'open') {
+    return <ErrorState title="This request can't be changed" message="Only an open request can be edited. Post a new request instead." />;
+  }
+  return <RequestForm initial={data} />;
+}
+
+function RequestForm({ initial }: { initial?: CareRequest }) {
   const { profile } = useAuth();
   const params = useLocalSearchParams<{ type?: ProviderType; carer?: string }>();
+  const carerId = params.carer ?? initial?.target_provider_id ?? undefined;
   const { data: carer } = useData<SearchProvider | null>(
-    async () => (params.carer ? ((must(await supabase.rpc('search_providers', { p_id: params.carer })) as SearchProvider[])[0] ?? null) : null),
-    [params.carer]
+    async () => (carerId ? ((must(await supabase.rpc('search_providers', { p_id: carerId })) as SearchProvider[])[0] ?? null) : null),
+    [carerId]
   );
   const { scrollRef, at, reveal } = useReveal<Key>();
   const patientRef = useRef<InputRef>(null);
   const hospitalRef = useRef<InputRef>(null);
 
+  const i = initial;
   const [step, setStep] = useState(0);
-  const [type, setType] = useState<ProviderType>(params.type ?? 'care_worker');
-  const [services, setServices] = useState<string[]>([]);
-  const [patientLabel, setPatientLabel] = useState('');
-  const [age, setAge] = useState('');
-  const [patientGender, setPatientGender] = useState<string | null>(null);
-  const [mobility, setMobility] = useState<string | null>(null);
-  const [condition, setCondition] = useState('');
-  const [setting, setSetting] = useState<'home' | 'hospital'>(params.type === 'attendant' ? 'hospital' : 'home');
-  const [hospital, setHospital] = useState('');
-  const [ward, setWard] = useState('');
-  const [address, setAddress] = useState('');
-  const [place, setPlace] = useState<Place>({ district: '', lat: null, lng: null });
-  const [urgency, setUrgency] = useState('scheduled');
-  const [day, setDay] = useState(nextDays()[1].value);
-  const [hour, setHour] = useState(8);
-  const [pattern, setPattern] = useState('one_visit');
-  const [hours, setHours] = useState(4);
-  const [days, setDays] = useState(1);
-  const [prefGender, setPrefGender] = useState('');
-  const [prefLanguage, setPrefLanguage] = useState('');
-  const [minQual, setMinQual] = useState('any');
-  const [budget, setBudget] = useState('');
-  const [budgetUnit, setBudgetUnit] = useState('day');
-  const [notes, setNotes] = useState('');
-  const [consent, setConsent] = useState(false);
+  const [type, setType] = useState<ProviderType>(i?.provider_type ?? params.type ?? 'care_worker');
+  const [services, setServices] = useState<string[]>(i?.services ?? []);
+  const [patientLabel, setPatientLabel] = useState(i?.patient_label ?? '');
+  const [age, setAge] = useState(i?.patient_age != null ? String(i.patient_age) : '');
+  const [patientGender, setPatientGender] = useState<string | null>(i?.patient_gender ?? null);
+  const [mobility, setMobility] = useState<string | null>(i?.mobility ?? null);
+  const [condition, setCondition] = useState(i?.condition ?? '');
+  const [setting, setSetting] = useState<'home' | 'hospital'>(i?.setting ?? (params.type === 'attendant' ? 'hospital' : 'home'));
+  const [hospital, setHospital] = useState(i?.hospital_name ?? '');
+  const [ward, setWard] = useState(i?.ward ?? '');
+  const [address, setAddress] = useState(i?.address_line ?? '');
+  const [place, setPlace] = useState<Place>(i ? { district: i.district, lat: i.lat, lng: i.lng } : { district: '', lat: null, lng: null });
+  const [urgency, setUrgency] = useState(i?.urgency ?? 'scheduled');
+  const [day, setDay] = useState(i ? startOfDay(new Date(i.start_at)).toISOString() : nextDays()[1].value);
+  const [hour, setHour] = useState(i ? new Date(i.start_at).getHours() : 8);
+  const [pattern, setPattern] = useState(i?.pattern ?? 'one_visit');
+  const [hours, setHours] = useState(i?.hours_per_day ?? 4);
+  const [days, setDays] = useState(i?.days ?? 1);
+  const [prefGender, setPrefGender] = useState(i?.pref_gender ?? '');
+  const [prefLanguage, setPrefLanguage] = useState(i?.pref_language ?? '');
+  const [minQual, setMinQual] = useState(i?.min_qualification ?? 'any');
+  const [budget, setBudget] = useState(i?.budget_amount != null ? String(i.budget_amount) : '');
+  const [budgetUnit, setBudgetUnit] = useState(i?.budget_unit ?? 'day');
+  const [notes, setNotes] = useState(i?.notes ?? '');
+  // Agreed when the request was first posted.
+  const [consent, setConsent] = useState(!!i);
   const [busy, setBusy] = useState(false);
   const [errors, setErrors] = useState<Errors>({});
   const [err, setErr] = useState<string | null>(null);
 
-  const direct = !!params.carer;
+  const direct = !!carerId;
+  const editing = !!initial;
   const carerName = carer ? firstName(carer.full_name) : 'carer';
-  const types = carer ? PROVIDER_TYPES.filter((t) => carer.types.includes(t.value)) : PROVIDER_TYPES;
+  // The type of help is fixed once posted: carers offered on that type.
+  const types = initial ? PROVIDER_TYPES.filter((t) => t.value === initial.provider_type) : carer ? PROVIDER_TYPES.filter((t) => carer.types.includes(t.value)) : PROVIDER_TYPES;
   const offered = carer ? SERVICES[type].filter((s) => carer.services.includes(s.value)) : SERVICES[type];
   const serviceOptions = offered.length ? offered : SERVICES[type];
 
   function startAt(): Date {
+    // An urgent request keeps its original start time unless the urgency changes.
+    if (initial && urgency === initial.urgency && urgency !== 'scheduled') return new Date(initial.start_at);
     if (urgency === 'asap') return new Date(Date.now() + 60 * 60 * 1000);
     if (urgency === 'today') return new Date(Date.now() + 3 * 60 * 60 * 1000);
     const d = new Date(day);
@@ -153,40 +182,42 @@ export default function NewRequest() {
     if (!passes(3)) return;
     setErr(null);
     setBusy(true);
+    const fields = {
+      services,
+      patient_label: patientLabel.trim(),
+      patient_age: age ? Number(age) : null,
+      patient_gender: patientGender,
+      mobility,
+      condition: condition.trim(),
+      setting,
+      hospital_name: setting === 'hospital' ? hospital.trim() : null,
+      ward: setting === 'hospital' ? ward.trim() || null : null,
+      address_line: address.trim() || null,
+      district: place.district,
+      lat: place.lat,
+      lng: place.lng,
+      urgency,
+      start_at: startAt().toISOString(),
+      pattern,
+      hours_per_day: pattern === 'daily_hours' || pattern === 'one_visit' ? hours : null,
+      days,
+      pref_gender: direct ? null : prefGender || null,
+      pref_language: direct ? null : prefLanguage || null,
+      min_qualification: type === 'helper' || direct ? 'any' : minQual,
+      budget_amount: budget ? Number(budget) : null,
+      budget_unit: budget ? budgetUnit : null,
+      notes: notes.trim(),
+    };
     try {
+      if (initial) {
+        must(await supabase.from('care_requests').update(fields).eq('id', initial.id));
+        router.back();
+        return;
+      }
       const data = must(
         await supabase
           .from('care_requests')
-          .insert({
-            seeker_id: profile!.id,
-            provider_type: type,
-            services,
-            patient_label: patientLabel.trim(),
-            patient_age: age ? Number(age) : null,
-            patient_gender: patientGender,
-            mobility,
-            condition: condition.trim(),
-            setting,
-            hospital_name: setting === 'hospital' ? hospital.trim() : null,
-            ward: setting === 'hospital' ? ward.trim() || null : null,
-            address_line: address.trim() || null,
-            district: place.district,
-            lat: place.lat,
-            lng: place.lng,
-            urgency,
-            start_at: startAt().toISOString(),
-            pattern,
-            hours_per_day: pattern === 'daily_hours' || pattern === 'one_visit' ? hours : null,
-            days,
-            pref_gender: direct ? null : prefGender || null,
-            pref_language: direct ? null : prefLanguage || null,
-            min_qualification: type === 'helper' || direct ? 'any' : minQual,
-            budget_amount: budget ? Number(budget) : null,
-            budget_unit: budget ? budgetUnit : null,
-            notes: notes.trim(),
-            consent_health_data: consent,
-            target_provider_id: params.carer ?? null,
-          })
+          .insert({ ...fields, seeker_id: profile!.id, provider_type: type, consent_health_data: consent, target_provider_id: carerId ?? null })
           .select('id')
           .single()
       ) as { id: string };
@@ -201,7 +232,7 @@ export default function NewRequest() {
   const shape = { pattern, hours_per_day: pattern === 'daily_hours' || pattern === 'one_visit' ? hours : null, days };
   const total = estimateTotal(budget ? Number(budget) : null, budgetUnit, shape);
   const last = step === STEPS.length - 1;
-  const submitTitle = direct ? `Send to ${carerName}` : urgency === 'asap' ? 'Send urgent alert' : 'Post request';
+  const submitTitle = editing ? 'Save changes' : direct ? `Send to ${carerName}` : urgency === 'asap' ? 'Send urgent alert' : 'Post request';
 
   return (
     <Screen
@@ -218,7 +249,7 @@ export default function NewRequest() {
             ) : null}
             <View style={{ flex: 2 }}>
               {last ? (
-                <Button title={submitTitle} icon="paper-plane-outline" onPress={submit} loading={busy} />
+                <Button title={submitTitle} icon={editing ? 'checkmark' : 'paper-plane-outline'} onPress={submit} loading={busy} />
               ) : (
                 <Button title="Next" icon="arrow-forward" onPress={() => passes(step) && go(step + 1)} accessibilityLabel={`Next, step ${step + 2} of ${STEPS.length}`} />
               )}
@@ -226,6 +257,7 @@ export default function NewRequest() {
           </Row>
         </>
       }>
+      {editing ? <Stack.Screen options={{ title: tr('Edit request') }} /> : null}
       <StepHeader step={step} total={STEPS.length} title={STEPS[step]} />
 
       {carer ? (
@@ -234,7 +266,9 @@ export default function NewRequest() {
             <Avatar name={carer.full_name} url={carer.avatar_url} size={44} verified={carer.badges.includes('ID verified')} />
             <View style={{ flex: 1 }}>
               <T v="strong">Request to {carer.full_name}</T>
-              <T v="small">Only {carerName} gets this request. If they say no, you can post it to everyone.</T>
+              <T v="small">
+                {editing ? `${carerName} sees your changes.` : `Only ${carerName} gets this request. If they say no, you can post it to everyone.`}
+              </T>
             </View>
           </Row>
         </Card>
@@ -429,7 +463,7 @@ export default function NewRequest() {
 
           <View style={{ gap: 8 }}>
             <T v="h2" header>
-              Check before you send
+              {editing ? 'Check your changes' : 'Check before you send'}
             </T>
             <Group>
               {[
@@ -449,6 +483,7 @@ export default function NewRequest() {
             </Group>
           </View>
 
+{!editing ? (
           <View onLayout={at('consent')}>
             <Checkbox
               checked={consent}
@@ -460,6 +495,7 @@ export default function NewRequest() {
               error={errors.consent}
             />
           </View>
+          ) : null}
         </>
       ) : null}
     </Screen>
