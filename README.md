@@ -55,6 +55,7 @@ As soon as you add `.env.local` with real Supabase settings, the app uses Supaba
    1. `supabase/migrations/20261209000000_care_module.sql`
    2. `supabase/migrations/20261213000000_care_v2.sql` (chat, alerts, care notes, saved carers, photos, search)
    3. `supabase/migrations/20261218000000_care_v3.sql` (edit requests, family confirms visits, auto-pause, location sharing, push alerts, phone sign-in)
+   4. `supabase/migrations/20261218120000_care_v4_api_access.sql` (lets the app reach its tables; new Supabase projects need this, or every screen shows "permission denied")
 
    (Or with the Supabase CLI: `npx supabase link` then `npx supabase db push`.)
 5. Copy `.env.example` to `.env.local` and fill in the two values from **Project Settings > API** (Project URL and publishable key).
