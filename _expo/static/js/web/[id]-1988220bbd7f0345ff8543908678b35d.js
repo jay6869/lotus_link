@@ -1,0 +1,1 @@
+__d(function(g,r,i,a,m,e,d){"use strict";Object.defineProperty(e,'__esModule',{value:!0}),Object.defineProperty(e,"default",{enumerable:!0,get:function(){return u}});var t=r(d[0]),n=r(d[1]),c=r(d[2]);function u(){const u=(0,t.c)(2),{id:o}=(0,n.useLocalSearchParams)(),f=`/job/${o}`;let s;return u[0]!==f?(s=(0,c.jsx)(n.Redirect,{href:f}),u[0]=f,u[1]=s):s=u[1],s}},782,[788,790,6]);
