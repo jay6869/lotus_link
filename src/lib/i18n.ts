@@ -67,7 +67,7 @@ export function setLang(next: Lang) {
 
 // Text with holes becomes a pattern. Longer fixed text is tried first, so
 // "{0} confirmed the visit" wins over "{0} the visit".
-type Pattern = { re: RegExp; entry: Entry; fixed: number; letters: number };
+type Pattern = { re: RegExp; entry: Entry; fixed: number; letters: number; dotted: boolean };
 const patterns: Pattern[] = Object.entries(table)
   .filter(([k]) => /\{\d+\}/.test(k))
   .map(([k, entry]) => {
@@ -89,7 +89,7 @@ const patterns: Pattern[] = Object.entries(table)
     const re = new RegExp(`^${src}$`);
     // Remember which hole each capture fills.
     (re as RegExp & { order?: number[] }).order = order;
-    return { re, entry, fixed, letters };
+    return { re, entry, fixed, letters, dotted: /\s·\s/.test(fixedText) };
   })
   .sort((a, b) => b.fixed - a.fixed);
 
@@ -108,9 +108,20 @@ function lookup(text: string, depth: number): string {
     if (inner !== trimmed) return text.replace(trimmed, inner);
   }
   if (depth > 2 || text.length > 600) return text;
-  // "Patient attendant · Asiri Hospital · 3 nights": translate each part.
-  if (/\s·\s/.test(text)) return text.split(/(\s·\s)/).map((part, i) => (i % 2 ? part : lookup(part, depth + 1))).join('');
+  if (/\s·\s/.test(text)) {
+    // A whole template such as "Alert sent · {0}" first, then each part of
+    // "Patient attendant · Asiri Hospital · 3 nights" on its own.
+    const whole = fromPattern(text, depth, true);
+    if (whole !== null) return whole;
+    return text.split(/(\s·\s)/).map((part, i) => (i % 2 ? part : lookup(part, depth + 1))).join('');
+  }
+  return fromPattern(text, depth, false) ?? text;
+}
+
+function fromPattern(text: string, depth: number, dottedOnly: boolean): string | null {
+  const l = lang as 'si' | 'ta';
   for (const p of patterns) {
+    if (dottedOnly && !p.dotted) continue;
     const target = p.entry[l];
     if (!target) continue;
     const m = p.re.exec(text);
@@ -128,7 +139,7 @@ function lookup(text: string, depth: number): string {
     });
     return target.replace(/\{(\d+)\}/g, (_, n) => values[Number(n)] ?? '');
   }
-  return text;
+  return null;
 }
 
 /** The text in the chosen language, or the English text if there is no translation yet. */

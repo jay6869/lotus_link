@@ -29,7 +29,7 @@ export default function Bookings() {
       return { bookings: must(b) as MyBooking[], requests: (must(r) ?? []) as Req[] };
     },
     [uid],
-    { live: uid }
+    { live: uid, wait: !uid }
   );
 
   if (!data && error) return <ErrorState message={error} onRetry={reload} />;

@@ -211,7 +211,8 @@ function RequestForm({ initial }: { initial?: CareRequest }) {
     try {
       if (initial) {
         must(await supabase.from('care_requests').update(fields).eq('id', initial.id));
-        router.back();
+        if (router.canGoBack()) router.back();
+        else router.replace(`/request/${initial.id}`);
         return;
       }
       const data = must(

@@ -43,7 +43,7 @@ export function FamilyHome() {
       };
     },
     [uid],
-    { live: uid }
+    { live: uid, wait: !uid }
   );
 
   if (!data) return error ? <ErrorState message={error} onRetry={reload} /> : <Loading />;

@@ -77,7 +77,8 @@ export default function ReviewApplication() {
     setBusy(false);
     if (error) return setErr(errorText(error));
     if (decision === 'under_review') return load();
-    router.back();
+    if (router.canGoBack()) router.back();
+    else router.replace('/admin');
   }
 
   if (!p && loadErr) return <ErrorState message={loadErr} onRetry={load} />;

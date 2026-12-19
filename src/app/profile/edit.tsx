@@ -50,7 +50,8 @@ export default function EditProfile() {
     setBusy(null);
     if (error) return setErr(errorText(error));
     await refreshProfile();
-    router.back();
+    if (router.canGoBack()) router.back();
+    else router.replace('/account');
   }
 
   return (

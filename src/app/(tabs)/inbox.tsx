@@ -35,7 +35,7 @@ export default function Inbox() {
       return { items: ((must(n) ?? []) as AppNotification[]).filter((x) => x.kind !== 'message'), threads };
     },
     [uid],
-    { live: uid }
+    { live: uid, wait: !uid }
   );
 
   if (!data && error) return <ErrorState message={error} onRetry={reload} />;

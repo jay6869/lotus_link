@@ -41,7 +41,7 @@ export function CarerHome() {
       };
     },
     [uid],
-    { live: uid }
+    { live: uid, wait: !uid }
   );
   const p = data?.provider ?? null;
   const availability = useAvailability(p?.id ?? null, p?.available_now, reload);

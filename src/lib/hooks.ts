@@ -7,8 +7,11 @@ import { errorText, isDemo, supabase } from './supabase';
 /**
  * Loads data when the screen comes into view, with pull-to-refresh.
  * live: also reload when a new notification arrives for this user (and on any demo change).
+ * wait: hold off (keep showing the loading state) until this is false, e.g. while the
+ * signed-in person's profile is still loading, so no query runs with a missing id.
  */
-export function useData<T>(loader: () => Promise<T>, deps: DependencyList, opts: { live?: string | null } = {}) {
+export function useData<T>(loader: () => Promise<T>, deps: DependencyList, opts: { live?: string | null; wait?: boolean } = {}) {
+  const wait = !!opts.wait;
   const [data, setData] = useState<T | undefined>(undefined);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -33,8 +36,8 @@ export function useData<T>(loader: () => Promise<T>, deps: DependencyList, opts:
 
   useFocusEffect(
     useCallback(() => {
-      load();
-    }, [load])
+      if (!wait) load();
+    }, [load, wait])
   );
 
   useLiveNotifications(opts.live ?? null, load);

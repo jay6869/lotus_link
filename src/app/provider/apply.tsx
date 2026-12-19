@@ -194,7 +194,9 @@ export default function Apply() {
     if (error) return setErr(errorText(error));
     await refreshProfile();
     notify('Application sent', 'We will check your documents and call your references, usually within 2 working days. You will get a notification.');
-    router.back();
+    // Opened from an alert link there may be nothing to go back to.
+    if (router.canGoBack()) router.back();
+    else router.replace('/');
   }
 
   const quals = catalogue.filter((q) => q.counts_for.some((t) => form.types.includes(t)));

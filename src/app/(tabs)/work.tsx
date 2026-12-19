@@ -27,7 +27,7 @@ export default function Work() {
       return { provider: p, jobs };
     },
     [uid],
-    { live: uid }
+    { live: uid, wait: !uid }
   );
   const p = data?.provider ?? null;
   const availability = useAvailability(p?.id ?? null, p?.available_now, reload);

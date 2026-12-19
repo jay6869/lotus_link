@@ -1,6 +1,7 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useState } from 'react';
 import { Pressable, TextInput, View } from 'react-native';
+import { router } from 'expo-router';
 
 import { CarerRow, TabHeader } from '@/components/care-cards';
 import { DistrictList } from '@/components/location-picker';
@@ -146,13 +147,24 @@ export default function Carers() {
           renderItem={(c) => <CarerRow c={c} onToggleSave={() => toggleSave(c)} />}
           empty={
             <Group>
-              <EmptyState
-                icon="search"
-                title="No carers match"
-                body="Try another type or fewer filters. You can also post a request and let carers nearby come to you."
-                action="Clear search and filters"
-                onAction={clearAll}
-              />
+              {type === 'all' && !submitted && !active.length ? (
+                // Nothing to clear: there are simply no approved carers yet.
+                <EmptyState
+                  icon="people-outline"
+                  title="No carers listed yet"
+                  body="Carers appear here once our team has checked their ID and references. Post a request and we will alert carers near you as they join."
+                  action="Post a care request"
+                  onAction={() => router.push('/request/new')}
+                />
+              ) : (
+                <EmptyState
+                  icon="search"
+                  title="No carers match"
+                  body="Try another type or fewer filters. You can also post a request and let carers nearby come to you."
+                  action="Clear search and filters"
+                  onAction={clearAll}
+                />
+              )}
             </Group>
           }
           footer={
