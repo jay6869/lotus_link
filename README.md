@@ -139,7 +139,18 @@ It reads the two Supabase values from `.env.local` (or the host's environment va
 4. In Supabase > **Authentication > URL Configuration**, set **Site URL** to that address and add `https://<your-address>/app/reset-password` to **Redirect URLs**, so password reset emails open the web app.
 5. Later, add your own domain in Netlify under **Domain management**.
 
-`website/_redirects` sends every `/app/...` page to the app. Vercel works too with `vercel.json`, but check that its plan allows a business site.
+`website/_redirects` sends every `/app/...` page to the app.
+
+### Or with Vercel
+
+`vercel.json` holds the same build settings and the `/app` rewrites.
+
+1. In Vercel, **Add New > Project**, import `lotus_link` and leave **Root Directory** as it is.
+2. Add the same two environment variables, then deploy.
+3. Vercel makes production builds from `main`. To use another branch, push to it once so Vercel builds it, then set it under **Settings > Environments > Production > Branch Tracking** and promote that build to production from **Deployments**.
+4. Do step 4 of the Netlify list with the Vercel address.
+
+Vercel's free Hobby plan is for personal, non-commercial use, so move to a paid plan or to Netlify before the business launches.
 
 ## Build an APK to install on a phone
 
