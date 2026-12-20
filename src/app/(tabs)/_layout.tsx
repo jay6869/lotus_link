@@ -1,8 +1,9 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
+import { Image } from 'expo-image';
 import { Redirect } from 'expo-router';
 import { Tabs } from 'expo-router/js-tabs';
 import type { ComponentProps } from 'react';
-import { StyleSheet, Text, useWindowDimensions } from 'react-native';
+import { Platform, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Loading } from '@/components/ui';
@@ -13,6 +14,9 @@ import { colors, fonts } from '@/theme';
 
 type IconName = ComponentProps<typeof Ionicons>['name'];
 const MAX_LABEL_SCALE = 1.5;
+/** In a wide browser window the tabs become a sidebar, like most web apps. */
+const SIDEBAR_FROM = 1024;
+const BRAND_HEIGHT = 88;
 function icon(on: IconName, off: IconName) {
   return function TabIcon({ color, focused }: { color: unknown; focused: boolean }) {
     return <Ionicons name={focused ? on : off} color={color as string} size={24} />;
@@ -23,7 +27,8 @@ export default function TabsLayout() {
   const { session, profile, loading } = useAuth();
   const { alerts, messages } = useUnread();
   const insets = useSafeAreaInsets();
-  const { fontScale } = useWindowDimensions();
+  const { fontScale, width } = useWindowDimensions();
+  const wide = Platform.OS === 'web' && width >= SIDEBAR_FROM;
   if (loading) return <Loading />;
   if (!session) return <Redirect href="/sign-in" />;
   const carer = profile?.mode === 'carer';
@@ -40,18 +45,39 @@ export default function TabsLayout() {
         tabBarInactiveTintColor: colors.muted,
         // Own label so its line height is fixed (12/16) and large text grows the bar instead of clipping.
         tabBarLabel: ({ color, children }) => (
-          <Text maxFontSizeMultiplier={MAX_LABEL_SCALE} numberOfLines={1} style={[fonts.medium, { fontSize: 12, lineHeight: 16, color, textAlign: 'center' }]}>
+          <Text
+            maxFontSizeMultiplier={MAX_LABEL_SCALE}
+            numberOfLines={1}
+            style={wide ? [fonts.medium, { fontSize: 15, lineHeight: 20, color, marginStart: 14 }] : [fonts.medium, { fontSize: 12, lineHeight: 16, color, textAlign: 'center' }]}>
             {tr(children)}
           </Text>
         ),
-        tabBarStyle: {
-          backgroundColor: colors.surface,
-          borderTopColor: colors.line,
-          borderTopWidth: StyleSheet.hairlineWidth,
-          elevation: 0,
-          height: barHeight + insets.bottom,
-          paddingBottom: insets.bottom,
-        },
+        ...(wide
+          ? {
+              tabBarPosition: 'left' as const,
+              tabBarVariant: 'material' as const,
+              tabBarLabelPosition: 'beside-icon' as const,
+              tabBarActiveBackgroundColor: colors.primarySoft,
+              tabBarStyle: { backgroundColor: colors.surface, borderRightColor: colors.line, borderRightWidth: StyleSheet.hairlineWidth, width: 248, paddingTop: BRAND_HEIGHT },
+              tabBarBackground: () => (
+                <View style={{ flex: 1, backgroundColor: colors.surface }}>
+                  <View style={{ height: BRAND_HEIGHT, flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 20 }} accessibilityRole="header">
+                    <Image source={require('@/assets/images/logo-mark.png')} style={{ width: 36, height: 36 }} contentFit="contain" accessible={false} />
+                    <Text style={[fonts.wordmark, { fontSize: 22, color: colors.ink }]}>Lotus Link</Text>
+                  </View>
+                </View>
+              ),
+            }
+          : {
+              tabBarStyle: {
+                backgroundColor: colors.surface,
+                borderTopColor: colors.line,
+                borderTopWidth: StyleSheet.hairlineWidth,
+                elevation: 0,
+                height: barHeight + insets.bottom,
+                paddingBottom: insets.bottom,
+              },
+            }),
         tabBarBadgeStyle: { backgroundColor: colors.primary, color: colors.white, fontSize: 11, lineHeight: 15, minWidth: 18, height: 18 },
         tabBarHideOnKeyboard: true,
         sceneStyle: { backgroundColor: colors.bg },

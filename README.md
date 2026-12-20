@@ -119,6 +119,28 @@ update public.profiles set is_admin = true where id = (select id from auth.users
 
 They will see **Reviewer dashboard** on the Account tab.
 
+## Website and web app
+
+`website/` is the public homepage. The web version of the app is the same code as the phone app, built for browsers and served under `/app` on the same site. It signs in to the same Supabase project, so families and carers use one account on both. In a wide browser window the tabs become a sidebar.
+
+Build both into `dist-site/`:
+
+```bash
+npm run build:site
+```
+
+It reads the two Supabase values from `.env.local` (or the host's environment variables) and stops if they are missing, so a public site never ends up on sample data. To try it locally, serve `dist-site/` with any static server that sends `/app/...` paths to `/app/index.html`.
+
+### Put it online with Netlify (free to start)
+
+1. Sign in at [netlify.com](https://www.netlify.com) with GitHub, then **Add new project > Import an existing project** and pick `lotus_link`. Choose the branch you want live.
+2. The build settings come from `netlify.toml`. Before the first deploy, add two environment variables: `EXPO_PUBLIC_SUPABASE_URL` and `EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY` (the same values as `.env.local`).
+3. Deploy. The homepage is at the root of the address Netlify gives you, and the app is at `/app`.
+4. In Supabase > **Authentication > URL Configuration**, set **Site URL** to that address and add `https://<your-address>/app/reset-password` to **Redirect URLs**, so password reset emails open the web app.
+5. Later, add your own domain in Netlify under **Domain management**.
+
+`website/_redirects` sends every `/app/...` page to the app. Vercel works too with `vercel.json`, but check that its plan allows a business site.
+
 ## Build an APK to install on a phone
 
 With a free [Expo account](https://expo.dev):

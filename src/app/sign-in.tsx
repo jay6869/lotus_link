@@ -2,7 +2,7 @@ import { Image } from 'expo-image';
 import * as Linking from 'expo-linking';
 import { router } from 'expo-router';
 import { useEffect, useState } from 'react';
-import { View } from 'react-native';
+import { Platform, View } from 'react-native';
 
 import { LanguageSwitch } from '@/components/language';
 import { Banner, Button, Card, ChoiceCard, ErrorText, Field, Row, Screen, Segmented, T, TextLink } from '@/components/ui';
@@ -124,7 +124,7 @@ export default function SignIn() {
     setErr(null);
     if (!/^\S+@\S+\.\S+$/.test(email.trim())) return setErr('Type your email above first, then tap "Forgot password".');
     // The email link opens the app on the "new password" screen.
-    const { error } = await supabase.auth.resetPasswordForEmail(email.trim(), { redirectTo: Linking.createURL('/reset-password') });
+    const { error } = await supabase.auth.resetPasswordForEmail(email.trim(), { redirectTo: Linking.createURL(`${Platform.OS === 'web' ? (process.env.EXPO_BASE_URL ?? '') : ''}/reset-password`) });
     if (error) setErr(errorText(error));
     else setInfo('We sent a password reset link to your email.');
   }

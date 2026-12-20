@@ -1,0 +1,10 @@
+# Netlify builds the homepage and the web app together (see website/README.md).
+# Add EXPO_PUBLIC_SUPABASE_URL and EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY under
+# Site configuration > Environment variables; the build stops if they are missing.
+# The /app rewrites live in website/_redirects.
+[build]
+  command = "npm run build:site"
+  publish = "dist-site"
+
+[build.environment]
+  NODE_VERSION = "22"
