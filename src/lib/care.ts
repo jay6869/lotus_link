@@ -539,6 +539,27 @@ export const awayText = (km: number) => (km < 0.1 ? 'less than 100 m away' : km 
 /** Opens the point in Google Maps (app if installed, otherwise the website). */
 export const mapsUrl = (lat: number, lng: number) => `https://www.google.com/maps/search/?api=1&query=${lat.toFixed(5)},${lng.toFixed(5)}`;
 
+/**
+ * Directions in Google Maps to a point or a written address. A plain link: free,
+ * no API key. Google Maps asks for the starting point itself.
+ */
+export const directionsUrl = (to: { lat: number; lng: number } | string) =>
+  `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(typeof to === 'string' ? to : `${to.lat.toFixed(6)},${to.lng.toFixed(6)}`)}`;
+
+/** The district whose main town is closest to the point. */
+export const nearestDistrict = (lat: number, lng: number) =>
+  DISTRICTS.reduce((best, d) => (kmBetween(d.lat, d.lng, lat, lng) < kmBetween(best.lat, best.lng, lat, lng) ? d : best));
+
+/**
+ * Requests store a point either way: the family's own pin (or GPS), or the main
+ * town of the district they picked. Only an exact spot is worth directions or
+ * an arrival check.
+ */
+export const isExactSpot = (lat: number, lng: number) => !DISTRICTS.some((d) => d.lat === lat && d.lng === lng);
+
+/** How close counts as "at the home" when a carer starts a visit. */
+export const ARRIVED_KM = 0.3;
+
 /** Requests past their expiry still say "open" in the database; show them as expired. */
 export const effectiveStatus = (r: Pick<CareRequest, 'status' | 'expires_at'>): RequestStatus =>
   r.status === 'open' && new Date(r.expires_at) < new Date() ? 'expired' : r.status;

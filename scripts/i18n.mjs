@@ -20,7 +20,7 @@ const SKIP_ATTRS = new Set(['name', 'icon', 'kind', 'v', 'tone', 'size', 'testID
 const SKIP_PROPS = new Set(['icon', 'kind', 'tone', 'value', 'href', 'route', 'path', 'link', 'table', 'column', 'id', 'key', 'type', 'status', 'urgency', 'provider_type', 'mode', 'fontFamily', 'color', 'backgroundColor', 'borderColor', 'name']);
 
 // Found by the search but never shown as text.
-const NOT_TEXT = /-outline$|=eq\.|^INSERT$|^https?:|PushToken|avatar-|^Lotus Link$|^Rs\.$|^AM$|^PM$|^(approved carer|unread alert|unread message|finished job)$|^Lotus Link \{0\}\{1\}$|^Lotus Link uses/;
+const NOT_TEXT = /-outline$|=eq\.|^INSERT$|^https?:|PushToken|avatar-|^Lotus Link$|^Rs\.$|^AM$|^PM$|^(approved carer|unread alert|unread message|finished job)$|^Lotus Link \{0\}\{1\}$|^Lotus Link uses|^<svg |^width:\d/;
 const letters = (s) => (s.match(/\p{L}/gu) ?? []).length;
 function looksLikeText(s) {
   const t = s.trim();

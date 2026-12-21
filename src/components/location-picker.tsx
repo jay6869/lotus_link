@@ -3,12 +3,17 @@ import * as Location from 'expo-location';
 import { useState } from 'react';
 import { Pressable, Text, View } from 'react-native';
 
-import { DISTRICTS } from '@/lib/care';
+import { DISTRICTS, nearestDistrict } from '@/lib/care';
+import { currentPosition } from '@/lib/here';
 import { tr } from '@/lib/i18n';
 import { colors, fonts } from '@/theme';
+import { MAP_AVAILABLE, PinMap } from './map';
 import { Banner, Button, ErrorText, Field, Group, Row, T, TextLink } from './ui';
 
-export type Place = { district: string; lat: number | null; lng: number | null; fromGps?: boolean };
+/** `fromGps` and `pinned` mark an exact spot; otherwise lat/lng is the district's main town. */
+export type Place = { district: string; lat: number | null; lng: number | null; fromGps?: boolean; pinned?: boolean };
+
+const SRI_LANKA = { lat: 7.87, lng: 80.77 };
 
 const POPULAR = ['Colombo', 'Gampaha', 'Kalutara', 'Kandy', 'Galle', 'Kurunegala'];
 
@@ -71,22 +76,28 @@ export function DistrictList({
   );
 }
 
-/** Share GPS for an exact match (optional), or pick a district to use its main town. */
-export function LocationPicker({ value, onChange, label, error }: { value: Place; onChange: (p: Place) => void; label: string; error?: string | null }) {
+/**
+ * Share GPS, or pick a district to use its main town. With `map` (web only for
+ * now), the family can also tap or drag a pin to their home, so the carer they
+ * choose gets directions to the gate.
+ */
+export function LocationPicker({ value, onChange, label, error, map = false }: { value: Place; onChange: (p: Place) => void; label: string; error?: string | null; map?: boolean }) {
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
+  const withMap = map && MAP_AVAILABLE;
+  const exact = !!(value.fromGps || value.pinned) && value.lat != null && value.lng != null;
 
   async function useGps() {
     setErr(null);
     setBusy(true);
     try {
       const perm = await Location.requestForegroundPermissionsAsync();
-      if (!perm.granted) throw new Error('Location permission was not given. Pick your district instead.');
-      const pos = await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced });
-      const { latitude: lat, longitude: lng } = pos.coords;
+      if (!perm.granted) throw new Error(withMap ? 'Location permission was not given. Tap your home on the map, or pick your district.' : 'Location permission was not given. Pick your district instead.');
+      const fix = await currentPosition(15000);
+      if (!fix) throw new Error(withMap ? 'We could not find your location. Try again, or tap your home on the map.' : 'We could not find your location. Try again, or pick your district.');
+      const { latitude: lat, longitude: lng } = fix;
       // Nearest district capital, so the district is filled in for the user.
-      const nearest = DISTRICTS.reduce((best, d) => (Math.hypot(d.lat - lat, d.lng - lng) < Math.hypot(best.lat - lat, best.lng - lng) ? d : best));
-      onChange({ district: nearest.name, lat, lng, fromGps: true });
+      onChange({ district: nearestDistrict(lat, lng).name, lat, lng, fromGps: true });
     } catch (e) {
       setErr((e as Error).message);
     } finally {
@@ -94,23 +105,48 @@ export function LocationPicker({ value, onChange, label, error }: { value: Place
     }
   }
 
+  const district = DISTRICTS.find((d) => d.name === value.district);
   return (
     <View style={{ gap: 10 }}>
       <T v="label">{label}</T>
-      {value.fromGps ? (
+      {exact && withMap ? (
+        <Banner
+          tone="ok"
+          icon="home-outline"
+          title={value.pinned ? `Home pinned in ${value.district}` : `Using your location in ${value.district}`}
+          body="Carers see only the distance. The carer you choose sees the pin, to find your home."
+        />
+      ) : value.fromGps ? (
         <Banner tone="ok" icon="navigate-outline" title={`Using your location in ${value.district}`} body="Carers see only the distance, never the exact spot." />
       ) : value.district ? (
-        <T v="small">Using the centre of {value.district} district. Carers see only the distance to it.</T>
+        <T v="small">{withMap ? `Using the centre of ${value.district} district. Tap your home on the map so the carer you choose can find it.` : `Using the centre of ${value.district} district. Carers see only the distance to it.`}</T>
       ) : (
-        <T v="small">Pick a district, or share your location for closer matches. This is optional.</T>
+        <T v="small">{withMap ? 'Share your location, tap your home on the map, or pick a district.' : 'Pick a district, or share your location for closer matches. This is optional.'}</T>
       )}
       <Button title={value.fromGps ? 'Refresh my location' : 'Use my current location'} icon="navigate-outline" kind="secondary" size="md" onPress={useGps} loading={busy} />
       <ErrorText text={err} />
+      {withMap ? (
+        <View style={{ gap: 6 }}>
+          <PinMap
+            label="Map for pinning the home"
+            center={district ?? SRI_LANKA}
+            zoom={district ? 11 : 7}
+            pin={exact ? { lat: value.lat!, lng: value.lng! } : null}
+            onPinChange={(p) => {
+              onChange({ district: value.district || nearestDistrict(p.lat, p.lng).name, lat: p.lat, lng: p.lng, pinned: true });
+              setErr(null);
+            }}
+            height={280}
+          />
+          <T v="caption">{exact ? 'Drag the pin, or tap the map, to put it on your front gate.' : 'Tap your home on the map. Zoom in with the + button or two fingers.'}</T>
+        </View>
+      ) : null}
+      {withMap ? <T v="label">Or pick your district</T> : null}
       <DistrictList
-        value={value.fromGps ? null : value.district || null}
+        value={exact ? null : value.district || null}
         onChange={(name) => {
           const d = DISTRICTS.find((x) => x.name === name);
-          if (d) onChange({ district: d.name, lat: d.lat, lng: d.lng, fromGps: false });
+          if (d) onChange({ district: d.name, lat: d.lat, lng: d.lng, fromGps: false, pinned: false });
         }}
       />
       {error ? (

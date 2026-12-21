@@ -45,6 +45,7 @@ import {
   firstName,
   formatLkr,
   formatWhen,
+  isExactSpot,
   labelOf,
   nextDays,
   serviceLabel,
@@ -105,7 +106,7 @@ function RequestForm({ initial }: { initial?: CareRequest }) {
   const [hospital, setHospital] = useState(i?.hospital_name ?? '');
   const [ward, setWard] = useState(i?.ward ?? '');
   const [address, setAddress] = useState(i?.address_line ?? '');
-  const [place, setPlace] = useState<Place>(i ? { district: i.district, lat: i.lat, lng: i.lng } : { district: '', lat: null, lng: null });
+  const [place, setPlace] = useState<Place>(i ? { district: i.district, lat: i.lat, lng: i.lng, pinned: isExactSpot(i.lat, i.lng) } : { district: '', lat: null, lng: null });
   const [urgency, setUrgency] = useState(i?.urgency ?? 'scheduled');
   const [day, setDay] = useState(i ? startOfDay(new Date(i.start_at)).toISOString() : nextDays()[1].value);
   const [hour, setHour] = useState(i ? new Date(i.start_at).getHours() : 8);
@@ -389,11 +390,20 @@ function RequestForm({ initial }: { initial?: CareRequest }) {
               <Field label="Ward and bed (optional)" value={ward} onChangeText={setWard} hint="Shared only with the carer you choose." />
             </>
           ) : (
-            <Field label="Address (optional)" icon="home-outline" value={address} onChangeText={setAddress} multiline hint="Shared only with the carer you choose." />
+            <Field
+              label="Address and landmark (optional)"
+              icon="home-outline"
+              value={address}
+              onChangeText={setAddress}
+              multiline
+              placeholder="House number and road, and a landmark, for example opposite the temple"
+              hint="Shared only with the carer you choose."
+            />
           )}
           <View onLayout={at('place')}>
             <LocationPicker
-              label="Area"
+              map
+              label={setting === 'hospital' ? 'Area' : 'Where is the home?'}
               value={place}
               onChange={(p) => {
                 setPlace(p);

@@ -1,9 +1,11 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
+import * as Location from 'expo-location';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { Linking, Pressable, View } from 'react-native';
 
 import { ServiceTags } from '@/components/care-cards';
+import { MAP_AVAILABLE, PinMap } from '@/components/map';
 import {
   Avatar,
   Banner,
@@ -30,6 +32,7 @@ import {
 } from '@/components/ui';
 import { useAuth } from '@/lib/auth';
 import {
+  ARRIVED_KM,
   BOOKING_TEXT,
   BOOKING_TONE,
   BUDGET_UNITS,
@@ -37,12 +40,14 @@ import {
   MOBILITY,
   REPORT_REASONS,
   awayText,
+  directionsUrl,
   durationText,
   estimateTotal,
   firstName,
   formatLkr,
   formatTime,
   formatWhen,
+  isExactSpot,
   kmBetween,
   labelOf,
   mapsUrl,
@@ -55,6 +60,7 @@ import {
   type CareRequest,
   type VisitLocation,
 } from '@/lib/care';
+import { currentPosition } from '@/lib/here';
 import { must, useData } from '@/lib/hooks';
 import { startSharing, stopSharing, useLocationShare } from '@/lib/location-share';
 import { errorText, supabase } from '@/lib/supabase';
@@ -111,6 +117,15 @@ export default function BookingDetail() {
     setErr(null);
     if (action === 'finish' && !(await confirm('Finish this visit?', `${first} will be asked to confirm and rate the visit.`, 'Finish'))) return;
     setBusy(action);
+    // Arrival check: only against a pinned home, and never blocking. If the phone
+    // cannot tell where it is, the visit starts as before.
+    if (action === 'start' && isExactSpot(req.lat, req.lng)) {
+      const here = await distanceFromHere({ lat: req.lat, lng: req.lng });
+      if (here?.far && !(await confirm('Are you at the home?', `You seem to be ${awayText(here.km)} from the home pin. Start the visit when you get there, so ${first} is told at the right time.`, 'Start anyway'))) {
+        setBusy(null);
+        return;
+      }
+    }
     const { error: e } = await supabase.rpc('update_booking', {
       p_booking: id,
       p_action: action,
@@ -261,6 +276,7 @@ export default function BookingDetail() {
         <Banner tone="info" icon="information-circle-outline" title="When you reach, tap Start" body="The family gets a message that you have arrived. Add care notes during the visit." />
       ) : null}
 
+      {carer && active ? <GettingThere req={req} family={first} /> : null}
       {carer && active ? <ShareLocation bookingId={id} family={first} near={{ lat: req.lat, lng: req.lng }} /> : null}
       {!carer && active ? <CarerLocation bookingId={id} name={first} home={{ lat: req.lat, lng: req.lng }} /> : null}
 
@@ -458,6 +474,63 @@ export default function BookingDetail() {
   );
 }
 
+/**
+ * How far this phone is from the home, or null when it cannot tell well enough
+ * (no permission, no fix within 10 seconds, or a rough guess such as a computer
+ * without GPS). `far` allows for the reported accuracy.
+ */
+async function distanceFromHere(home: { lat: number; lng: number }): Promise<{ km: number; far: boolean } | null> {
+  try {
+    const perm = await Location.requestForegroundPermissionsAsync();
+    if (!perm.granted) return null;
+    const fix = await currentPosition(10000);
+    if (!fix) return null;
+    const accuracyKm = (fix.accuracy ?? 0) / 1000;
+    if (accuracyKm > 1) return null;
+    const km = kmBetween(fix.latitude, fix.longitude, home.lat, home.lng);
+    return { km, far: km - accuracyKm > ARRIVED_KM };
+  } catch {
+    return null;
+  }
+}
+
+/** Carer: where the visit is, with directions in Google Maps (a free link, no key). */
+function GettingThere({ req, family }: { req: CareRequest; family: string }) {
+  const exact = isExactSpot(req.lat, req.lng);
+  const hospital = req.setting === 'hospital';
+  const written = hospital ? (req.hospital_name ?? '') : (req.address_line ?? '');
+  // A district alone is too rough for directions.
+  if (!exact && !written.trim()) return null;
+  const place = [written.trim(), req.district].filter(Boolean).join(', ');
+  return (
+    <Group>
+      <View style={{ padding: 16, gap: 12 }}>
+        <Row gap={12} style={{ alignItems: 'flex-start' }}>
+          <Ionicons name="map-outline" size={22} color={colors.primary} />
+          <View style={{ flex: 1, gap: 2 }}>
+            <T v="h3">Getting there</T>
+            {written.trim() ? (
+              <T v="body" raw>
+                {place}
+              </T>
+            ) : null}
+            <T v="small">{exact ? (hospital ? `${family} pinned the place on the map.` : `${family} pinned the home on the map.`) : `${family} did not pin the home, so directions use the address. Check the way in chat.`}</T>
+          </View>
+        </Row>
+        {exact && MAP_AVAILABLE ? <PinMap label="Map of the visit address" center={{ lat: req.lat, lng: req.lng }} pin={{ lat: req.lat, lng: req.lng }} height={220} /> : null}
+        <Button
+          title="Directions"
+          kind="secondary"
+          size="md"
+          icon="car-outline"
+          onPress={() => Linking.openURL(directionsUrl(exact ? { lat: req.lat, lng: req.lng } : place))}
+          accessibilityLabel="Open directions in Google Maps"
+        />
+      </View>
+    </Group>
+  );
+}
+
 /** Carer: share where you are with the family while on the way (only while the app is open). */
 function ShareLocation({ bookingId, family, near }: { bookingId: string; family: string; near: { lat: number; lng: number } }) {
   const share = useLocationShare();
@@ -526,6 +599,16 @@ function CarerLocation({ bookingId, name, home }: { bookingId: string; name: str
             </T>
           </View>
         </Row>
+        {MAP_AVAILABLE ? (
+          <PinMap
+            label={`Map of ${name}'s location and the visit address`}
+            center={{ lat: loc.lat, lng: loc.lng }}
+            zoom={14}
+            pin={isExactSpot(home.lat, home.lng) ? home : null}
+            other={{ lat: loc.lat, lng: loc.lng, label: name }}
+            height={220}
+          />
+        ) : null}
         <Button title="Open in Google Maps" kind="secondary" size="md" icon="map-outline" onPress={() => Linking.openURL(mapsUrl(loc.lat, loc.lng))} accessibilityLabel={`Open ${name}'s location in Google Maps`} />
       </View>
     </Group>

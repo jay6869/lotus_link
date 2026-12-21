@@ -1,0 +1,9 @@
+/* Smaller map credits, so they cover less of the small maps in the app. */
+.maplibregl-ctrl-attrib,
+.maplibregl-ctrl-attrib a {
+  font-size: 10px;
+  line-height: 14px;
+}
+.maplibregl-ctrl-bottom-right .maplibregl-ctrl-attrib {
+  margin: 0 6px 6px 0;
+}

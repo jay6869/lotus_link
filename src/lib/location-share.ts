@@ -2,6 +2,7 @@ import * as Location from 'expo-location';
 import { useSyncExternalStore } from 'react';
 
 import { demoLocationTick } from './demo';
+import { currentPosition } from './here';
 import { errorText, isDemo, supabase } from './supabase';
 
 /**
@@ -76,8 +77,8 @@ export async function startSharing(bookingId: string, near: { lat: number; lng: 
     }
     const perm = await Location.requestForegroundPermissionsAsync();
     if (perm.status !== 'granted') throw new Error('Allow location access for Lotus Link to share where you are.');
-    const first = await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced });
-    await send(bookingId, first.coords);
+    const first = await currentPosition(15000);
+    if (first) await send(bookingId, first);
     if (state.bookingId !== bookingId) return;
     // Every 30 seconds, or after moving 50 m: enough for "how far away", easy on the battery.
     watcher = await Location.watchPositionAsync(

@@ -131,6 +131,8 @@ npm run build:site
 
 It reads the two Supabase values from `.env.local` (or the host's environment variables) and stops if they are missing, so a public site never ends up on sample data. To try it locally, serve `dist-site/` with any static server that sends `/app/...` paths to `/app/index.html`.
 
+Maps on the web version use [OpenFreeMap](https://openfreemap.org) tiles with MapLibre: free, no key, no billing account. Families can pin their home when they post a request; the carer they choose gets a map and a **Directions** button (a plain Google Maps link, also free), and starting a visit more than about 300 m from the pin asks the carer to check. The phone app has no map yet and uses the same Google Maps links.
+
 ### Put it online with Netlify (free to start)
 
 1. Sign in at [netlify.com](https://www.netlify.com) with GitHub, then **Add new project > Import an existing project** and pick `lotus_link`. Choose the branch you want live.
