@@ -251,8 +251,10 @@ export const bottomEdge = (gap: number, height: number): Edge => ({ solid: gap +
 const NARROW = 380;
 /** From this size on (tablets and computers) a page's buttons follow its content instead of staying at the bottom of the window. */
 const ROOMY = { width: 700, height: 500 };
-/** The space between the end of a page and its buttons. A page that goes on below them fades out over the same distance. */
+/** The space between the end of a page and its buttons. */
 const BEFORE_ACTIONS = 36;
+/** A page that goes on below its buttons fades out in that space, and is gone this far above them, so nothing touches them. */
+const CLEAR_OF_ACTIONS = 12;
 
 /** Remembers how tall something is. A browser reports 0 for a page that waits behind another one; that is not its size. */
 const sized = (keep: (height: number) => void) => (e: LayoutChangeEvent) => {
@@ -319,7 +321,7 @@ export function Screen({
   const known = room > 0 && contentEnd > 0;
   const follows = roomy && known && contentEnd + BEFORE_ACTIONS + footerTop <= room;
   const above = topEdge(top);
-  const below = footer ? (follows ? null : { solid: footerTop, end: footerTop + BEFORE_ACTIONS }) : tab && tabSpace ? bottomEdge(tabSpace * 0.15, tabSpace * 0.85) : null;
+  const below = footer ? (follows ? null : { solid: footerTop + CLEAR_OF_ACTIONS, end: footerTop + BEFORE_ACTIONS }) : tab && tabSpace ? bottomEdge(tabSpace * 0.15, tabSpace * 0.85) : null;
   const inside: StyleProp<ViewStyle> = [s.column, { paddingHorizontal: padded ? side : 0, paddingTop: top + (tab ? 8 : space.sm), gap }];
   const paddingBottom = footer ? footerTop + BEFORE_ACTIONS : tab ? tabSpace + space.xl : insets.bottom + space.xl;
   const body = scroll ? (
