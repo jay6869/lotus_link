@@ -172,6 +172,16 @@ export function tr(text: string | undefined): string | undefined {
   return out;
 }
 
+// Units and what stands with them, in all three languages. Sinhala puts the unit before the number.
+const UNIT_AFTER =
+  /([\d+]) (?=(?:km|m|mg|d|h|min|AM|PM|(?:minute|hour|night|day|week|month|year)s?)(?!\p{L})|(?:கி\.மீ|மீட்ட|நிமிட|மணி|இரவு|நாள்|நாட்|வார|மாத|ஆண்டு|வயது))/gu;
+const UNIT_BEFORE =
+  /(Rs\.|No\.|Level|රු\.|කි\.මී\.|මීටර්|මිනිත්තු|විනාඩි|පැය|රාත්‍රී|දින|සති|මාස|වසර|අවුරුදු|අංක|පෙ\.ව\.|ප\.ව\.|ரூ\.|மு\.ப\.|பி\.ப\.|இல\.) (?=\d)/g;
+
+/** Keeps a number and its unit on one line: "3.7 km", "2 years", "පැය 4", "5 நாட்கள்". */
+export const withUnits = (text: string) =>
+  /\d/.test(text) ? text.replace(UNIT_AFTER, '$1\u00A0').replace(UNIT_BEFORE, '$1\u00A0') : text;
+
 /**
  * Fills a template from the table directly: trf('{0} for {1}', a, b).
  * Use it where code joins words itself, so the word order can change by language.

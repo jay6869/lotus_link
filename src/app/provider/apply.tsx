@@ -569,7 +569,8 @@ function ApplicationForm({ uid, a, reload, only, onDone }: { uid: string; a: App
           <View style={{ gap: 6 }} onLayout={at('rate')}>
             <Row wrap gap={12} style={{ alignItems: 'flex-start' }}>
               {(['rate_hour', 'rate_day'] as const).map((k) => (
-                <View key={k} style={{ flexGrow: 1, flexBasis: 140 }}>
+                // Side by side only where the whole example fits; on phones one above the other.
+                <View key={k} style={{ flexGrow: 1, flexBasis: 220 }}>
                   <Field
                     label={k === 'rate_hour' ? 'Price per hour (optional)' : 'Price per day (optional)'}
                     prefix="Rs."

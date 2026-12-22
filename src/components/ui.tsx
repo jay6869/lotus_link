@@ -38,22 +38,23 @@ import { HIDDEN, spaceKey, stateProps } from '@/lib/a11y';
 import { ask } from '@/lib/dialogs';
 import { useOnce } from '@/lib/double-press';
 import { GONE, OFFLINE } from '@/lib/errors';
-import { currentLang, tr } from '@/lib/i18n';
+import { currentLang, tr, withUnits } from '@/lib/i18n';
 import { avatarTints, colors, fonts, maxContentWidth, radius, shadow, space, spring, tabular } from '@/theme';
 
 // ---------------------------------------------------------------------------
 // Language. Every text in the kit goes through this Text, which shows the
 // Sinhala or Tamil version when one exists (src/lib/i18n.ts). Mixed text such
-// as {n} visits is joined first, so "{0} visits" can be translated as a whole.
+// as {n} visits is joined first, so "{0} visits" can be translated as a whole,
+// and a number and its unit stay on one line.
 // ---------------------------------------------------------------------------
 function trChildren(children: ReactNode): ReactNode[] {
   const list = Array.isArray(children) ? (children as ReactNode[]) : [children];
   const plain = list.every((c) => c == null || typeof c === 'boolean' || typeof c === 'string' || typeof c === 'number');
   if (plain) {
     const joined = list.map((c) => (typeof c === 'string' || typeof c === 'number' ? String(c) : '')).join('');
-    return [tr(joined)];
+    return [withUnits(tr(joined))];
   }
-  return list.map((c) => (typeof c === 'string' ? tr(c) : c));
+  return list.map((c) => (typeof c === 'string' ? withUnits(tr(c)) : c));
 }
 
 // Sinhala and Tamil letters are taller than English ones: give lines more room.
@@ -65,10 +66,10 @@ function tallStyle(style: TextProps['style']): TextProps['style'] {
 
 /** `raw` is for people's own words (chat, notes, reviews): shown as written, never translated. */
 function Text({ raw, ...props }: TextProps & { children?: ReactNode; raw?: boolean }) {
-  if (currentLang() === 'en') return <RNText {...props} />;
-  if (raw) return <RNText {...props} style={tallStyle(props.style)} />;
-  const { children, accessibilityLabel, style, ...rest } = props;
-  return createElement(RNText, { ...rest, accessibilityLabel: tr(accessibilityLabel), style: tallStyle(style) }, ...trChildren(children));
+  const { children, accessibilityLabel, ...rest } = props;
+  const style = currentLang() === 'en' ? props.style : tallStyle(props.style);
+  if (raw) return <RNText {...props} style={style} />;
+  return createElement(RNText, { ...rest, accessibilityLabel: tr(accessibilityLabel), style }, ...trChildren(children));
 }
 
 const WEB = Platform.OS === 'web';

@@ -239,10 +239,13 @@ export const formatLkr = (n?: number | null) =>
 
 const pad = (n: number) => String(n).padStart(2, '0');
 
+/** "13 Dec". */
+const dayMonth = (day: number, month: number) => inOnePiece(`${day} ${tr(MONTHS[month])}`);
+
 /** "Sat 13 Dec, 9:30 AM". Built by hand so it reads the same on Android, iOS and web. */
 export const formatWhen = (iso: string) => {
   const d = new Date(iso);
-  return `${tr(WEEKDAYS[d.getDay()])} ${d.getDate()} ${tr(MONTHS[d.getMonth()])}, ${formatTime(iso)}`;
+  return `${tr(WEEKDAYS[d.getDay()])} ${dayMonth(d.getDate(), d.getMonth())}, ${formatTime(iso)}`;
 };
 
 export const formatTime = (iso: string) => {
@@ -258,13 +261,13 @@ export const formatDay = (iso: string) => {
   if (diff === 0) return tr('Today');
   if (diff === 1) return tr('Tomorrow');
   if (diff === -1) return tr('Yesterday');
-  return `${tr(WEEKDAYS[d.getDay()])} ${d.getDate()} ${tr(MONTHS[d.getMonth()])}`;
+  return `${tr(WEEKDAYS[d.getDay()])} ${dayMonth(d.getDate(), d.getMonth())}`;
 };
 
 /** "2 May 1990" for a date kept as 1990-05-02. */
 export const dateText = (ymd: string) => {
   const [y, m, d] = ymd.split('-').map(Number);
-  return `${d} ${tr(MONTHS[m - 1])} ${y}`;
+  return `${dayMonth(d, m - 1)} ${y}`;
 };
 
 /** "just now", "5 min ago", "3 h ago", "2 d ago", then a date. */
@@ -275,7 +278,7 @@ export const timeAgo = (iso: string) => {
   if (s < 86400) return `${Math.floor(s / 3600)} h ago`;
   if (s < 7 * 86400) return `${Math.floor(s / 86400)} d ago`;
   const d = new Date(iso);
-  return `${d.getDate()} ${tr(MONTHS[d.getMonth()])}`;
+  return dayMonth(d.getDate(), d.getMonth());
 };
 
 /** "in 3 h", "in 2 days", "expired" for a future time. */
