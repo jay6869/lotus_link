@@ -1,12 +1,18 @@
 # Lotus Link website
 
-The public homepage. Plain HTML, CSS and JavaScript with no build step, so it loads fast on phones and search engines can read it.
+The public homepage. Plain HTML, CSS and JavaScript with no build step and no libraries.
 
-- `index.html`: the page, in English.
-- `i18n.js`: Sinhala and Tamil for every `data-t` key in the page. Machine-made, like the app's translations, so have a native speaker check it before launch.
-- `main.js`: app links, the language switch, the phone menu and the lotus stem in "How it works".
-- `styles.css`: brand colours from the app and logo, Marcellus and DM Sans, Noto Sinhala and Tamil.
-- `assets/screens/`: app screenshots taken in demo mode (sample data only).
+- `index.html`: the homepage. One scene, about 200 words. Everything longer lives in `questions.html`.
+- `scene.js`: the pond, drawn live with WebGL2: the wall, the water, the lily pads and a lotus that opens as you scroll. `WIDE` and `TALL` at the top hold one camera shot per part of the page (computers, then phones).
+- `main.js`: app links, language switch, the words arriving, and driving the pond.
+- `styles.css`: colours from the logo, Gilda Display (the logo's lettering) and Instrument Sans.
+- `i18n.js`: Sinhala and Tamil for every `data-t` key. Machine-made, like the app's, so have a native speaker check it before launch.
+- `assets/pond.webp`, `assets/pond-tall.webp`: still pictures of the first shot. They show before the live scene is ready, and stay if the browser can't draw it.
+- `assets/fonts/`: hosted here, so no request goes to Google. All under the SIL Open Font License.
+
+## Smoothness
+
+`main.js` times its own frames. If they run late it draws fewer pixels, then turns off the live blur (`.lite` in `styles.css`). When nobody is scrolling it draws every second frame. People who ask for less motion get still pictures that change only as they scroll.
 
 ## Try it
 
@@ -19,20 +25,12 @@ Then open http://localhost:8080.
 
 ## Where the buttons go
 
-Every "Open Lotus Link", "Find a carer" and "Apply as a carer" button points at the web app. Set its address once, on the `<html>` tag:
-
-```html
-<html lang="en" data-app="/app">
-```
-
-`/app` assumes the web build of the Expo app is served from the same domain under `/app`. Use a full address such as `https://app.lotuslink.lk` if it lives on its own subdomain.
+Every button to the app uses `data-app` on the `<html>` tag. `/app` assumes the web app is on the same domain; use a full address such as `https://app.lotuslink.lk` if it moves.
 
 ## Adding or changing text
 
-1. Change the English in `index.html`. Give any new text a `data-t="some.key"` (or `data-t-alt` for an image description).
+1. Change the English in the page. Give any new text a `data-t="some.key"`.
 2. Add the same key to `i18n.js` with `si` and `ta`.
 3. Sinhala conjuncts such as ශ්‍රී and ක්‍රියා need the zero-width joiner; write it as `\u200d`.
 
-## Updating the screenshots
-
-Take them from the demo build (no `.env.local`) at 390 × 844, then save them as 720 px wide WebP files in `assets/screens/`. Never use screenshots of real families, carers or documents.
+The cards marked "Sample" are made-up examples of what the app shows. Never put a real family, carer or document on this page.

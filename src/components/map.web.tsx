@@ -162,7 +162,7 @@ export function PinMap({ center, zoom = 11, pin, onPinChange, other, height = 26
   }, [state, movable, pinLat, pinLng, otherLat, otherLng, otherLabel, center.lat, center.lng, zoom]);
 
   return (
-    <View style={{ height, borderRadius: radius.md, overflow: 'hidden', backgroundColor: colors.sunken, borderWidth: 1, borderColor: colors.line }}>
+    <View style={{ height, borderRadius: radius.md, overflow: 'hidden', backgroundColor: colors.sunken, borderWidth: 1, borderColor: colors.rim }}>
       <View ref={box} style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }} aria-label={tr(label)} />
       {state === 'failed' ? (
         <View style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, alignItems: 'center', justifyContent: 'center', padding: 24 }}>

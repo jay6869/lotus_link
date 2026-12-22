@@ -30,8 +30,9 @@ export function LanguageSwitch({ onChange }: { onChange?: (l: Lang) => void }) {
               borderRadius: 20,
               justifyContent: 'center',
               borderWidth: 1,
-              borderColor: on ? colors.primary : colors.line,
+              borderColor: on ? colors.primary : colors.quietBorder,
               backgroundColor: on ? colors.primarySoft : pressed ? colors.pressed : colors.surface,
+              borderCurve: 'continuous',
             })}>
             <Text style={[on ? fonts.semibold : fonts.regular, { fontSize: 15, lineHeight: 22, color: on ? colors.primary : colors.ink }]}>{l.label}</Text>
           </Pressable>

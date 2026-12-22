@@ -136,8 +136,8 @@ export default function SignIn() {
 
   return (
     <Screen headerless keyboard gap={16}>
-      <Row gap={12} style={{ paddingTop: 8 }}>
-        <Image source={require('@/assets/images/logo-mark.png')} style={{ width: 48, height: 48 }} contentFit="contain" accessible={false} />
+      <Row gap={14} style={{ paddingTop: 8 }}>
+        <Image source={require('@/assets/images/logo-mark.png')} style={{ width: 64, height: 64 }} contentFit="contain" accessible={false} />
         <View style={{ flex: 1 }}>
           <T v="display" accessibilityLabel="Lotus Link">
             Lotus Link

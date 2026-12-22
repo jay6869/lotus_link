@@ -2,488 +2,179 @@
 <html lang="en" data-app="/app">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Lotus Link: find checked carers in Sri Lanka</title>
-<meta name="claude:search" content="The homepage for Lotus Link, a Sri Lankan app where families find checked care workers, patient attendants and helpers. It explains the kinds of help, the steps from posting a request to rating a visit, how carers are checked, the Sinhala, Tamil and English versions, and how carers apply. An illustrated lotus pond at dusk with the app's real screens, like a product landing page.">
-<meta name="description" content="Find checked care workers, patient attendants and helpers near you in Sri Lanka. Post what you need, compare offers, choose your carer and follow every visit. In Sinhala, Tamil and English.">
-<meta property="og:title" content="Lotus Link: checked carers for the people who raised you">
-<meta property="og:description" content="Post what your family needs, compare offers from checked carers nearby, and follow every visit with chat and care notes.">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Lotus Link: checked carers, close to home</title>
+<meta name="description" content="Find checked care workers, patient attendants and helpers near you in Sri Lanka. In Sinhala, Tamil and English.">
+<meta property="og:title" content="Lotus Link: checked carers, close to home">
+<meta property="og:description" content="Find checked care workers, patient attendants and helpers near you in Sri Lanka. In Sinhala, Tamil and English.">
 <meta property="og:type" content="website">
-<meta name="theme-color" content="#1E2A22">
+<meta property="og:image" content="https://lotuslink-murex.vercel.app/assets/share.jpg">
+<meta name="theme-color" content="#F3EBE1">
 <link rel="icon" href="assets/icon.svg" type="image/svg+xml">
 <link rel="icon" href="assets/favicon-32.png" sizes="32x32" type="image/png">
 <link rel="apple-touch-icon" href="assets/apple-touch-icon.png">
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=DM+Sans:opsz,wght@9..40,400..700&family=Marcellus&family=Noto+Sans+Sinhala:wght@400..600&family=Noto+Sans+Tamil:wght@400..600&family=Noto+Serif+Sinhala:wght@500;600&family=Noto+Serif+Tamil:wght@500;600&display=swap">
+<link rel="preload" href="assets/fonts/gilda-display.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="styles.css">
 </head>
-<body>
-<svg width="0" height="0" class="sprite" aria-hidden="true" focusable="false">
-  <defs>
-    <linearGradient id="g-back" x1="0" y1="1" x2="0" y2="0"><stop offset="0" stop-color="#9E4F49"/><stop offset="1" stop-color="#E09890"/></linearGradient>
-    <linearGradient id="g-mid" x1="0" y1="1" x2="0" y2="0"><stop offset="0" stop-color="#C97870"/><stop offset="1" stop-color="#F2C0B9"/></linearGradient>
-    <linearGradient id="g-front" x1="0" y1="1" x2="0" y2="0"><stop offset="0" stop-color="#E3998F"/><stop offset="1" stop-color="#FBE2DC"/></linearGradient>
-    <linearGradient id="g-center" x1="0" y1="1" x2="0" y2="0"><stop offset="0" stop-color="#EAA7A0"/><stop offset="1" stop-color="#FFF1EC"/></linearGradient>
-    <linearGradient id="g-pad" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#5E8C68"/><stop offset="1" stop-color="#2B4D3B"/></linearGradient>
-    <radialGradient id="g-water" cx=".66" cy=".95" r=".62"><stop offset="0" stop-color="#355642"/><stop offset=".55" stop-color="#2A4434" stop-opacity=".85"/><stop offset="1" stop-color="#1E2A22" stop-opacity="0"/></radialGradient>
-    <radialGradient id="g-glow"><stop offset="0" stop-color="#E8A39C" stop-opacity=".5"/><stop offset=".45" stop-color="#E8A39C" stop-opacity=".16"/><stop offset="1" stop-color="#E8A39C" stop-opacity="0"/></radialGradient>
-    <symbol id="lotus" viewBox="-200 -290 400 310">
-      <path d="M-4 6C-22-10-58-14-96-4C-74 16-34 22-4 6Z" fill="#5F7F55"/>
-      <path d="M4 6C22-10 58-14 96-4C74 16 34 22 4 6Z" fill="#45663F"/>
-      <path transform="rotate(-64)" d="M0 0C50 -45 31 -117 0 -150C-31 -117 -50 -45 0 0Z" fill="url(#g-back)"/>
-      <path transform="rotate(-64)" d="M0 0C50 -45 31 -117 0 -150Z" fill="#6E2A26" opacity=".14"/>
-      <path transform="rotate(64)" d="M0 0C50 -45 31 -117 0 -150C-31 -117 -50 -45 0 0Z" fill="url(#g-back)"/>
-      <path transform="rotate(64)" d="M0 0C50 -45 31 -117 0 -150Z" fill="#6E2A26" opacity=".14"/>
-      <path transform="rotate(-40)" d="M0 0C58 -60 35.96 -156 0 -200C-35.96 -156 -58 -60 0 0Z" fill="url(#g-mid)"/>
-      <path transform="rotate(-40)" d="M0 0C58 -60 35.96 -156 0 -200Z" fill="#6E2A26" opacity=".16"/>
-      <path transform="rotate(40)" d="M0 0C58 -60 35.96 -156 0 -200C-35.96 -156 -58 -60 0 0Z" fill="url(#g-mid)"/>
-      <path transform="rotate(40)" d="M0 0C58 -60 35.96 -156 0 -200Z" fill="#6E2A26" opacity=".16"/>
-      <path transform="rotate(-19)" d="M0 0C64 -70.8 39.68 -184.08 0 -236C-39.68 -184.08 -64 -70.8 0 0Z" fill="url(#g-front)"/>
-      <path transform="rotate(-19)" d="M0 0C64 -70.8 39.68 -184.08 0 -236Z" fill="#6E2A26" opacity=".14"/>
-      <path transform="rotate(-19)" d="M0 -236C-39.68 -184.08 -64 -70.8 0 0" fill="none" stroke="#FFF6F2" stroke-opacity=".6" stroke-width="1.5"/>
-      <path transform="rotate(19)" d="M0 0C64 -70.8 39.68 -184.08 0 -236C-39.68 -184.08 -64 -70.8 0 0Z" fill="url(#g-front)"/>
-      <path transform="rotate(19)" d="M0 0C64 -70.8 39.68 -184.08 0 -236Z" fill="#6E2A26" opacity=".14"/>
-      <path d="M0 0C68 -78.6 42.16 -204.36 0 -262C-42.16 -204.36 -68 -78.6 0 0Z" fill="url(#g-center)"/>
-      <path d="M0 0C68 -78.6 42.16 -204.36 0 -262Z" fill="#6E2A26" opacity=".12"/>
-      <path d="M0 -262C-42.16 -204.36 -68 -78.6 0 0" fill="none" stroke="#FFF6F2" stroke-opacity=".6" stroke-width="1.5"/>
-      <path transform="rotate(-80)" d="M0 0C44 -36.6 27.28 -95.16 0 -122C-27.28 -95.16 -44 -36.6 0 0Z" fill="url(#g-front)"/>
-      <path transform="rotate(-80)" d="M0 0C44 -36.6 27.28 -95.16 0 -122Z" fill="#6E2A26" opacity=".1"/>
-      <path transform="rotate(-80)" d="M0 -122C-27.28 -95.16 -44 -36.6 0 0" fill="none" stroke="#FFF6F2" stroke-opacity=".6" stroke-width="1.5"/>
-      <path transform="rotate(80)" d="M0 0C44 -36.6 27.28 -95.16 0 -122C-27.28 -95.16 -44 -36.6 0 0Z" fill="url(#g-front)"/>
-      <path transform="rotate(80)" d="M0 0C44 -36.6 27.28 -95.16 0 -122Z" fill="#6E2A26" opacity=".1"/>
-      <path transform="rotate(-33)" d="M0 0C54 -45 33.48 -117 0 -150C-33.48 -117 -54 -45 0 0Z" fill="url(#g-center)"/>
-      <path transform="rotate(-33)" d="M0 0C54 -45 33.48 -117 0 -150Z" fill="#6E2A26" opacity=".12"/>
-      <path transform="rotate(-33)" d="M0 -150C-33.48 -117 -54 -45 0 0" fill="none" stroke="#FFF6F2" stroke-opacity=".6" stroke-width="1.5"/>
-      <path transform="rotate(33)" d="M0 0C54 -45 33.48 -117 0 -150C-33.48 -117 -54 -45 0 0Z" fill="url(#g-center)"/>
-      <path transform="rotate(33)" d="M0 0C54 -45 33.48 -117 0 -150Z" fill="#6E2A26" opacity=".12"/>
-      </symbol>
-    <symbol id="mark" viewBox="0 0 200 200">
-      <path fill="none" stroke="var(--mk-arch)" stroke-width="5" stroke-linecap="round" d="M45.1 164.9A82 82 0 1 1 154.9 164.9"/>
-      <path fill="var(--mk-arch)" d="M96.76 37h6.48v5.76h5.76v6.48h-5.76v5.76h-6.48v-5.76h-5.76v-6.48h5.76z"/>
-      <g transform="translate(100 112) scale(.78) translate(-100 -112)" stroke="var(--mk-line)" stroke-width="3" stroke-linejoin="round">
-        <g fill="#F5C6BF"><path transform="translate(94 128) rotate(-62)" d="M0 0C15-14.4 9.3-37.4 0-48C-9.3-37.4-15-14.4 0 0Z"/><path transform="translate(106 128) rotate(62)" d="M0 0C15-14.4 9.3-37.4 0-48C-9.3-37.4-15-14.4 0 0Z"/></g>
-        <g fill="#EDA9A2"><path transform="translate(96 128) rotate(-26)" d="M0 0C17-18 10.5-46.8 0-60C-10.5-46.8-17-18 0 0Z"/><path transform="translate(104 128) rotate(26)" d="M0 0C17-18 10.5-46.8 0-60C-10.5-46.8-17-18 0 0Z"/><path transform="translate(100 130)" d="M0 0C21-22.2 13-57.7 0-74C-13-57.7-21-22.2 0 0Z"/></g>
-        <g fill="var(--mk-leaf)" stroke="none"><path d="M98 140C84 124 60 118 34 124C48 141 76 149 98 140Z"/><path d="M102 140C116 124 140 118 166 124C152 141 124 149 102 140Z"/></g>
-      </g>
-    </symbol>
-    <symbol id="tick" viewBox="0 0 24 24"><circle cx="12" cy="12" r="11" fill="#315C46"/><path d="M7 12.5l3.2 3.2L17 9" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
-    <symbol id="bud" viewBox="-24 -36 48 40">
-      <path d="M0 2C-8-2-20-2-22 2C-14 6-6 6 0 2Z" fill="#6B7B5E"/><path d="M0 2C8-2 20-2 22 2C14 6 6 6 0 2Z" fill="#4E6B55"/>
-      <path class="bp bl" d="M0 0C8-7 6-19 0-26C-6-19-8-7 0 0Z" fill="#E39A92"/>
-      <path class="bp br" d="M0 0C8-7 6-19 0-26C-6-19-8-7 0 0Z" fill="#D98A82"/>
-      <path class="bp bc" d="M0 0C10-9 7-24 0-32C-7-24-10-9 0 0Z" fill="#F4C9C2"/>
-    </symbol>
-  </defs>
-</svg>
-
+<body class="home">
 <a class="skip" href="#main" data-t="skip">Skip to content</a>
 
-<header class="top" id="top">
-  <div class="top-in">
-    <a class="brand" href="#top">
-      <svg class="mk" aria-hidden="true"><use href="#mark"/></svg>
-      <span>Lotus Link</span>
-    </a>
-    <nav class="links" id="menu" aria-label="Main">
-      <a href="#help" data-t="nav.help">Kinds of help</a>
-      <a href="#how" data-t="nav.how">How it works</a>
-      <a href="#safety" data-t="nav.safety">Safety</a>
-      <a href="#carers" data-t="nav.carers">For carers</a>
-      <a href="#faq" data-t="nav.faq">Questions</a>
-      <a class="btn pink menu-cta" href="/app/sign-in" data-app-path="/sign-in" data-t="nav.open">Open Lotus Link</a>
-    </nav>
-    <div class="lang" role="group" aria-label="Language">
-      <button type="button" data-lang="en" aria-pressed="true" lang="en"><span class="full">English</span><span class="short" aria-hidden="true">EN</span></button>
-      <button type="button" data-lang="si" aria-pressed="false" lang="si"><span class="full">සිංහල</span><span class="short" aria-hidden="true">සිං</span></button>
-      <button type="button" data-lang="ta" aria-pressed="false" lang="ta"><span class="full">தமிழ்</span><span class="short" aria-hidden="true">தமி</span></button>
+<header class="bar">
+  <a class="brand" href="#top" aria-label="Lotus Link">
+      <svg class="mark nav-mark" viewBox="0 0 512 456" aria-hidden="true" focusable="false">
+        <path class="arch" pathLength="1" d="M91.87 439.64A239.67 245.01 0 1 1 420.13 439.64" />
+        <path class="cross" d="M246.57 74.51h18.86v21.75h21.75v18.86h-21.75v21.75h-18.86v-21.75h-21.75v-18.86h21.75Z" />
+        <path class="leaf l" d="M60.11 343.1C74.21 332.23 91.7 332.34 101.42 333.56C130.21 337.17 148.59 353.6 169.31 370.11C190.37 386.88 216.95 395.61 242.48 379.1C231.84 402.87 206.94 413.58 183.54 413.05C154.69 412.41 132.62 400.92 110.25 376.51C97.65 362.76 80.61 343.47 60.11 343.1Z" /><path class="leaf r" d="M451.89 343.1C437.79 332.23 420.3 332.34 410.58 333.56C381.79 337.17 363.41 353.6 342.69 370.11C321.63 386.88 295.05 395.61 269.52 379.1C280.16 402.87 305.06 413.58 328.46 413.05C357.31 412.41 379.38 400.92 401.75 376.51C414.35 362.76 431.39 343.47 451.89 343.1Z" />
+        <path class="petal o l" d="M86.68 261.24C127.96 251.09 150.9 272.8 168.04 298.97C180.81 318.47 203.23 345.65 240.46 356.65C199.34 372.3 156 352.88 137.19 335.2C115.21 314.55 104.65 288.45 86.68 261.24Z" /><path class="petal o r" d="M425.32 261.24C384.04 251.09 361.1 272.8 343.96 298.97C331.19 318.47 308.77 345.65 271.54 356.65C312.66 372.3 356 352.88 374.81 335.2C396.79 314.55 407.35 288.45 425.32 261.24Z" />
+        <path class="petal i l" d="M151.91 193.53C170.65 195.95 194.02 204.79 208.14 221.58C190.39 259.21 194.28 308.27 223.48 340.38C182.39 319.36 175.01 284.89 149.72 264.24C145.01 244.86 145.32 214.32 151.91 193.53Z" /><path class="petal i r" d="M360.09 193.53C341.35 195.95 317.98 204.79 303.86 221.58C321.61 259.21 317.72 308.27 288.52 340.38C329.61 319.36 336.99 284.89 362.28 264.24C366.99 244.86 366.68 214.32 360.09 193.53Z" />
+        <path class="petal" d="M256 169.64C231.47 189.76 205.87 229.37 205.87 271.07C205.87 310.07 226.75 341.48 256 355.2C285.25 341.48 306.13 310.07 306.13 271.07C306.13 229.37 280.53 189.76 256 169.64Z" />
+      </svg>
+    <span>Lotus Link</span>
+  </a>
+  <div class="bar-end">
+    <div class="langs glass" role="group" aria-label="සිංහල / தமிழ் / English">
+      <button type="button" data-lang="si" lang="si" aria-label="සිංහල (Sinhala)">සිං</button>
+      <button type="button" data-lang="ta" lang="ta" aria-label="தமிழ் (Tamil)">த</button>
+      <button type="button" data-lang="en" lang="en" aria-label="English">EN</button>
     </div>
-    <a class="btn pink sm top-cta" href="/app/sign-in" data-app-path="/sign-in" data-t="nav.open">Open Lotus Link</a>
-    <button type="button" class="menu-btn" aria-expanded="false" aria-controls="menu">
-      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
-      <span data-t="nav.menu">Menu</span>
-    </button>
+    <a class="pill glass" href="/app/" data-app-path="/" data-t="nav.app">Open app</a>
   </div>
 </header>
 
+<!-- The pond. The picture shows first and stays if the browser can't draw the live one. -->
+<div class="pond" aria-hidden="true">
+  <picture><source media="(max-aspect-ratio: 86/100)" srcset="assets/pond-tall.webp"><img src="assets/pond.webp" alt="" fetchpriority="high"></picture>
+  <canvas id="pond"></canvas>
+</div>
+
 <main id="main">
-
-<section class="hero" aria-labelledby="hero-h">
-  <svg class="pond" viewBox="0 0 1000 700" preserveAspectRatio="xMaxYMax slice" aria-hidden="true" focusable="false">
-    <circle cx="760" cy="400" r="390" fill="url(#g-glow)"/>
-    <path d="M592.6 545.6A250 250 0 1 1 927.4 545.6" fill="none" stroke="#A9BB95" stroke-opacity=".3" stroke-width="3" stroke-linecap="round"/>
-    <path d="M750 154h20v19h19v20h-19v19h-20v-19h-19v-20h19z" fill="#A9BB95" fill-opacity=".32"/>
-    <rect x="0" y="430" width="1000" height="270" fill="url(#g-water)"/>
-    <g fill="none" stroke="#F7F2EA" stroke-width="1.4">
-      <ellipse cx="760" cy="616" rx="230" ry="42" stroke-opacity=".12"/>
-      <ellipse cx="760" cy="616" rx="310" ry="58" stroke-opacity=".07"/>
-      <ellipse class="rip" cx="760" cy="616" rx="230" ry="42" stroke-opacity=".2"/>
-    </g>
-    <path d="M380 600L312.3 596.9A70 12 0 1 1 310.7 601.7Z" fill="#3C6149" opacity=".75"/>
-    <path d="M985 585L1045 585.2A60 10 0 1 1 1039.8 580.9Z" fill="#3C6149" opacity=".75"/>
-    <ellipse cx="474" cy="668" rx="116" ry="14" fill="#0E1712" opacity=".35"/>
-    <path d="M470 660L589.6 658.1A120 24 0 1 1 575.3 648.5Z" fill="url(#g-pad)"/>
-    <path d="M350 660A120 24 0 0 1 572 650" fill="none" stroke="#A7C9A2" stroke-opacity=".55" stroke-width="2"/>
-    <ellipse cx="760" cy="622" rx="170" ry="22" fill="#0E1712" opacity=".35"/>
-    <path d="M760 612L935 612.7A175 34 0 1 1 919.8 598.1Z" fill="url(#g-pad)"/>
-    <path d="M585 612A175 34 0 0 1 916 599" fill="none" stroke="#A7C9A2" stroke-opacity=".55" stroke-width="2"/>
-    <g stroke="#FFFFFF" stroke-opacity=".08" stroke-width="1.5"><path d="M760 612L630 590"/><path d="M760 612L715 580"/><path d="M760 612L815 580"/><path d="M760 612L665 642"/><path d="M760 612L815 644"/></g>
-    <ellipse cx="760" cy="607" rx="92" ry="12" fill="#0E1712" opacity=".45"/>
-    <use href="#lotus" x="530" y="270.5" width="460" height="356.5"/>
-    <g class="motes" fill="#F7E3C4">
-      <circle cx="620" cy="300" r="2.4"/><circle cx="880" cy="250" r="3"/><circle cx="935" cy="420" r="2"/>
-      <circle cx="590" cy="460" r="2.6"/><circle cx="800" cy="140" r="2"/><circle cx="965" cy="330" r="2.4"/>
-    </g>
-  </svg>
-  <div class="hero-in">
-    <div class="hero-copy">
-      <p class="kicker"><svg class="mk" aria-hidden="true"><use href="#mark"/></svg><span data-t="hero.kicker">For families and carers across Sri Lanka</span></p>
-      <h1 id="hero-h" data-t="hero.h">Checked carers for the people who raised you</h1>
-      <p class="lead" data-t="hero.lead">Post what Amma, Thaththa or Aachchi needs. Care workers, patient attendants and helpers nearby send offers, and you choose who comes. Our team checks every carer’s ID and references first.</p>
-      <div class="ctas">
-        <a class="btn pink" href="/app/sign-in" data-app-path="/sign-in" data-t="hero.find">Find a carer</a>
-        <a class="btn ghost" href="#carers" data-t="hero.work">Work as a carer</a>
-      </div>
-      <ul class="facts">
-        <li data-t="hero.f1">Free while we launch</li>
-        <li data-t="hero.f2">Sinhala, Tamil and English</li>
-        <li data-t="hero.f3">Works in your browser. Android app coming soon.</li>
-      </ul>
+  <section class="hero" id="top" data-shot="0">
+    <div class="pin">
+      <h1><span class="line"><span data-t="hero.1">Care,</span></span> <span class="line"><span data-t="hero.2">close to home.</span></span></h1>
+      <p class="lead" data-t="hero.lead">Checked carers for the people who raised you.</p>
+      <p class="acts"><a class="btn" href="/app/" data-app-path="/" data-t="hero.find">Find a carer</a></p>
+      <a class="cue" href="#ask"><span data-t="hero.cue">Scroll to open</span></a>
     </div>
+  </section>
 
-    <div class="hero-art">
-      <figure class="phone hero-phone">
-        <img src="assets/screens/family-home.webp" data-si="assets/screens/family-home-si.webp" data-ta="assets/screens/family-home-ta.webp" width="720" height="1558" alt="Lotus Link home screen: a care request with two offers to review, the next visit, and the kinds of help" data-t-alt="alt.hero">
+  <section class="step" id="ask" data-shot="1">
+    <div class="pin">
+      <div class="say">
+        <h2><span class="line"><span data-t="ask.h">Ask.</span></span></h2>
+        <p data-t="ask.p">Say who needs care, and when.</p>
+      </div>
+      <figure class="card glass">
+        <p class="tag" data-t="sample">Sample</p>
+        <p class="big" data-t="ask.c1">Care worker for Aachchi</p>
+        <p data-t="ask.c2">Tomorrow, 8:00 AM · 8 hours a day</p>
+        <p class="ok"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 10.5l4 4 8-9" /></svg><span data-t="ask.c3">Sent to carers nearby</span></p>
       </figure>
-      <div class="chip chip-a" aria-hidden="true">
-        <span class="chip-ic"><svg viewBox="0 0 24 24"><path d="M12 3l7 3v5c0 4.6-3 8.4-7 10-4-1.6-7-5.4-7-10V6z" fill="#315C46"/><path d="M8.5 12l2.4 2.4L15.5 10" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
-        <span><b data-t="chip.a1">Nimali P. offered to help</b><small data-t="chip.a2">Qualified caregiver · Rs. 4,500 a day</small></span>
-      </div>
-      <div class="chip chip-b" aria-hidden="true">
-        <span class="chip-ic pinkic"><svg viewBox="0 0 24 24"><path d="M6 3h9l4 4v14H6z" fill="#B8665E"/><path d="M9 11h7M9 15h5" stroke="#fff" stroke-width="2" stroke-linecap="round"/></svg></span>
-        <span><b data-t="chip.b1">Care note, just now</b><small data-t="chip.b2">Lunch at 1 PM, rice and dhal. Medicine taken.</small></span>
-      </div>
-      <p class="sample" data-t="hero.sample">App screens show sample data.</p>
     </div>
-  </div>
-</section>
+  </section>
 
-<section class="band paper" id="help" aria-labelledby="help-h">
-  <div class="wrap">
-    <div class="head">
-      <h2 id="help-h" data-t="help.h">Three kinds of help, one place to ask</h2>
-      <p data-t="help.p">Pick the kind you need, or post a request and let the right carers come to you.</p>
+  <section class="step" id="hear" data-shot="2">
+    <div class="pin">
+      <div class="say">
+        <h2><span class="line"><span data-t="hear.h">Hear back.</span></span></h2>
+        <p data-t="hear.p">Carers nearby offer to come. They can’t see your name or address.</p>
+      </div>
+      <figure class="card glass">
+        <p class="tag" data-t="sample">Sample</p>
+        <div class="who"><i class="av a">K</i><div><p class="big" data-t="hear.c1">Kumari can help</p><p data-t="hear.c2">Registered nurse · 4 km away</p></div></div>
+        <hr>
+        <div class="who"><i class="av b">N</i><div><p class="big" data-t="hear.c3">Nimali can help</p><p data-t="hear.c4">Qualified caregiver · 3 km away</p></div></div>
+      </figure>
     </div>
-    <div class="kinds">
-      <article class="kind k-care">
-        <svg class="art" viewBox="0 0 240 150" aria-hidden="true" focusable="false">
-          <ellipse cx="120" cy="134" rx="104" ry="8" fill="#1E2A22" opacity=".1"/>
-          <path d="M34 90C22 74 26 52 42 44C46 62 44 78 34 90Z" fill="#6B7B5E"/><path d="M38 92C40 74 54 62 70 60C66 76 54 88 38 92Z" fill="#93A882"/>
-          <rect x="26" y="92" width="122" height="38" rx="7" fill="#E8A39C"/>
-          <rect x="26" y="114" width="122" height="16" rx="7" fill="#C98A82"/>
-          <g fill="#F8D9D3"><rect x="29" y="86" width="15" height="24" rx="3"/><rect x="46.5" y="86" width="15" height="24" rx="3"/><rect x="64" y="86" width="15" height="24" rx="3"/><rect x="99" y="86" width="15" height="24" rx="3"/><rect x="116.5" y="86" width="15" height="24" rx="3"/><rect x="134" y="86" width="12" height="24" rx="3"/></g>
-          <rect x="81.5" y="92" width="15" height="16" rx="3" fill="#A9574F"/>
-          <circle cx="86" cy="99" r="3.4" fill="#FFFFFF"/><circle cx="92" cy="102" r="3.2" fill="#A9BB95"/>
-          <rect x="81" y="58" width="15" height="26" rx="3" fill="#F8D9D3" transform="rotate(-16 88.5 86)"/>
-          <ellipse cx="192" cy="130" rx="38" ry="6" fill="#D8D0C2"/>
-          <ellipse cx="192" cy="127" rx="38" ry="6.5" fill="#FFFFFF"/>
-          <path d="M218 98c13 0 13 17-3 19" fill="none" stroke="#EAE3D7" stroke-width="5"/>
-          <path d="M166 92h52v10c0 16-12 25-26 25s-26-9-26-25z" fill="#FFFFFF"/>
-          <path d="M192 92h26v10c0 16-12 25-26 25z" fill="#ECE5D9"/>
-          <ellipse cx="192" cy="92" rx="26" ry="5" fill="#9C6B3F"/>
-          <g fill="none" stroke="#1E2A22" stroke-opacity=".22" stroke-width="3" stroke-linecap="round"><path d="M184 80c-6-8 6-12 0-20"/><path d="M199 80c-6-8 6-12 0-20"/></g>
-        </svg>
-        <h3 data-t="help.cw">Care worker</h3>
-        <p class="sub" data-t="help.cw.s">Elders, recovery, nursing</p>
-        <ul>
-          <li data-t="cw.1">Elder and dementia care</li>
-          <li data-t="cw.2">Recovery after surgery</li>
-          <li data-t="cw.3">Medicine reminders</li>
-          <li data-t="cw.4">Wound dressing and BP or sugar checks by nurses</li>
-        </ul>
-        <p class="note" data-t="cw.n">Needs a care or nursing qualification</p>
-      </article>
-      <article class="kind k-att">
-        <svg class="art" viewBox="0 0 240 150" aria-hidden="true" focusable="false">
-          <defs><mask id="moon-cut"><rect width="240" height="150" fill="#fff"/><circle cx="78" cy="26" r="13" fill="#000"/></mask></defs>
-          <ellipse cx="116" cy="134" rx="106" ry="8" fill="#1E2A22" opacity=".1"/>
-          <circle cx="68" cy="31" r="15" fill="#F3E6C9" mask="url(#moon-cut)"/>
-          <g fill="#F3E6C9"><circle cx="104" cy="22" r="2"/><circle cx="124" cy="40" r="1.6"/><circle cx="40" cy="50" r="1.6"/></g>
-          <path d="M206 34v94M194 128h24M198 34h16" stroke="#6B7B5E" stroke-width="3" stroke-linecap="round"/>
-          <rect x="196" y="38" width="20" height="28" rx="6" fill="#E3EEF2"/><path d="M206 38h4a6 6 0 0 1 6 6v16a6 6 0 0 1-6 6h-4z" fill="#C9DCE3"/>
-          <path d="M206 66c0 20-10 24-32 28" fill="none" stroke="#C9DCE3" stroke-width="2"/>
-          <rect x="26" y="64" width="10" height="66" rx="3" fill="#4E6B55"/>
-          <rect x="182" y="80" width="8" height="50" rx="3" fill="#4E6B55"/>
-          <rect x="40" y="108" width="5" height="18" fill="#4E6B55"/><rect x="176" y="108" width="5" height="18" fill="#4E6B55"/>
-          <circle cx="42.5" cy="129" r="3.5" fill="#1E2A22"/><circle cx="178.5" cy="129" r="3.5" fill="#1E2A22"/>
-          <rect x="36" y="94" width="148" height="16" rx="4" fill="#FFFFFF"/><rect x="36" y="104" width="148" height="6" fill="#E6E0D6"/>
-          <ellipse cx="62" cy="94" rx="18" ry="3" fill="#E6E0D6"/><ellipse cx="60" cy="88" rx="20" ry="9" fill="#FFFFFF"/>
-          <path d="M84 84h98v24H84c-6 0-9-5-9-12s3-12 9-12z" fill="#A9BB95"/>
-          <path d="M80 100h102v8H84c-2 0-4-3-4-8z" fill="#8DA27C"/>
-          <path d="M86 91h96" stroke="#C7D4B9" stroke-width="2"/>
-        </svg>
-        <h3 data-t="help.pa">Patient attendant</h3>
-        <p class="sub" data-t="help.pa.s">Hospital or home bedside</p>
-        <ul>
-          <li data-t="pa.1">Hospital bedside and night stays</li>
-          <li data-t="pa.2">Feeding and toileting</li>
-          <li data-t="pa.3">Clinic and channelling escort</li>
-          <li data-t="pa.4">Help on discharge day</li>
-        </ul>
-        <p class="note" data-t="pa.n">Stays with the patient so you can rest</p>
-      </article>
-      <article class="kind k-help">
-        <svg class="art" viewBox="0 0 240 150" aria-hidden="true" focusable="false">
-          <defs><clipPath id="bag-clip"><path d="M74 76h104l-10 54H84z"/></clipPath></defs>
-          <ellipse cx="124" cy="134" rx="104" ry="8" fill="#1E2A22" opacity=".1"/>
-          <path d="M96 78C88 58 94 34 108 22C114 40 110 62 96 78Z" fill="#6B7B5E"/>
-          <path d="M110 78C112 56 124 38 140 32C138 52 128 70 110 78Z" fill="#93A882"/>
-          <path d="M140 78c0-16 14-26 30-22 10 3 12 14 6 22z" fill="#E2B878"/><path d="M152 64l5 6M162 61l5 6" stroke="#C3934F" stroke-width="2" stroke-linecap="round"/>
-          <path d="M94 76c0-30 64-30 64 0" fill="none" stroke="#8C6A3A" stroke-width="5"/>
-          <path d="M74 76h104l-10 54H84z" fill="#C9A46A"/>
-          <g clip-path="url(#bag-clip)"><path d="M126 76h52l-10 54h-42z" fill="#B28C54"/><path d="M70 90h112M70 104h112M70 118h112" stroke="#E3C894" stroke-opacity=".55" stroke-width="2"/></g>
-          <rect x="72" y="72" width="108" height="8" rx="3" fill="#D9B77D"/>
-          <path d="M186 88l6-8h22l6 8z" fill="#E8E1D4"/>
-          <rect x="186" y="88" width="34" height="42" rx="2" fill="#FFFFFF"/><rect x="206" y="88" width="14" height="42" fill="#ECE5D9"/>
-          <path d="M199 100h8v6h6v8h-6v6h-8v-6h-6v-8h6z" fill="#315C46"/>
-        </svg>
-        <h3 data-t="help.he">Helper</h3>
-        <p class="sub" data-t="help.he.s">Home, errands, driving</p>
-        <ul>
-          <li data-t="he.1">Cooking, cleaning and laundry</li>
-          <li data-t="he.2">Shopping and pharmacy runs</li>
-          <li data-t="he.3">Company and a chat</li>
-          <li data-t="he.4">Driving to clinics and visits</li>
-        </ul>
-        <p class="note" data-t="he.n">Everyday help around the house</p>
-      </article>
-    </div>
-  </div>
-</section>
+  </section>
 
-<section class="band how" id="how" aria-labelledby="how-h">
-  <div class="wrap">
-    <div class="head">
-      <h2 id="how-h" data-t="how.h">How a family finds care</h2>
-      <p data-t="how.p">Six steps, each one a screen in the app.</p>
-    </div>
-    <div class="how-grid">
-      <div class="stems">
-        <svg class="stem" aria-hidden="true" focusable="false"><path class="track"/><path class="fill"/></svg>
-        <ol class="steps">
-          <li class="step">
-            <svg class="bud" aria-hidden="true"><use href="#bud"/></svg>
-            <h3 data-t="s1.h">Post what’s needed</h3>
-            <p data-t="s1.p">Choose the kind of help, the dates and hours, and say a little about the person: age, mobility and condition. Add a budget, or leave it open for offers.</p>
-            <figure class="phone sm"><img loading="lazy" src="assets/screens/family-home.webp" width="720" height="1558" alt="Home screen with the Post a care request button" data-t-alt="alt.s1"></figure>
-          </li>
-          <li class="step">
-            <svg class="bud" aria-hidden="true"><use href="#bud"/></svg>
-            <h3 data-t="s2.h">Carers nearby see it</h3>
-            <p data-t="s2.p">Approved carers within their travel distance see the request without your name, address or phone number. Those who can help send an offer with their rate.</p>
-            <figure class="phone sm"><img loading="lazy" src="assets/screens/carer-request.webp" width="720" height="1558" alt="What a carer sees: the start date, hours, distance, budget and a note that the family’s name and address stay hidden" data-t-alt="alt.s2"></figure>
-          </li>
-          <li class="step">
-            <svg class="bud" aria-hidden="true"><use href="#bud"/></svg>
-            <h3 data-t="s3.h">Compare offers and choose</h3>
-            <p data-t="s3.p">Each offer shows the carer’s checks, qualifications, ratings and rate. When you choose one, only that carer gets the address and phone number.</p>
-            <figure class="phone sm"><img loading="lazy" src="assets/screens/family-offers.webp" width="720" height="1558" alt="An offer from a carer with badges, a message, the daily rate and a Choose button" data-t-alt="alt.s3"></figure>
-          </li>
-          <li class="step">
-            <svg class="bud" aria-hidden="true"><use href="#bud"/></svg>
-            <h3 data-t="s4.h">Stay in touch</h3>
-            <p data-t="s4.p">Chat or call from the booking. You see when the carer arrives and finishes, and how far away they are while they share their location.</p>
-            <figure class="phone sm"><img loading="lazy" src="assets/screens/family-booking.webp" width="720" height="1558" alt="Booking screen with Call and Chat buttons, the visit timeline and how far away the carer is" data-t-alt="alt.s4"></figure>
-          </li>
-          <li class="step">
-            <svg class="bud" aria-hidden="true"><use href="#bud"/></svg>
-            <h3 data-t="s5.h">Read care notes</h3>
-            <p data-t="s5.p">During the visit the carer adds notes on meals, medicine, and blood pressure or sugar. Read them from anywhere, even from abroad.</p>
-            <figure class="phone sm"><img loading="lazy" src="assets/screens/carer-care-notes.webp" width="720" height="1558" alt="Care notes on a booking, with a note about lunch and medicine, and the emergency call button" data-t-alt="alt.s5"></figure>
-          </li>
-          <li class="step">
-            <svg class="bud" aria-hidden="true"><use href="#bud"/></svg>
-            <h3 data-t="s6.h">Confirm, pay and rate</h3>
-            <p data-t="s6.p">When the visit is done, confirm it and leave a rating. You pay the carer directly, in cash or by bank transfer, at the rate you agreed.</p>
-            <figure class="phone sm"><img loading="lazy" src="assets/screens/family-visit-details.webp" width="720" height="1558" alt="Visit details with the place, the agreed rate and payment in cash or bank transfer" data-t-alt="alt.s6"></figure>
-          </li>
-        </ol>
+  <section class="step" id="choose" data-shot="3">
+    <div class="pin">
+      <div class="say">
+        <h2><span class="line"><span data-t="choose.h">Choose.</span></span></h2>
+        <p data-t="choose.p">Compare their checks, reviews and rates.</p>
       </div>
-      <div class="how-side" aria-hidden="true">
-        <figure class="phone big">
-          <img class="on" src="assets/screens/family-home.webp" width="720" height="1558" alt="">
-          <img loading="lazy" src="assets/screens/carer-request.webp" width="720" height="1558" alt="">
-          <img loading="lazy" src="assets/screens/family-offers.webp" width="720" height="1558" alt="">
-          <img loading="lazy" src="assets/screens/family-booking.webp" width="720" height="1558" alt="">
-          <img loading="lazy" src="assets/screens/carer-care-notes.webp" width="720" height="1558" alt="">
-          <img loading="lazy" src="assets/screens/family-visit-details.webp" width="720" height="1558" alt="">
-        </figure>
-        <p class="sample dark" data-t="hero.sample">App screens show sample data.</p>
-      </div>
+      <figure class="card glass">
+        <p class="tag" data-t="sample">Sample</p>
+        <div class="who"><i class="av a">K</i><div><p class="big">Kumari F.</p><p>★ 4.9 · <span data-t="choose.c1">41 reviews</span></p></div></div>
+        <p class="ok"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 10.5l4 4 8-9" /></svg><span data-t="choose.c2">ID verified</span></p>
+        <p class="rate" data-t="choose.c3">Rs. 6,500 a day</p>
+      </figure>
     </div>
-  </div>
-</section>
+  </section>
 
-<section class="band deep" id="safety" aria-labelledby="safety-h">
-  <div class="wrap safety">
-    <div class="sheet">
-      <div class="sheet-head">
-        <p class="sheet-title" data-t="sheet.t">Carer check</p>
-        <span class="stamp" data-t="sheet.stamp">Approved</span>
+  <section class="step" id="close" data-shot="4">
+    <div class="pin">
+      <div class="say">
+        <h2><span class="line"><span data-t="close.h">Stay close.</span></span></h2>
+        <p data-t="close.p">Know when they arrive. Read the care notes from anywhere.</p>
       </div>
-      <ul class="checks">
-        <li><svg aria-hidden="true"><use href="#tick"/></svg><span data-t="c1"><b>NIC, front and back</b>, matched with a selfie</span></li>
-        <li><svg aria-hidden="true"><use href="#tick"/></svg><span data-t="c2"><b>Grama Niladhari</b> character certificate</span></li>
-        <li><svg aria-hidden="true"><use href="#tick"/></svg><span data-t="c3"><b>Care or nursing qualification</b>, for care workers</span></li>
-        <li><svg aria-hidden="true"><use href="#tick"/></svg><span data-t="c4"><b>Two references</b>, called by our team</span></li>
-        <li class="opt"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="10" r="6.5" fill="none" stroke="#B8665E" stroke-width="2"/><path d="M8.5 15.5L7 22l5-2.5 5 2.5-1.5-6.5" fill="none" stroke="#B8665E" stroke-width="2" stroke-linejoin="round"/></svg><span data-t="c5"><b>Police clearance</b>, optional, shown as a badge</span></li>
+      <figure class="card glass">
+        <p class="tag" data-t="sample">Sample</p>
+        <p class="ok"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 10.5l4 4 8-9" /></svg><span data-t="close.c1">Kumari arrived, 8:02 AM</span></p>
+        <hr>
+        <p class="big" data-t="close.c2">Care note</p>
+        <p data-t="chip.b2">Lunch at 1 PM, rice and dhal. Medicine taken.</p>
+      </figure>
+    </div>
+  </section>
+
+  <section class="checks" id="checks" data-shot="5">
+    <div class="pin">
+      <h2><span class="line"><span data-t="checks.h">Checked first. Always.</span></span></h2>
+      <ul>
+        <li class="glass" data-t="checks.1">ID card and selfie, matched</li>
+        <li class="glass" data-t="checks.2">Grama Niladhari certificate</li>
+        <li class="glass" data-t="checks.3">Care or nursing qualification, for care workers</li>
+        <li class="glass" data-t="checks.4">Two references, called by our team</li>
       </ul>
-      <p class="sign" data-t="sheet.sign">Reviewed by the Lotus Link team before a carer can take a job</p>
     </div>
-    <div class="safety-copy">
-      <h2 id="safety-h" data-t="safety.h">Every carer is checked before they can take a job</h2>
-      <p class="lead" data-t="safety.p">Our review team looks at each document and calls two references. Families only see carers who have been approved.</p>
-      <div class="promises">
-        <div>
-          <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="10" width="14" height="10" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg>
-          <h3 data-t="p1.t">Private until you choose</h3>
-          <p data-t="p1.d">Carers see the kind of care, the area and the distance. Only the carer you choose gets the name, address and phone number.</p>
-        </div>
-        <div>
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.5l2.6 5.3 5.9.9-4.3 4.1 1 5.8L12 16.9l-5.2 2.7 1-5.8L3.5 9.7l5.9-.9z"/></svg>
-          <h3 data-t="p2.t">Ratings that count</h3>
-          <p data-t="p2.d">After three low ratings or a safety report, a carer is paused while our team looks into it.</p>
-        </div>
-        <div>
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6.6 3.5h3l1.5 4-2 1.3a11 11 0 0 0 6.1 6.1l1.3-2 4 1.5v3a2 2 0 0 1-2.2 2A17 17 0 0 1 4.6 5.7a2 2 0 0 1 2-2.2z"/></svg>
-          <h3 data-t="p3.t">Help on every booking</h3>
-          <p data-t="p3.d">Call 1990 Suwa Seriya ambulance straight from the booking, or report a problem to our team.</p>
-        </div>
-        <div>
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v11H9l-5 4z"/><path d="M9 10.5h6"/></svg>
-          <h3 data-t="p4.t">Chats stay in Lotus Link</h3>
-          <p data-t="p4.d">Never share bank PINs or OTP codes. Report anyone who asks for money in advance.</p>
-        </div>
+  </section>
+
+  <section class="words" id="words" data-shot="6">
+    <div class="pin">
+      <h2 class="vh" data-t="words.h">Your language</h2>
+      <div class="tongues" role="group" aria-labelledby="words-p">
+        <button type="button" data-lang="si" lang="si">සිංහල</button>
+        <button type="button" data-lang="ta" lang="ta">தமிழ்</button>
+        <button type="button" data-lang="en" lang="en">English</button>
       </div>
+      <p id="words-p" data-t="words.p">All of Lotus Link, in the language you think in.</p>
     </div>
-  </div>
-</section>
+  </section>
 
-<section class="band paper langs" id="language" aria-labelledby="lang-h">
-  <div class="wrap">
-    <p class="words" aria-hidden="true"><span lang="si">සත්කාරය</span><span lang="ta">பராமரிப்பு</span><span lang="en">Care</span></p>
-    <div class="head center">
-      <h2 id="lang-h" data-t="lang.h">Sinhala, Tamil or English. Switch any time.</h2>
-      <p data-t="lang.p">Families and carers each pick the language they are most at home in. Every screen they use comes in all three.</p>
+  <section class="carers" id="carers" data-shot="7">
+    <div class="pin">
+      <h2><span class="line"><span data-t="work.h">Are you a carer?</span></span></h2>
+      <p class="lead" data-t="work.p">Work near home. Families pay you directly, at the rate you set.</p>
+      <p class="acts"><a class="btn" href="/app/provider/apply" data-app-path="/provider/apply" data-t="carers.cta">Apply as a carer</a></p>
     </div>
-    <div class="trio">
-      <figure><div class="phone"><img loading="lazy" src="assets/screens/family-home-si.webp" width="720" height="1558" alt="The home screen in Sinhala" data-t-alt="alt.si"></div><figcaption lang="si">සිංහල</figcaption></figure>
-      <figure><div class="phone"><img loading="lazy" src="assets/screens/family-home-ta.webp" width="720" height="1558" alt="The home screen in Tamil" data-t-alt="alt.ta"></div><figcaption lang="ta">தமிழ்</figcaption></figure>
-      <figure><div class="phone"><img loading="lazy" src="assets/screens/family-home.webp" width="720" height="1558" alt="The home screen in English" data-t-alt="alt.en"></div><figcaption lang="en">English</figcaption></figure>
-    </div>
-    <div class="lang-pick">
-      <p data-t="lang.read">Read this page in</p>
-      <div class="lang big" role="group" aria-label="Language">
-        <button type="button" data-lang="si" aria-pressed="false" lang="si">සිංහල</button>
-        <button type="button" data-lang="ta" aria-pressed="false" lang="ta">தமிழ்</button>
-        <button type="button" data-lang="en" aria-pressed="true" lang="en">English</button>
-      </div>
-    </div>
-    <p class="fine" data-t="lang.note">The Sinhala and Tamil texts were made with a translation tool and are being checked by native speakers.</p>
-  </div>
-</section>
+  </section>
 
-<section class="band blush" id="carers" aria-labelledby="carers-h">
-  <div class="wrap carers">
-    <div class="carers-copy">
-      <h2 id="carers-h" data-t="carers.h">Work near home, with families who need you</h2>
-      <p class="lead" data-t="carers.p">Lotus Link is for care workers, patient attendants and helpers. Apply once. After our team approves you, requests near you show up on your jobs list.</p>
-      <ul class="ticks">
-        <li><svg aria-hidden="true"><use href="#tick"/></svg><span data-t="cr.1">Choose how far you will travel: 5, 10, 20 or 40 km.</span></li>
-        <li><svg aria-hidden="true"><use href="#tick"/></svg><span data-t="cr.2">Turn on “Available for work” when you are free, and off when you are not.</span></li>
-        <li><svg aria-hidden="true"><use href="#tick"/></svg><span data-t="cr.3">Send an offer with your own rate and a short message.</span></li>
-        <li><svg aria-hidden="true"><use href="#tick"/></svg><span data-t="cr.4">Families pay you directly, in cash or by bank transfer.</span></li>
-        <li><svg aria-hidden="true"><use href="#tick"/></svg><span data-t="cr.5">Your checks and good ratings show on your profile.</span></li>
-      </ul>
-      <div class="need">
-        <h3 data-t="need.h">To apply, have these ready</h3>
-        <ul class="pills">
-          <li data-t="n1">NIC, front and back</li>
-          <li data-t="n2">A selfie</li>
-          <li data-t="n3">Grama Niladhari certificate</li>
-          <li data-t="n4">Qualifications, for care workers</li>
-          <li data-t="n5">Two references</li>
-        </ul>
-        <p data-t="need.p">Police clearance is optional and earns a badge.</p>
-      </div>
-      <a class="btn green" href="/app/sign-in" data-app-path="/sign-in" data-t="carers.cta">Apply as a carer</a>
+  <section class="end" id="end" data-shot="8">
+    <div class="pin">
+      <svg class="mark big-mark" viewBox="0 0 512 456" aria-hidden="true" focusable="false">
+        <path class="arch" pathLength="1" d="M91.87 439.64A239.67 245.01 0 1 1 420.13 439.64" />
+        <path class="cross" d="M246.57 74.51h18.86v21.75h21.75v18.86h-21.75v21.75h-18.86v-21.75h-21.75v-18.86h21.75Z" />
+        <path class="leaf l" d="M60.11 343.1C74.21 332.23 91.7 332.34 101.42 333.56C130.21 337.17 148.59 353.6 169.31 370.11C190.37 386.88 216.95 395.61 242.48 379.1C231.84 402.87 206.94 413.58 183.54 413.05C154.69 412.41 132.62 400.92 110.25 376.51C97.65 362.76 80.61 343.47 60.11 343.1Z" /><path class="leaf r" d="M451.89 343.1C437.79 332.23 420.3 332.34 410.58 333.56C381.79 337.17 363.41 353.6 342.69 370.11C321.63 386.88 295.05 395.61 269.52 379.1C280.16 402.87 305.06 413.58 328.46 413.05C357.31 412.41 379.38 400.92 401.75 376.51C414.35 362.76 431.39 343.47 451.89 343.1Z" />
+        <path class="petal o l" d="M86.68 261.24C127.96 251.09 150.9 272.8 168.04 298.97C180.81 318.47 203.23 345.65 240.46 356.65C199.34 372.3 156 352.88 137.19 335.2C115.21 314.55 104.65 288.45 86.68 261.24Z" /><path class="petal o r" d="M425.32 261.24C384.04 251.09 361.1 272.8 343.96 298.97C331.19 318.47 308.77 345.65 271.54 356.65C312.66 372.3 356 352.88 374.81 335.2C396.79 314.55 407.35 288.45 425.32 261.24Z" />
+        <path class="petal i l" d="M151.91 193.53C170.65 195.95 194.02 204.79 208.14 221.58C190.39 259.21 194.28 308.27 223.48 340.38C182.39 319.36 175.01 284.89 149.72 264.24C145.01 244.86 145.32 214.32 151.91 193.53Z" /><path class="petal i r" d="M360.09 193.53C341.35 195.95 317.98 204.79 303.86 221.58C321.61 259.21 317.72 308.27 288.52 340.38C329.61 319.36 336.99 284.89 362.28 264.24C366.99 244.86 366.68 214.32 360.09 193.53Z" />
+        <path class="petal" d="M256 169.64C231.47 189.76 205.87 229.37 205.87 271.07C205.87 310.07 226.75 341.48 256 355.2C285.25 341.48 306.13 310.07 306.13 271.07C306.13 229.37 280.53 189.76 256 169.64Z" />
+      </svg>
+      <p class="name">Lotus Link</p>
+      <p class="acts"><a class="btn" href="/app/" data-app-path="/" data-t="nav.open">Open Lotus Link</a></p>
+      <p class="fine" data-t="end.p">Free while we launch. Android app coming soon.</p>
+      <footer class="foot">
+        <a class="sos glass" href="tel:1990" data-t="foot.sos">Medical emergency? Call 1990</a>
+        <nav aria-label="Footer">
+          <a class="glass" href="questions.html" data-t="nav.faq">Questions</a>
+        </nav>
+      </footer>
     </div>
-    <div class="carers-art">
-      <figure class="phone"><img loading="lazy" src="assets/screens/carer-jobs.webp" width="720" height="1558" alt="A carer’s jobs list: the Available for work switch and nearby requests with distance and daily rate" data-t-alt="alt.carer"></figure>
-    </div>
-  </div>
-</section>
-
-<section class="band paper" id="faq" aria-labelledby="faq-h">
-  <div class="wrap faq">
-    <div class="faq-head">
-      <h2 id="faq-h" data-t="faq.h">Questions families ask</h2>
-      <p data-t="faq.p">Something else? The Help screen in the app has more answers and the emergency numbers.</p>
-    </div>
-    <div class="qa">
-      <details><summary data-t="q1">How much does Lotus Link cost?</summary><p data-t="a1">Lotus Link is free to use while we launch. You agree a rate with the carer through their offer, and pay them directly in cash or by bank transfer.</p></details>
-      <details><summary data-t="q2">Can I arrange care for my parents while I live abroad?</summary><p data-t="a2">Yes. Sign in with your email, post the request with their address, and follow each visit through chat, the visit timeline and care notes.</p></details>
-      <details><summary data-t="q3">How do you check carers?</summary><p data-t="a3">Every carer sends their NIC (front and back), a selfie, a Grama Niladhari character certificate and, for care workers, a care or nursing qualification. Our team checks each document and calls two references before approving them. Police clearance is optional and shows as a badge.</p></details>
-      <details><summary data-t="q4">Who sees my address?</summary><p data-t="a4">Only the carer you choose. Before that, carers see the kind of care, the area and how far away it is.</p></details>
-      <details><summary data-t="q5">Which areas do you cover?</summary><p data-t="a5">Anywhere in Sri Lanka where approved carers are nearby. Carers choose how far they travel, up to 40 km. We are just starting, so some areas will have few carers at first.</p></details>
-      <details><summary data-t="q6">Is there a phone app?</summary><p data-t="a6">Lotus Link works in the browser on any phone or computer. The Android app is coming soon, with alerts for new offers and messages.</p></details>
-      <details><summary data-t="q7">What if something goes wrong during a visit?</summary><p data-t="a7">For a medical emergency, call 1990 Suwa Seriya. For anything else, tap “Report a problem” on the booking and our team will follow up.</p></details>
-    </div>
-  </div>
-</section>
-
-<section class="band deep end" aria-labelledby="end-h">
-  <div class="wrap end-in">
-    <svg class="bloom" viewBox="0 0 400 330" aria-hidden="true" focusable="false">
-      <circle cx="200" cy="200" r="190" fill="url(#g-glow)"/>
-      <path d="M93 308A150 150 0 1 1 307 308" fill="none" stroke="#A9BB95" stroke-opacity=".3" stroke-width="2.5" stroke-linecap="round"/>
-      <use href="#lotus" x="60" y="70" width="280" height="217"/>
-    </svg>
-    <h2 id="end-h" data-t="end.h">Post a request and see who can help</h2>
-    <p class="lead" data-t="end.p">It takes a few minutes. Carers nearby can offer as soon as it is posted.</p>
-    <div class="ctas center">
-      <a class="btn pink" href="/app/sign-in" data-app-path="/sign-in" data-t="hero.find">Find a carer</a>
-      <a class="btn ghost" href="/app/sign-in" data-app-path="/sign-in" data-t="carers.cta">Apply as a carer</a>
-    </div>
-  </div>
-</section>
-
+  </section>
 </main>
 
-<footer class="foot">
-  <div class="wrap foot-in">
-    <div class="foot-brand">
-      <a class="brand" href="#top"><svg class="mk" aria-hidden="true"><use href="#mark"/></svg><span>Lotus Link</span></a>
-      <p data-t="f.about">Checked carers for families across Sri Lanka.</p>
-      <p class="sos" data-t="f.sos">Medical emergency? Call <a href="tel:1990">1990</a> Suwa Seriya.</p>
-    </div>
-    <nav class="foot-cols" aria-label="Footer">
-      <div><h3 data-t="f.fam">Families</h3><a href="/app/sign-in" data-app-path="/sign-in" data-t="hero.find">Find a carer</a><a href="#how" data-t="nav.how">How it works</a><a href="#safety" data-t="nav.safety">Safety</a></div>
-      <div><h3 data-t="f.car">Carers</h3><a href="/app/sign-in" data-app-path="/sign-in" data-t="carers.cta">Apply as a carer</a><a href="#carers" data-t="need.h">To apply, have these ready</a></div>
-      <div><h3 data-t="f.help">Help</h3><a href="#faq" data-t="nav.faq">Questions</a><a href="/app/help" data-app-path="/help" data-t="f.helpc">Help and safety</a><a href="/app/privacy" data-app-path="/privacy" data-t="f.privacy">Privacy</a></div>
-    </nav>
-  </div>
-  <div class="wrap foot-base">
-    <p>© 2026 Lotus Link</p>
-    <div class="lang" role="group" aria-label="Language">
-      <button type="button" data-lang="en" aria-pressed="true" lang="en">English</button>
-      <button type="button" data-lang="si" aria-pressed="false" lang="si">සිංහල</button>
-      <button type="button" data-lang="ta" aria-pressed="false" lang="ta">தமிழ்</button>
-    </div>
-  </div>
-</footer>
-
 <script src="i18n.js"></script>
+<script src="scene.js"></script>
 <script src="main.js"></script>
 </body>
 </html>

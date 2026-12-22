@@ -3,6 +3,7 @@ import { router } from 'expo-router';
 import type { ReactNode } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 
+import { Springy } from '@/components/motion';
 import {
   BOOKING_ICON,
   BOOKING_TEXT,
@@ -29,7 +30,7 @@ import {
   type ProviderType,
   type SearchProvider,
 } from '@/lib/care';
-import { colors, radius, space } from '@/theme';
+import { colors, radius, space, shadow } from '@/theme';
 import type { useAvailability } from '@/lib/availability';
 import { tr, trf } from '@/lib/i18n';
 import { Avatar, IconButton, Pill, Row, Stars, T, Toggle, UrgentLabel, type IconName } from './ui';
@@ -271,23 +272,25 @@ export function CarerRow({ c, onToggleSave }: { c: SearchProvider; onToggleSave?
   );
 }
 
-/** One of the three kinds of help, as a labelled row. */
-export function TypeRow({ type, onPress }: { type: ProviderType; onPress: () => void }) {
+/** One of the three kinds of help, as a glass tile. Three sit side by side. */
+export function TypeTile({ type, onPress }: { type: ProviderType; onPress: () => void }) {
   const t = typeInfo(type);
   return (
-    <RowPress onPress={onPress} label={`${t.title}. ${t.short}`} style={{ flexDirection: 'row', alignItems: 'center', gap: 14 }}>
-      <Ionicons name={`${t.icon}-outline` as IconName} size={24} color={colors.primary} />
-      <View style={{ flex: 1, gap: 1 }}>
-        <T v="h3">{t.title}</T>
-        <T v="small">{t.short}</T>
+    <Springy to={0.95} outer={{ flex: 1 }} onPress={onPress} accessibilityRole="button" accessibilityLabel={`${tr(t.title)}. ${tr(t.short)}`} style={st.tile}>
+      <View style={st.disc}>
+        <Ionicons name={`${t.icon}-outline` as IconName} size={24} color={colors.primary} />
       </View>
-      <Chevron />
-    </RowPress>
+      <T v="smallStrong" center>
+        {t.title}
+      </T>
+    </Springy>
   );
 }
 
 const st = StyleSheet.create({
   row: { paddingHorizontal: 16, paddingVertical: 14 },
+  tile: { flex: 1, alignItems: 'center', gap: 10, paddingHorizontal: 8, paddingTop: 16, paddingBottom: 14, borderRadius: radius.lg, borderCurve: 'continuous', borderWidth: 1, borderColor: colors.rim, backgroundColor: colors.surface, boxShadow: shadow.card },
+  disc: { width: 52, height: 52, borderRadius: 26, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.primarySoft, boxShadow: 'inset 0px 1px 1px rgba(255,255,255,0.8)' },
   tag: { backgroundColor: colors.sunken, borderRadius: radius.pill, paddingHorizontal: 10, paddingVertical: 4 },
 });
 
@@ -296,7 +299,7 @@ export function AvailabilityRow({ a }: { a: ReturnType<typeof useAvailability> }
   const on = a.value;
   return (
     <View style={{ gap: 8 }}>
-      <View style={{ borderRadius: 16, paddingHorizontal: 16, paddingVertical: 14, backgroundColor: on ? colors.primarySoft : colors.sunken }}>
+      <View style={{ borderRadius: 24, borderWidth: 1, borderColor: colors.rim, paddingHorizontal: 16, paddingVertical: 14, backgroundColor: on ? colors.sageGlass : colors.surface }}>
         <Row gap={12}>
           <View style={{ flex: 1, gap: 2 }}>
             <T v="h3">{on ? 'Available for work' : 'Unavailable'}</T>

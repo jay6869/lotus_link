@@ -29,7 +29,7 @@ export function AlertsPrompt({ text }: { text: string }) {
         </T>
       </Row>
       <T v="small">{text}</T>
-      <Row gap={16}>
+      <Row gap={16} wrap>
         <Button title="Turn on alerts" size="sm" full={false} loading={push.busy} onPress={turnOn} />
         <TextLink title="Not now" onPress={pushLater} />
       </Row>

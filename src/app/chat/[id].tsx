@@ -1,10 +1,12 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { Stack, useLocalSearchParams } from 'expo-router';
+import { useHeaderHeight } from 'expo-router/react-navigation';
 import { useEffect, useRef, useState } from 'react';
 import { FlatList, Linking, Platform, Pressable, ScrollView, StyleSheet, TextInput, View, type NativeScrollEvent, type NativeSyntheticEvent } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { Avatar, Banner, ErrorState, IconButton, KeyboardShell, Loading, Row, T, useKeyboardShown } from '@/components/ui';
+import { EdgeFade, Glass, Wall } from '@/components/glass';
+import { Avatar, Banner, ErrorState, HeaderButton, KeyboardShell, Loading, Row, T, useKeyboardShown } from '@/components/ui';
 import { useAuth } from '@/lib/auth';
 import { firstName, formatDay, formatTime, type Message } from '@/lib/care';
 import { must } from '@/lib/hooks';
@@ -28,6 +30,9 @@ export default function Chat() {
   const { refresh: refreshUnread } = useUnread();
   const insets = useSafeAreaInsets();
   const keyboard = useKeyboardShown();
+  const header = useHeaderHeight();
+  /** The message box floats over the list, so the list leaves this much room at its end. */
+  const [composer, setComposer] = useState(140);
   const me = profile?.id ?? '';
   const [other, setOther] = useState<Other | null>(null);
   const [active, setActive] = useState(true);
@@ -155,7 +160,8 @@ export default function Chat() {
   const canSend = !!text.trim() && !sending;
 
   return (
-    <View style={{ flex: 1, backgroundColor: colors.bg }}>
+    <View style={{ flex: 1 }}>
+      <Wall />
       <Stack.Screen
         options={{
           headerTitle: () =>
@@ -167,7 +173,7 @@ export default function Chat() {
                 </T>
               </View>
             ) : null,
-          headerRight: () => (other ? <IconButton name="call-outline" label={`Call ${other.full_name}`} onPress={() => Linking.openURL(`tel:${other.phone}`)} size={40} color={colors.primary} /> : null),
+          headerRight: () => (other ? <HeaderButton name="call-outline" label={`Call ${other.full_name}`} onPress={() => Linking.openURL(`tel:${other.phone}`)} /> : null),
         }}
       />
       <KeyboardShell>
@@ -181,7 +187,7 @@ export default function Chat() {
             onContentSizeChange={onContentSizeChange}
             keyboardShouldPersistTaps="handled"
             keyboardDismissMode="interactive"
-            contentContainerStyle={{ paddingHorizontal: 16, paddingVertical: 12, gap: 6, flexGrow: 1, width: '100%', maxWidth: maxContentWidth, alignSelf: 'center' }}
+            contentContainerStyle={{ paddingHorizontal: 16, paddingTop: header + 8, paddingBottom: composer + 16, gap: 6, flexGrow: 1, width: '100%', maxWidth: maxContentWidth, alignSelf: 'center' }}
             ListHeaderComponent={
               <View style={{ marginBottom: 10 }}>
                 <Banner tone="info" icon="shield-checkmark-outline" title="Keep chats in Lotus Link" body="Never share bank PINs or OTP codes. Report anyone who asks for money in advance." />
@@ -213,18 +219,19 @@ export default function Chat() {
                     accessibilityLabel={`${mine ? 'You' : name}, ${time}: ${item.body}${mine ? (item.read_at ? '. Read' : '. Sent') : ''}`}>
                     <T raw color={mine ? colors.white : colors.ink}>{item.body}</T>
                     <Row gap={4} style={{ alignSelf: 'flex-end' }}>
-                      <T v="caption" num color={mine ? '#E3ECE6' : colors.muted} style={{ fontSize: 12, lineHeight: 16 }}>
+                      <T v="caption" num color={mine ? colors.onPrimarySoft : colors.muted} style={{ fontSize: 12, lineHeight: 16 }}>
                         {time}
                       </T>
-                      {mine ? <Ionicons name={item.read_at ? 'checkmark-done' : 'checkmark'} size={14} color="#E3ECE6" /> : null}
+                      {mine ? <Ionicons name={item.read_at ? 'checkmark-done' : 'checkmark'} size={14} color={colors.onPrimarySoft} /> : null}
                     </Row>
                   </View>
                 </View>
               );
             }}
           />
+          <EdgeFade height={header ? header + 14 : 0} />
           {unseen ? (
-            <View style={s.jumpWrap} pointerEvents="box-none">
+            <View style={[s.jumpWrap, { bottom: composer + 12 }]} pointerEvents="box-none">
               <Pressable onPress={() => toEnd(true)} accessibilityRole="button" accessibilityLabel={`${unseen} new ${unseen === 1 ? 'message' : 'messages'}. Jump to latest`} style={({ pressed }) => [s.jump, pressed && { backgroundColor: colors.primaryPressed }]}>
                 <Ionicons name="arrow-down" size={16} color={colors.white} />
                 <T v="smallStrong" color={colors.white}>
@@ -236,20 +243,20 @@ export default function Chat() {
         </View>
 
         {active ? (
-          <View style={[s.composer, { paddingBottom: keyboard ? 8 : Math.max(insets.bottom, 8) }]}>
-            <View style={s.column}>
+          <View style={[s.composer, { paddingBottom: keyboard ? 8 : Math.max(insets.bottom, 12) }]} onLayout={(e) => setComposer(e.nativeEvent.layout.height)} pointerEvents="box-none">
+            <Glass radius={30} style={[s.column, { paddingTop: 10, paddingBottom: 8 }]}>
               {err ? (
                 <View style={{ paddingHorizontal: 12, paddingBottom: 8 }}>
                   <Banner tone="danger" icon="alert-circle-outline" title={err} />
                 </View>
               ) : null}
-              <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8, paddingHorizontal: 12, paddingBottom: 8 }} keyboardShouldPersistTaps="handled">
+              <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginHorizontal: 10, marginBottom: 8, borderRadius: radius.pill }} contentContainerStyle={{ gap: 8 }} keyboardShouldPersistTaps="handled">
                 {QUICK.map((q) => (
                   <Pressable
                     key={q}
                     onPress={() => send(q, false)}
                     disabled={sending}
-                    style={({ pressed }) => [s.quick, pressed && { backgroundColor: '#DCEADF' }, sending && { opacity: 0.6 }]}
+                    style={({ pressed }) => [s.quick, pressed && { backgroundColor: colors.primarySoftPressed }, sending && { opacity: 0.6 }]}
                     accessibilityRole="button"
                     accessibilityLabel={tr(`Send: ${q}`)}
                     hitSlop={{ top: 4, bottom: 4 }}>
@@ -285,13 +292,15 @@ export default function Chat() {
                   <Ionicons name="arrow-up" size={22} color={canSend ? colors.white : colors.muted} />
                 </Pressable>
               </Row>
-            </View>
+            </Glass>
           </View>
         ) : (
-          <View style={[s.composer, { paddingBottom: Math.max(insets.bottom, 12), paddingHorizontal: 16 }]}>
-            <T v="small" center>
-              This booking was cancelled, so the chat is closed.
-            </T>
+          <View style={[s.composer, { paddingBottom: Math.max(insets.bottom, 12) }]} onLayout={(e) => setComposer(e.nativeEvent.layout.height)}>
+            <Glass radius={26} style={[s.column, { padding: 16 }]}>
+              <T v="small" center>
+                This booking was cancelled, so the chat is closed.
+              </T>
+            </Glass>
           </View>
         )}
       </KeyboardShell>
@@ -301,14 +310,14 @@ export default function Chat() {
 
 const s = StyleSheet.create({
   column: { width: '100%', maxWidth: maxContentWidth, alignSelf: 'center' },
-  bubble: { maxWidth: '82%', borderRadius: 18, paddingHorizontal: 14, paddingVertical: 9, gap: 2 },
+  bubble: { maxWidth: '82%', borderRadius: 20, borderCurve: 'continuous', paddingHorizontal: 14, paddingVertical: 9, gap: 2 },
   mine: { alignSelf: 'flex-end', backgroundColor: colors.primary, borderBottomRightRadius: 6 },
-  theirs: { alignSelf: 'flex-start', backgroundColor: colors.surface, borderBottomLeftRadius: 6 },
-  composer: { backgroundColor: colors.surface, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.line, paddingTop: 10 },
+  theirs: { alignSelf: 'flex-start', backgroundColor: 'rgba(255,255,255,0.78)', borderWidth: 1, borderColor: colors.rim, borderBottomLeftRadius: 6 },
+  composer: { position: 'absolute', left: 0, right: 0, bottom: 0, paddingHorizontal: 12 },
   quick: { backgroundColor: colors.primarySoft, borderRadius: radius.pill, paddingHorizontal: 14, minHeight: 36, justifyContent: 'center' },
   input: {
     flex: 1,
-    backgroundColor: colors.bg,
+    backgroundColor: 'rgba(255,255,255,0.7)',
     borderRadius: 22,
     borderWidth: 1,
     borderColor: colors.control,

@@ -112,7 +112,7 @@ export default function RequestDetail() {
           onPress={() => router.push(`/booking/${bookingId}`)}
           accessibilityRole="button"
           accessibilityLabel="Booked. Open the booking to chat, call or see care notes."
-          style={({ pressed }) => [{ backgroundColor: pressed ? '#DCEADF' : colors.primarySoft, borderRadius: 18, padding: 16, flexDirection: 'row', gap: 12, alignItems: 'center' }]}>
+          style={({ pressed }) => [{ backgroundColor: pressed ? colors.primarySoftPressed : colors.primarySoft, borderRadius: 24, padding: 16, flexDirection: 'row', gap: 12, alignItems: 'center' }]}>
           <Ionicons name="checkmark-circle" size={26} color={colors.primary} />
           <View style={{ flex: 1 }}>
             <T v="h3">Booked</T>

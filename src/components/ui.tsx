@@ -1,7 +1,7 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { Image } from 'expo-image';
 import { useHeaderHeight } from 'expo-router/react-navigation';
-import { Children, createElement, Fragment, isValidElement, useEffect, useRef, useState, type ComponentProps, type ComponentRef, type ReactNode, type Ref } from 'react';
+import { Children, createContext, createElement, Fragment, isValidElement, useContext, useEffect, useRef, useState, type ComponentProps, type ComponentRef, type ReactNode, type Ref } from 'react';
 import {
   AccessibilityInfo,
   ActivityIndicator,
@@ -27,10 +27,14 @@ import {
   type TextStyle,
   type ViewStyle,
 } from 'react-native';
+import Animated, { SlideInDown, useAnimatedStyle, withSpring } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { EdgeFade, Glass, Wall } from '@/components/glass';
+import { LotusLoader } from '@/components/lotus';
+import { SlidingThumb, Springy } from '@/components/motion';
 import { currentLang, tr } from '@/lib/i18n';
-import { avatarTints, colors, fonts, maxContentWidth, overlayShadow, radius, space, tabular } from '@/theme';
+import { avatarTints, colors, fonts, maxContentWidth, radius, shadow, space, spring, tabular } from '@/theme';
 
 // ---------------------------------------------------------------------------
 // Language. Every text in the kit goes through this Text, which shows the
@@ -62,6 +66,8 @@ function Text({ raw, ...props }: TextProps & { children?: ReactNode; raw?: boole
   return createElement(RNText, { ...rest, accessibilityLabel: tr(accessibilityLabel), style: tallStyle(style) }, ...trChildren(children));
 }
 
+const WEB = Platform.OS === 'web';
+
 export type IconName = ComponentProps<typeof Ionicons>['name'];
 export type InputRef = ComponentRef<typeof TextInput>;
 export { colors };
@@ -73,9 +79,9 @@ export { colors };
 type Variant = 'title' | 'display' | 'h1' | 'h2' | 'h3' | 'body' | 'strong' | 'small' | 'smallStrong' | 'caption' | 'label' | 'number';
 
 const variants: Record<Variant, TextStyle> = {
-  title: { ...fonts.bold, fontSize: 28, lineHeight: 34, color: colors.ink, letterSpacing: -0.4 },
-  display: { ...fonts.wordmark, fontSize: 28, lineHeight: 34, color: colors.ink },
-  h1: { ...fonts.bold, fontSize: 28, lineHeight: 34, color: colors.ink, letterSpacing: -0.4 },
+  title: { ...fonts.wordmark, fontSize: 32, lineHeight: 38, color: colors.ink, letterSpacing: -0.3 },
+  display: { ...fonts.wordmark, fontSize: 32, lineHeight: 38, color: colors.ink },
+  h1: { ...fonts.wordmark, fontSize: 32, lineHeight: 38, color: colors.ink, letterSpacing: -0.3 },
   h2: { ...fonts.semibold, fontSize: 20, lineHeight: 26, color: colors.ink, letterSpacing: -0.2 },
   h3: { ...fonts.semibold, fontSize: 17, lineHeight: 23, color: colors.ink },
   body: { ...fonts.regular, fontSize: 16, lineHeight: 23, color: colors.ink },
@@ -86,6 +92,8 @@ const variants: Record<Variant, TextStyle> = {
   label: { ...fonts.semibold, fontSize: 14, lineHeight: 20, color: colors.ink },
   number: { ...fonts.semibold, fontSize: 20, lineHeight: 26, color: colors.ink, ...tabular },
 };
+
+const scriptTitle: TextStyle = { ...fonts.semibold, fontSize: 28, lineHeight: 36, letterSpacing: 0 };
 
 export function T({
   v = 'body',
@@ -113,13 +121,15 @@ export function T({
   /** People's own words: never translated. */
   raw?: boolean;
 }) {
+  // The serif has no Sinhala or Tamil letters; the phone's own font needs more weight to read as a title.
+  const script = (v === 'title' || v === 'h1') && currentLang() !== 'en' ? scriptTitle : null;
   return (
     <Text
       raw={raw}
       numberOfLines={lines}
       accessibilityRole={header ? 'header' : undefined}
       accessibilityLabel={accessibilityLabel}
-      style={[variants[v], color ? { color } : null, center ? { textAlign: 'center' } : null, num ? tabular : null, style]}>
+      style={[variants[v], script, color ? { color } : null, center ? { textAlign: 'center' } : null, num ? tabular : null, style]}>
       {children}
     </Text>
   );
@@ -160,11 +170,10 @@ export function useKeyboardShown() {
   return shown;
 }
 
-/** Lifts its content above the keyboard, below the stack header (measured, not guessed). */
+/** Lifts its content above the keyboard. Pages start at the top of the window (headers float over them), so no offset. */
 export function KeyboardShell({ children }: { children: ReactNode }) {
-  const headerHeight = useHeaderHeight();
   return (
-    <KeyboardAvoidingView behavior="padding" keyboardVerticalOffset={headerHeight} style={{ flex: 1 }}>
+    <KeyboardAvoidingView behavior="padding" style={{ flex: 1 }}>
       {children}
     </KeyboardAvoidingView>
   );
@@ -179,20 +188,39 @@ export function useReveal<K extends string>() {
   const scrollRef = useRef<ComponentRef<typeof ScrollView>>(null);
   const ys = useRef<Partial<Record<K, number>>>({});
   const reduced = useReducedMotion();
+  const header = useHeaderHeight();
   const at = (key: K) => (e: LayoutChangeEvent) => {
     ys.current[key] = e.nativeEvent.layout.y;
   };
   const reveal = (key: K) => {
     const y = ys.current[key];
-    if (y != null) scrollRef.current?.scrollTo({ y: Math.max(0, y - space.md), animated: !reduced });
+    if (y != null) scrollRef.current?.scrollTo({ y: Math.max(0, y - header - space.lg), animated: !reduced });
   };
   return { scrollRef, at, reveal };
 }
 
+/** How much room the floating tab bar takes at the bottom of a tab screen (0 with the desktop sidebar). */
+export const TabBarSpace = createContext(0);
+
+/** Space above the first line: clear of the status bar and the floating header. */
+function useTop(own?: boolean) {
+  const insets = useSafeAreaInsets();
+  const header = useHeaderHeight();
+  const { width } = useWindowDimensions();
+  return own ? Math.max(insets.top, WEB ? (width >= 1024 ? 28 : 12) : 0) : header;
+}
+
+/** Nothing to fade under when a browser gives the page no status bar and there is no header. */
+const fadeHeight = (top: number) => (top > 28 ? top + 14 : 0);
+
+/** Web pages slide in gently; phones use the system's own screen transition. */
+function PageIn({ children, still }: { children: ReactNode; still?: boolean }) {
+  return <View style={[{ flex: 1 }, WEB && !still ? s.pageIn : null]}>{children}</View>;
+}
+
 /**
- * A page. Insets have one owner each:
- * - top: the stack header, or this Screen when `tab` (tab screens have no header);
- * - bottom: the tab bar when `tab`, the footer when there is one, otherwise the scroll padding.
+ * A page: the wall, then content that scrolls under the status bar, header, footer and tab bar,
+ * all of which float over it.
  */
 export function Screen({
   children,
@@ -227,12 +255,16 @@ export function Screen({
   const insets = useSafeAreaInsets();
   const side = useSide();
   const kb = useKeyboardShown();
+  const top = useTop(tab || headerless);
+  const tabSpace = useContext(TabBarSpace);
+  const [footerHeight, setFooterHeight] = useState(76);
+  const footerGap = kb ? space.sm : Math.max(insets.bottom, space.md);
   const content: StyleProp<ViewStyle> = [
     s.column,
     {
       paddingHorizontal: padded ? side : 0,
-      paddingTop: tab ? 8 : space.md,
-      paddingBottom: footer || tab ? space.xl : insets.bottom + space.xl,
+      paddingTop: top + (tab ? 8 : space.sm),
+      paddingBottom: footer ? footerHeight + footerGap + space.xl : tab ? tabSpace + space.xl : insets.bottom + space.xl,
       gap,
     },
   ];
@@ -245,7 +277,7 @@ export function Screen({
       keyboardDismissMode="interactive"
       showsVerticalScrollIndicator={false}
       refreshControl={
-        onRefresh ? <RefreshControl refreshing={!!refreshing} onRefresh={onRefresh} tintColor={colors.primary} colors={[colors.primary]} /> : undefined
+        onRefresh ? <RefreshControl refreshing={!!refreshing} onRefresh={onRefresh} progressViewOffset={top} tintColor={colors.primary} colors={[colors.primary]} /> : undefined
       }>
       {children}
     </ScrollView>
@@ -253,21 +285,30 @@ export function Screen({
     <View style={[content, { flex: 1 }]}>{children}</View>
   );
   const page = (
-    <View style={{ flex: 1, backgroundColor: colors.bg, paddingTop: tab || headerless ? insets.top : 0 }}>
-      {body}
+    <View style={{ flex: 1 }}>
+      <PageIn still={tab}>{body}</PageIn>
+      <EdgeFade height={fadeHeight(top)} />
+      {footer ? <EdgeFade side="bottom" height={footerGap + footerHeight * 0.7} /> : null}
       {footer ? (
-        <View style={[s.footer, { paddingBottom: kb ? space.md : Math.max(insets.bottom, space.md) }]}>
-          <View style={[s.column, { paddingHorizontal: side, gap: space.sm }]}>{footer}</View>
+        <View style={[s.footer, { bottom: footerGap }]} pointerEvents="box-none">
+          <Glass radius={34} style={[s.column, s.footerPane]} onLayout={(e) => setFooterHeight(Math.round(e.nativeEvent.layout.height))}>
+            {footer}
+          </Glass>
         </View>
       ) : null}
     </View>
   );
-  return keyboard ? <KeyboardShell>{page}</KeyboardShell> : page;
+  return (
+    <View style={{ flex: 1 }}>
+      <Wall />
+      {keyboard ? <KeyboardShell>{page}</KeyboardShell> : page}
+    </View>
+  );
 }
 
 /**
  * A long list page: one virtualised vertical list (no ScrollView around it).
- * Items sit on one white group with inset hairlines, like Group.
+ * Items sit on one pane of glass with inset hairlines, like Group.
  */
 export function ScreenList<I>({
   data,
@@ -295,8 +336,11 @@ export function ScreenList<I>({
   const insets = useSafeAreaInsets();
   const side = useSide();
   const last = data.length - 1;
+  const top = useTop(tab);
+  const tabSpace = useContext(TabBarSpace);
   return (
-    <View style={{ flex: 1, backgroundColor: colors.bg, paddingTop: tab ? insets.top : 0 }}>
+    <View style={{ flex: 1 }}>
+      <Wall />
       <FlatList
         data={data}
         keyExtractor={keyExtractor}
@@ -304,25 +348,26 @@ export function ScreenList<I>({
           <View style={[s.column, { paddingHorizontal: side }]}>
             <View
               style={[
-                { backgroundColor: colors.surface, overflow: 'hidden' },
-                index === 0 && { borderTopLeftRadius: radius.lg, borderTopRightRadius: radius.lg },
-                index === last && { borderBottomLeftRadius: radius.lg, borderBottomRightRadius: radius.lg },
+                s.slice,
+                index === 0 && { borderTopWidth: 1, borderTopLeftRadius: radius.lg, borderTopRightRadius: radius.lg },
+                index === last && { borderBottomWidth: 1, borderBottomLeftRadius: radius.lg, borderBottomRightRadius: radius.lg },
               ]}>
               {index > 0 ? <Divider inset={inset} /> : null}
               {renderItem(item)}
             </View>
           </View>
         )}
-        ListHeaderComponent={header ? <View style={[s.column, { paddingHorizontal: side, paddingTop: tab ? 8 : space.md, paddingBottom: space.lg, gap: space.lg }]}>{header}</View> : undefined}
+        ListHeaderComponent={header ? <View style={[s.column, { paddingHorizontal: side, paddingTop: top + 8, paddingBottom: space.lg, gap: space.lg }]}>{header}</View> : <View style={{ height: top + 8 }} />}
         ListEmptyComponent={empty ? <View style={[s.column, { paddingHorizontal: side }]}>{empty}</View> : undefined}
-        ListFooterComponent={<View style={[s.column, { paddingHorizontal: side, paddingTop: space.lg, paddingBottom: tab ? space.xl : insets.bottom + space.xl, gap: space.md }]}>{footer}</View>}
-        refreshControl={onRefresh ? <RefreshControl refreshing={!!refreshing} onRefresh={onRefresh} tintColor={colors.primary} colors={[colors.primary]} /> : undefined}
+        ListFooterComponent={<View style={[s.column, { paddingHorizontal: side, paddingTop: space.lg, paddingBottom: (tab ? tabSpace : insets.bottom) + space.xl, gap: space.md }]}>{footer}</View>}
+        refreshControl={onRefresh ? <RefreshControl refreshing={!!refreshing} onRefresh={onRefresh} progressViewOffset={top} tintColor={colors.primary} colors={[colors.primary]} /> : undefined}
         keyboardShouldPersistTaps="handled"
         keyboardDismissMode="on-drag"
         showsVerticalScrollIndicator={false}
         initialNumToRender={8}
         windowSize={7}
       />
+      <EdgeFade height={fadeHeight(top)} />
     </View>
   );
 }
@@ -373,7 +418,7 @@ export function Section({
 // Surfaces
 // ---------------------------------------------------------------------------
 
-/** One flat white group; related rows are separated by inset hairlines. */
+/** One pane of glass; related rows are separated by inset hairlines. */
 export function Group({ children, inset = space.lg, style }: { children: ReactNode; inset?: number; style?: StyleProp<ViewStyle> }) {
   const items = Children.toArray(children).filter((c) => isValidElement(c));
   return (
@@ -390,14 +435,14 @@ export function Group({ children, inset = space.lg, style }: { children: ReactNo
 
 const toneBg = {
   white: colors.surface,
-  sage: colors.primarySoft,
+  sage: colors.sageGlass,
   warn: colors.warnSoft,
   danger: colors.dangerSoft,
   info: colors.infoSoft,
   sunken: colors.sunken,
 } as const;
 
-/** A single flat surface. Never put one inside another. */
+/** A single pane of glass. Never put one inside another. */
 export function Card({
   children,
   onPress,
@@ -416,9 +461,9 @@ export function Card({
   const base: StyleProp<ViewStyle> = [s.card, { backgroundColor: toneBg[tone], padding: pad }, style];
   if (!onPress) return <View style={base}>{children}</View>;
   return (
-    <Pressable onPress={onPress} accessibilityRole="button" accessibilityLabel={tr(accessibilityLabel)} style={({ pressed }) => [base, pressed && { backgroundColor: tone === 'white' ? colors.pressed : toneBg[tone], opacity: tone === 'white' ? 1 : 0.85 }]}>
+    <Springy to={0.98} onPress={onPress} accessibilityRole="button" accessibilityLabel={tr(accessibilityLabel)} style={base}>
       {children}
-    </Pressable>
+    </Springy>
   );
 }
 
@@ -428,13 +473,13 @@ export function Card({
 type ButtonKind = 'primary' | 'secondary' | 'soft' | 'ghost' | 'danger' | 'dangerSolid' | 'accent';
 
 const buttonPalette: Record<ButtonKind, { bg: string; pressed: string; fg: string; border: string }> = {
-  primary: { bg: colors.primary, pressed: colors.primaryPressed, fg: colors.white, border: colors.primary },
-  accent: { bg: colors.primary, pressed: colors.primaryPressed, fg: colors.white, border: colors.primary },
-  secondary: { bg: colors.surface, pressed: colors.pressed, fg: colors.primary, border: '#C3CCC5' },
-  soft: { bg: colors.primarySoft, pressed: '#DCEADF', fg: colors.primary, border: colors.primarySoft },
+  primary: { bg: colors.primary, pressed: colors.primaryPressed, fg: colors.white, border: 'transparent' },
+  accent: { bg: colors.primary, pressed: colors.primaryPressed, fg: colors.white, border: 'transparent' },
+  secondary: { bg: 'rgba(255,255,255,0.72)', pressed: 'rgba(255,255,255,0.95)', fg: colors.primary, border: colors.quietBorder },
+  soft: { bg: colors.primarySoft, pressed: colors.primarySoftPressed, fg: colors.primary, border: 'transparent' },
   ghost: { bg: 'transparent', pressed: colors.sunken, fg: colors.primary, border: 'transparent' },
-  danger: { bg: colors.dangerSoft, pressed: '#F9DCD9', fg: colors.danger, border: colors.dangerSoft },
-  dangerSolid: { bg: colors.danger, pressed: '#8E2627', fg: colors.white, border: colors.danger },
+  danger: { bg: colors.dangerSoft, pressed: colors.dangerSoftPressed, fg: colors.danger, border: 'transparent' },
+  dangerSolid: { bg: colors.danger, pressed: '#842422', fg: colors.white, border: 'transparent' },
 };
 
 export function Button({
@@ -464,8 +509,10 @@ export function Button({
   const h = { lg: 52, md: 48, sm: 40 }[size];
   const fs = { lg: 16, md: 16, sm: 14 }[size];
   const off = disabled || loading;
+  const filled = p.fg === colors.white;
   return (
-    <Pressable
+    <Springy
+      outer={full ? { alignSelf: 'stretch' } : { alignSelf: 'flex-start', maxWidth: '100%' }}
       accessibilityRole="button"
       accessibilityLabel={tr(accessibilityLabel ?? title)}
       accessibilityHint={tr(accessibilityHint)}
@@ -475,15 +522,15 @@ export function Button({
       hitSlop={size === 'sm' ? 4 : undefined}
       style={({ pressed }) => [
         s.button,
-        { minHeight: h, backgroundColor: pressed ? p.pressed : p.bg, borderColor: p.border, paddingHorizontal: size === 'sm' ? 14 : 20 },
-        full ? { alignSelf: 'stretch' } : { alignSelf: 'flex-start' },
+        { minHeight: h, borderRadius: h / 2, backgroundColor: pressed ? p.pressed : p.bg, borderColor: p.border, paddingHorizontal: { lg: 20, md: 16, sm: 14 }[size] },
+        filled && !off ? { boxShadow: shadow.button } : null,
         disabled && !loading && { opacity: 0.45 },
       ]}>
       <Row gap={8} style={{ justifyContent: 'center', flexShrink: 1 }}>
         {loading ? <ActivityIndicator color={p.fg} size="small" /> : icon ? <Ionicons name={icon} size={fs + 3} color={p.fg} /> : null}
         <Text style={[fonts.semibold, { fontSize: fs, lineHeight: fs + 6, color: p.fg, textAlign: 'center', flexShrink: 1 }]}>{title}</Text>
       </Row>
-    </Pressable>
+    </Springy>
   );
 }
 
@@ -538,7 +585,8 @@ export function IconButton({
 }) {
   const slop = Math.max(0, Math.ceil((48 - size) / 2));
   return (
-    <Pressable
+    <Springy
+      to={0.9}
       accessibilityRole="button"
       accessibilityLabel={badge ? tr(`${label}, ${badge} unread`) : tr(label)}
       onPress={onPress}
@@ -554,7 +602,17 @@ export function IconButton({
           <Text style={[fonts.bold, s.badgeText]}>{badge > 9 ? '9+' : badge}</Text>
         </View>
       ) : null}
-    </Pressable>
+    </Springy>
+  );
+}
+
+/** A round button in the header. iOS puts its own glass around header buttons; elsewhere we draw it. */
+export function HeaderButton({ name, label, onPress }: { name: IconName; label: string; onPress: () => void }) {
+  if (Platform.OS === 'ios') return <IconButton name={name} label={label} onPress={onPress} size={40} color={colors.primary} />;
+  return (
+    <Glass radius={22} style={{ marginHorizontal: WEB ? 12 : 0 }}>
+      <IconButton name={name} label={label} onPress={onPress} size={44} color={colors.primary} />
+    </Glass>
   );
 }
 
@@ -766,28 +824,13 @@ export function EmptyState({
   );
 }
 
-/** Quiet placeholder blocks shaped like the page, for first loads. */
+/** A first load: the lotus opens and breathes until the page is ready. */
 export function Loading({ label }: { label?: string }) {
-  const side = useSide();
   return (
-    <View style={{ flex: 1, backgroundColor: colors.bg }} accessible accessibilityRole="progressbar" accessibilityLabel={tr(label ?? 'Loading')}>
-      <View style={[s.column, { paddingHorizontal: side, paddingTop: 24, gap: 24 }]}>
-        <View style={{ gap: 10 }}>
-          <View style={[s.block, { width: '30%', height: 14 }]} />
-          <View style={[s.block, { width: '55%', height: 26 }]} />
-        </View>
-        <View style={[s.group, { padding: 16, gap: 12 }]}>
-          <View style={[s.block, { width: '70%', height: 16 }]} />
-          <View style={[s.block, { width: '45%', height: 14 }]} />
-        </View>
-        <View style={[s.group, { padding: 16, gap: 12 }]}>
-          {[0, 1, 2].map((i) => (
-            <View key={i} style={{ gap: 8 }}>
-              <View style={[s.block, { width: '60%', height: 16 }]} />
-              <View style={[s.block, { width: '85%', height: 14 }]} />
-            </View>
-          ))}
-        </View>
+    <View style={{ flex: 1 }}>
+      <Wall />
+      <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', paddingBottom: 48 }}>
+        <LotusLoader label={label} />
       </View>
     </View>
   );
@@ -862,7 +905,7 @@ export function Progress({ step, total }: { step: number; total: number }) {
       accessibilityValue={{ min: 1, max: total, now: step + 1 }}
       style={{ flexDirection: 'row', gap: 4 }}>
       {Array.from({ length: total }).map((_, i) => (
-        <View key={i} style={{ flex: 1, height: 4, borderRadius: 2, backgroundColor: i <= step ? colors.primary : colors.line }} />
+        <View key={i} style={{ flex: 1, height: 4, borderRadius: 2, backgroundColor: i <= step ? colors.primary : colors.quietBorder }} />
       ))}
     </View>
   );
@@ -977,7 +1020,7 @@ export function Chips<V extends string | number>({
         accessibilityState={multi ? { checked: sel } : { selected: sel, checked: sel }}
         accessibilityLabel={tr(o.label)}
         hitSlop={{ top: 4, bottom: 4 }}
-        style={({ pressed }) => [s.chip, sel && s.chipOn, pressed && { backgroundColor: sel ? '#DCEADF' : colors.pressed }]}>
+        style={({ pressed }) => [s.chip, sel && s.chipOn, pressed && { backgroundColor: colors.primarySoftPressed }]}>
         {sel ? <Ionicons name="checkmark" size={16} color={colors.primary} /> : o.icon ? <Ionicons name={o.icon} size={15} color={colors.inkSoft} /> : null}
         <Text style={[fonts.medium, s.chipText, sel && { color: colors.primary }]}>{o.label}</Text>
       </Pressable>
@@ -1025,8 +1068,12 @@ export function Segmented<V extends string>({
   // When a label and its count can't share one line, put each count under its label.
   const avail = (width / fontScale - 46) / options.length;
   const stack = options.some((o) => o.count && (o.label.length + String(o.count).length + 3) * 8.2 + 18 > avail);
+  const [track, setTrack] = useState(0);
   return (
     <View style={s.segment} accessibilityRole="tablist" accessibilityLabel={tr(label)}>
+      <View style={s.segmentTrack} pointerEvents="none" onLayout={(e) => setTrack(e.nativeEvent.layout.width)}>
+        <SlidingThumb index={options.findIndex((o) => o.value === value)} count={options.length} width={track} style={s.segmentOn} />
+      </View>
       {options.map((o) => {
         const on = o.value === value;
         const text = [on ? fonts.semibold : fonts.medium, tabular, { fontSize: 15, lineHeight: 20, color: on ? colors.ink : colors.inkSoft, textAlign: 'center' as const }];
@@ -1034,7 +1081,7 @@ export function Segmented<V extends string>({
           <Pressable
             key={o.value}
             onPress={() => onChange(o.value)}
-            style={({ pressed }) => [s.segmentItem, on && s.segmentOn, pressed && !on && { backgroundColor: colors.pressed }]}
+            style={({ pressed }) => [s.segmentItem, pressed && !on && { opacity: 0.6 }]}
             accessibilityRole="tab"
             accessibilityLabel={o.count ? `${tr(o.label)}, ${o.count}` : tr(o.label)}
             accessibilityState={{ selected: on }}>
@@ -1093,8 +1140,9 @@ export function ChoiceCard({
   );
 }
 
-/** Native switch in brand colours (also on web, where the default thumb is teal). */
+/** The iPhone switch: Apple's own on iOS, drawn to match on Android and the web. */
 export function Toggle({ value, onChange, label, disabled }: { value: boolean; onChange: (v: boolean) => void; label?: string; disabled?: boolean }) {
+  if (Platform.OS !== 'ios') return <DrawnSwitch value={value} onChange={onChange} label={label} disabled={disabled} />;
   return (
     <Switch
       value={value}
@@ -1106,8 +1154,23 @@ export function Toggle({ value, onChange, label, disabled }: { value: boolean; o
       trackColor={{ true: colors.primary, false: colors.control }}
       thumbColor={colors.white}
       ios_backgroundColor={colors.control}
-      {...(Platform.OS === 'web' ? ({ activeThumbColor: colors.white } as object) : {})}
     />
+  );
+}
+
+function DrawnSwitch({ value, onChange, label, disabled }: { value: boolean; onChange: (v: boolean) => void; label?: string; disabled?: boolean }) {
+  const thumb = useAnimatedStyle(() => ({ transform: [{ translateX: withSpring(value ? 20 : 0, spring.slide) }] }), [value]);
+  return (
+    <Pressable
+      onPress={() => onChange(!value)}
+      disabled={disabled}
+      accessibilityRole="switch"
+      accessibilityLabel={tr(label)}
+      accessibilityState={{ checked: value, disabled: !!disabled }}
+      hitSlop={10}
+      style={[s.switchTrack, { backgroundColor: value ? colors.primary : colors.control }, disabled && { opacity: 0.5 }]}>
+      <Animated.View style={[s.switchThumb, thumb]} />
+    </Pressable>
   );
 }
 
@@ -1167,9 +1230,10 @@ export function Sheet({
   const side = useSide();
   return (
     <Modal visible={visible} transparent animationType={reduced ? 'none' : 'fade'} onRequestClose={onClose} statusBarTranslucent navigationBarTranslucent>
-      <View style={{ flex: 1, justifyContent: 'flex-end' }}>
-        <Pressable style={[StyleSheet.absoluteFill, { backgroundColor: 'rgba(24,33,28,0.32)' }]} onPress={onClose} accessibilityLabel={tr('Close')} accessibilityRole="button" />
-        <View style={[s.sheet, overlayShadow, { paddingBottom: Math.max(insets.bottom, space.md) }]} accessibilityViewIsModal>
+      <View style={{ flex: 1, justifyContent: 'flex-end', paddingTop: insets.top + 24, paddingBottom: Math.max(insets.bottom, space.sm), paddingHorizontal: space.sm }}>
+        <Pressable style={[StyleSheet.absoluteFill, { backgroundColor: 'rgba(35,34,26,0.34)' }]} onPress={onClose} accessibilityLabel={tr('Close')} accessibilityRole="button" />
+        <Animated.View entering={SlideInDown.springify().mass(0.8).damping(22).stiffness(220)} style={s.sheetWrap} accessibilityViewIsModal>
+          <Glass radius={36} float={false} dense style={[s.sheet, { paddingBottom: space.lg }]}>
           <View style={s.grabber} />
           <Row style={{ paddingHorizontal: side, paddingBottom: 8, justifyContent: 'space-between' }}>
             <T v="h2" header style={{ flex: 1 }}>
@@ -1182,7 +1246,8 @@ export function Sheet({
             {children}
           </ScrollView>
           {footer ? <View style={{ paddingHorizontal: side, paddingTop: 12, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.line }}>{footer}</View> : null}
-        </View>
+          </Glass>
+        </Animated.View>
       </View>
     </Modal>
   );
@@ -1210,15 +1275,13 @@ export function notify(title: string, message: string) {
 
 const s = StyleSheet.create({
   column: { width: '100%', maxWidth: maxContentWidth, alignSelf: 'center' },
-  footer: {
-    backgroundColor: colors.surface,
-    paddingTop: space.md,
-    borderTopWidth: StyleSheet.hairlineWidth,
-    borderTopColor: colors.line,
-  },
-  group: { backgroundColor: colors.surface, borderRadius: radius.lg, overflow: 'hidden' },
-  card: { borderRadius: radius.lg, gap: space.md },
-  button: { borderRadius: radius.md, alignItems: 'center', justifyContent: 'center', borderWidth: 1, paddingVertical: 8 },
+  pageIn: { animationKeyframes: { from: { opacity: 0, transform: [{ translateX: 18 }] }, to: { opacity: 1, transform: [{ translateX: 0 }] } }, animationDuration: '320ms', animationTimingFunction: 'cubic-bezier(.2,.8,.2,1)' } as object,
+  footer: { position: 'absolute', left: space.md, right: space.md },
+  footerPane: { padding: 10, gap: space.sm },
+  group: { backgroundColor: colors.surface, borderRadius: radius.lg, borderCurve: 'continuous', borderWidth: 1, borderColor: colors.rim, overflow: 'hidden', boxShadow: shadow.card },
+  slice: { backgroundColor: colors.surface, borderCurve: 'continuous', borderColor: colors.rim, borderLeftWidth: 1, borderRightWidth: 1, overflow: 'hidden' },
+  card: { borderRadius: radius.lg, borderCurve: 'continuous', borderWidth: 1, borderColor: colors.rim, gap: space.md, boxShadow: shadow.card },
+  button: { alignItems: 'center', justifyContent: 'center', borderWidth: 1, paddingVertical: 8 },
   badge: {
     position: 'absolute',
     top: 2,
@@ -1231,7 +1294,7 @@ const s = StyleSheet.create({
     justifyContent: 'center',
     paddingHorizontal: 4,
     borderWidth: 1.5,
-    borderColor: colors.bg,
+    borderColor: '#FBF7F1',
   },
   badgeText: { color: colors.white, fontSize: 11, lineHeight: 13 },
   verified: {
@@ -1248,16 +1311,15 @@ const s = StyleSheet.create({
   figures: { flexDirection: 'row', flexWrap: 'wrap', rowGap: 12, columnGap: 8 },
   figure: { flexGrow: 1, flexBasis: 92, gap: 2 },
   listRow: { flexDirection: 'row', alignItems: 'center', gap: 14, minHeight: 52, paddingVertical: 12, paddingHorizontal: 16 },
-  block: { backgroundColor: colors.sunken, borderRadius: 6 },
   banner: { flexDirection: 'row', gap: 10, padding: space.md, borderRadius: radius.md, alignItems: 'flex-start' },
   inputWrap: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
-    backgroundColor: colors.surface,
+    backgroundColor: 'rgba(255,255,255,0.72)',
     borderWidth: 1,
     borderColor: colors.control,
-    borderRadius: 12,
+    borderRadius: radius.md,
     paddingHorizontal: 14,
     minHeight: 48,
   },
@@ -1273,26 +1335,32 @@ const s = StyleSheet.create({
     paddingVertical: 8,
     borderRadius: radius.pill,
     borderWidth: 1,
-    borderColor: '#C3CCC5',
+    borderColor: colors.quietBorder,
     backgroundColor: colors.surface,
   },
   chipOn: { backgroundColor: colors.primarySoft, borderColor: colors.primary },
   chipText: { color: colors.ink, fontSize: 15, lineHeight: 20, flexShrink: 1 },
   segment: { flexDirection: 'row', backgroundColor: colors.sunken, borderRadius: radius.pill, padding: 3 },
   segmentItem: { flex: 1, alignItems: 'center', justifyContent: 'center', minHeight: 40, paddingVertical: 8, paddingHorizontal: 8, borderRadius: radius.pill },
-  segmentOn: { backgroundColor: colors.surface, borderWidth: StyleSheet.hairlineWidth, borderColor: colors.line },
+  segmentTrack: { position: 'absolute', top: 3, bottom: 3, left: 3, right: 3 },
+  segmentOn: { backgroundColor: 'rgba(255,255,255,0.92)', borderRadius: radius.pill, boxShadow: '0px 2px 8px rgba(70,58,42,0.14), inset 0px 1px 0px rgba(255,255,255,1)' },
+  switchTrack: { width: 51, height: 31, borderRadius: 16, padding: 2 },
+  switchThumb: { width: 27, height: 27, borderRadius: 14, backgroundColor: colors.white, boxShadow: '0px 2px 6px rgba(35,39,31,0.28)' },
   choice: {
     flexDirection: 'row',
     alignItems: 'flex-start',
     gap: 12,
     padding: space.lg,
     borderRadius: radius.lg,
+    borderCurve: 'continuous',
     backgroundColor: colors.surface,
     borderWidth: 1,
-    borderColor: colors.line,
+    borderColor: colors.rim,
+    boxShadow: shadow.card,
   },
-  choiceOn: { borderColor: colors.primary, borderWidth: 2, padding: space.lg - 1, backgroundColor: '#F5F9F6' },
+  choiceOn: { borderColor: colors.primary, borderWidth: 2, padding: space.lg - 1, backgroundColor: 'rgba(255,255,255,0.82)' },
   box: { width: 26, height: 26, borderRadius: 7, borderWidth: 1.5, borderColor: colors.control, alignItems: 'center', justifyContent: 'center', marginTop: -1 },
-  sheet: { backgroundColor: colors.bg, borderTopLeftRadius: 22, borderTopRightRadius: 22, maxHeight: '90%', width: '100%', maxWidth: 720, alignSelf: 'center' },
-  grabber: { alignSelf: 'center', width: 36, height: 5, borderRadius: 3, backgroundColor: colors.line, marginTop: 8, marginBottom: 8 },
+  sheetWrap: { maxHeight: '100%', width: '100%', maxWidth: 720, alignSelf: 'center', borderRadius: 36, boxShadow: shadow.sheet },
+  sheet: { maxHeight: '100%' },
+  grabber: { alignSelf: 'center', width: 36, height: 5, borderRadius: 3, backgroundColor: colors.quietBorder, marginTop: 8, marginBottom: 8 },
 });

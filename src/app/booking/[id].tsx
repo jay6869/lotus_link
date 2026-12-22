@@ -394,7 +394,7 @@ export default function BookingDetail() {
       {active && req.provider_type !== 'helper' ? (
         <Pressable
           onPress={() => Linking.openURL('tel:1990')}
-          style={({ pressed }) => [{ flexDirection: 'row', alignItems: 'center', gap: 12, backgroundColor: pressed ? '#F9DCD9' : colors.dangerSoft, borderRadius: radius.lg, padding: 16 }]}
+          style={({ pressed }) => [{ flexDirection: 'row', alignItems: 'center', gap: 12, backgroundColor: pressed ? colors.dangerSoftPressed : colors.dangerSoft, borderRadius: radius.lg, padding: 16 }]}
           accessibilityRole="button"
           accessibilityLabel="Medical emergency. Call 1990 Suwa Seriya ambulance">
           <View style={{ width: 40, height: 40, borderRadius: 20, backgroundColor: colors.danger, alignItems: 'center', justifyContent: 'center' }}>

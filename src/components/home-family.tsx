@@ -3,7 +3,7 @@ import { router } from 'expo-router';
 import { Linking, View } from 'react-native';
 
 import { AlertsPrompt } from '@/components/alerts';
-import { BellButton, BookingRow, CarerRow, RequestRow, TabHeader, TypeRow } from '@/components/care-cards';
+import { BellButton, BookingRow, CarerRow, RequestRow, TabHeader, TypeTile } from '@/components/care-cards';
 import { Button, ErrorState, Group, ListRow, Loading, notify, Row, Screen, Section, T, TextLink } from '@/components/ui';
 import { useAuth } from '@/lib/auth';
 import { PROVIDER_TYPES, effectiveStatus, firstName, greeting, type CareRequest, type MyBooking, type SearchProvider } from '@/lib/care';
@@ -120,11 +120,11 @@ export function FamilyHome() {
       ) : null}
 
       <Section title="What kind of help?">
-        <Group inset={54}>
+        <Row gap={10} style={{ alignItems: 'stretch' }}>
           {PROVIDER_TYPES.map((t) => (
-            <TypeRow key={t.value} type={t.value} onPress={() => router.push(`/request/new?type=${t.value}`)} />
+            <TypeTile key={t.value} type={t.value} onPress={() => router.push(`/request/new?type=${t.value}`)} />
           ))}
-        </Group>
+        </Row>
       </Section>
 
       {data.carers.length ? (

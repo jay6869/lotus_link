@@ -1,125 +1,134 @@
-// Lotus Link homepage: app links, language switch, menu, and the growing lotus stem.
-{
+/* Homepage behaviour: language, app links, words arriving, and driving the pond (scene.js). */
+(function () {
+  'use strict';
   const root = document.documentElement;
   root.classList.add('js');
-  const reduce = matchMedia('(prefers-reduced-motion: reduce)');
 
-  // Where the web app lives. Change data-app on <html> (for example to https://app.lotuslink.lk).
-  const app = (root.dataset.app || '/app').replace(/\/$/, '');
+  /* Where the web app lives. Change data-app on <html>, for example to https://app.lotuslink.lk */
+  const app = root.dataset.app || '/app';
   for (const a of document.querySelectorAll('[data-app-path]')) a.href = app + a.dataset.appPath;
 
-  // Language. English is in the HTML; Sinhala and Tamil come from i18n.js.
+  /* ---- Language. English is in the page; Sinhala and Tamil are in i18n.js. ---- */
   const dict = window.LL_I18N || {};
-  const keep = new Map();
-  const remember = (el, key, value) => { if (!keep.has(el)) keep.set(el, {}); const m = keep.get(el); if (!(key in m)) m[key] = value; return m[key]; };
-  const title = { en: document.title };
-  const setLang = (lang) => {
-    if (!['en', 'si', 'ta'].includes(lang)) lang = 'en';
-    for (const el of document.querySelectorAll('[data-t]')) {
-      const en = remember(el, 'html', el.innerHTML);
-      const v = lang === 'en' ? en : dict[el.dataset.t]?.[lang];
-      el.innerHTML = v ?? en;
-    }
-    for (const el of document.querySelectorAll('[data-t-alt]')) {
-      const en = remember(el, 'alt', el.alt);
-      el.alt = lang === 'en' ? en : dict[el.dataset.tAlt]?.[lang] ?? en;
-    }
-    for (const img of document.querySelectorAll('img[data-si]')) {
-      const en = remember(img, 'src', img.getAttribute('src'));
-      img.src = lang === 'en' ? en : img.dataset[lang] || en;
-    }
-    document.title = lang === 'en' ? title.en : dict['meta.title']?.[lang] ?? title.en;
+  const nodes = [...document.querySelectorAll('[data-t]')].map((el) => ({ el, key: el.dataset.t, en: el.innerHTML }));
+  const title = document.title;
+  function setLang(lang, save) {
     root.lang = lang;
+    for (const n of nodes) n.el.innerHTML = (lang !== 'en' && dict[n.key] && dict[n.key][lang]) || n.en;
+    if (document.body.classList.contains('home')) document.title = (lang !== 'en' && dict['meta.title'] && dict['meta.title'][lang]) || title;
     for (const b of document.querySelectorAll('[data-lang]')) b.setAttribute('aria-pressed', String(b.dataset.lang === lang));
-    try { localStorage.setItem('ll-lang', lang); } catch { /* storage may be blocked */ }
-    requestAnimationFrame(() => { fitHeader(); layoutStem(); });
-  };
-  for (const b of document.querySelectorAll('[data-lang]')) b.addEventListener('click', () => setLang(b.dataset.lang));
+    if (!save) return;
+    /* The web app reads lotus.lang, so it opens in the same language. */
+    try { localStorage.setItem('ll-lang', lang); localStorage.setItem('lotus.lang', lang); } catch (e) {}
+  }
+  for (const b of document.querySelectorAll('[data-lang]')) b.addEventListener('click', () => setLang(b.dataset.lang, true));
+  let lang = '';
+  try { lang = localStorage.getItem('ll-lang') || ''; } catch (e) {}
+  if (!lang) lang = (navigator.languages || [navigator.language]).map((l) => String(l).slice(0, 2)).find((l) => l === 'si' || l === 'ta') || 'en';
+  setLang(lang, false);
 
-  // Menu on small screens.
-  const top = document.querySelector('.top');
-  const menuBtn = document.querySelector('.menu-btn');
-  const closeMenu = () => { top.classList.remove('open'); menuBtn.setAttribute('aria-expanded', 'false'); };
-  menuBtn.addEventListener('click', () => {
-    const open = !top.classList.contains('open');
-    top.classList.toggle('open', open);
-    menuBtn.setAttribute('aria-expanded', String(open));
-  });
-  for (const a of document.querySelectorAll('#menu a')) a.addEventListener('click', closeMenu);
-  // Use the menu when the links do not fit on one row.
-  const topIn = top.querySelector('.top-in');
-  const fitHeader = () => {
-    top.classList.remove('compact');
-    const tight = innerWidth <= 1120 || topIn.scrollWidth > topIn.clientWidth + 1;
-    top.classList.toggle('compact', tight);
-    if (!tight) closeMenu();
-  };
-  addEventListener('resize', fitHeader);
-  addEventListener('keydown', (e) => { if (e.key === 'Escape' && top.classList.contains('open')) { closeMenu(); menuBtn.focus(); } });
+  const parts = [...document.querySelectorAll('[data-shot]')];
+  if (!parts.length) return;
+  const still = matchMedia('(prefers-reduced-motion: reduce)');
 
-  // The stem in "How it works": a gently curving line through each bud, drawn as you scroll.
-  const stems = document.querySelector('.stems');
-  const svg = stems.querySelector('.stem');
-  const track = svg.querySelector('.track');
-  const fill = svg.querySelector('.fill');
-  const steps = [...stems.querySelectorAll('.step')];
-  const shots = [...document.querySelectorAll('.how-side img')];
-  let length = 0;
-  let budY = [];
+  /* ---- Words arrive when their part of the page does. ---- */
+  const seen = new IntersectionObserver((list) => {
+    for (const e of list) if (e.isIntersecting) e.target.classList.add('on');
+    else if (e.boundingClientRect.top > 0) e.target.classList.remove('on');
+  }, { rootMargin: '0px 0px -42% 0px' });
+  parts.forEach((p) => seen.observe(p));
 
-  function layoutStem() {
-    const box = stems.getBoundingClientRect();
-    budY = steps.map((s) => { const b = s.querySelector('.bud').getBoundingClientRect(); return b.top - box.top + b.height * 0.55; });
-    const x = 24;
-    let d = `M${x} 0`;
-    let y0 = 0;
-    budY.forEach((y, i) => {
-      const dy = y - y0;
-      const s = i % 2 ? -1 : 1;
-      d += ` C${x + 14 * s} ${y0 + dy / 3} ${x - 14 * s} ${y0 + (2 * dy) / 3} ${x} ${y}`;
-      y0 = y;
-    });
-    track.setAttribute('d', d);
-    fill.setAttribute('d', d);
-    length = fill.getTotalLength();
-    fill.style.strokeDasharray = `${length}`;
-    update();
+  /* ---- Where in the story the page is: 0 at the top, 1 at the first step, and so on. ---- */
+  let marks = [];
+  function measure() {
+    marks = parts.map((p, i) => (i ? p.offsetTop + Math.max(0, p.offsetHeight - innerHeight) / 2 : 0));
+    const end = document.documentElement.scrollHeight - innerHeight;
+    marks[marks.length - 1] = Math.min(marks[marks.length - 1], end);
+  }
+  function story() {
+    const y = scrollY;
+    for (let i = marks.length - 1; i >= 0; i--) if (y >= marks[i]) return i + (i < marks.length - 1 ? Math.min(1, (y - marks[i]) / Math.max(1, marks[i + 1] - marks[i])) : 0);
+    return 0;
   }
 
-  let active = -1;
-  function update() {
-    const box = stems.getBoundingClientRect();
-    const line = innerHeight * 0.6 - box.top;
-    const end = budY[budY.length - 1] || 1;
-    const p = reduce.matches ? 1 : Math.max(0, Math.min(1, line / end));
-    fill.style.strokeDashoffset = `${length * (1 - p)}`;
-    let now = 0;
-    steps.forEach((s, i) => {
-      const on = reduce.matches || budY[i] <= line + 2;
-      s.classList.toggle('on', on);
-      if (budY[i] <= line + 2) now = i;
-    });
-    if (now !== active) {
-      active = now;
-      shots.forEach((img, i) => img.classList.toggle('on', i === now));
+  const navMark = document.querySelector('.nav-mark');
+  const bigMark = document.querySelector('.big-mark');
+  const last = parts.length - 1;
+  let shown = -1;
+  function draw(at) {
+    if (Math.abs(at - shown) < 0.002) return;
+    shown = at;
+    /* The small mark in the corner opens with the flower; the big one draws itself on the wall at the end. */
+    navMark.style.setProperty('--o', still.matches ? 1 : Math.min(1, 0.16 + at / 5));
+    bigMark.style.setProperty('--o', still.matches ? 1 : Math.max(0, Math.min(1, (at - (last - 0.42)) / 0.42)));
+  }
+
+  /* ---- The pond ---- */
+  const canvas = document.getElementById('pond');
+  let pond = null;
+  try { pond = window.LotusPond ? window.LotusPond(canvas) : null; } catch (e) { pond = null; }
+
+  let scale = Math.min(devicePixelRatio || 1, innerWidth < 800 ? 1.75 : 1.5);
+  let frame = 0, before = 0, clock = 0, slow = 0, count = 0, quiet = 0, size = [0, 0], eased = 0, dirty = true, busy = 0, odd = false, held = 0;
+  function fit() {
+    measure();
+    size = [canvas.clientWidth, canvas.clientHeight];
+    dirty = true;
+  }
+  function tick(ms) {
+    frame = requestAnimationFrame(tick);
+    const dt = Math.min(0.05, (ms - before) / 1000 || 0.016);
+    const gap = ms - before;
+    before = ms;
+    const at = story();
+    eased = still.matches ? at : eased + (at - eased) * (1 - Math.exp(-dt * 6));
+    if (Math.abs(at - eased) < 0.003) eased = at; else busy = ms;
+    draw(eased);
+    if (!pond || !pond.ready) return;
+    if (still.matches) {
+      /* Less motion: no sway, no ripples, one new picture per scroll. */
+      if (!dirty && Math.abs(at - quiet) < 0.001) return;
+      quiet = at; dirty = false;
+      pond.go(at, true);
+      pond.draw(3, 0.016, Math.round(size[0] * scale), Math.round(size[1] * scale));
+      return;
+    }
+    /* Nobody scrolling or touching: half the frames are plenty for swaying leaves, and kinder to the battery. */
+    if (ms - busy > 2500 && (odd = !odd)) { held += dt; return; }
+    const step = dt + held;
+    held = 0;
+    clock += step;
+    pond.go(at);
+    pond.draw(clock, step, Math.round(size[0] * scale), Math.round(size[1] * scale));
+    /* Keep it smooth: if frames run late, draw fewer pixels, then drop the live blur. */
+    if (gap > 4 && gap < 200) { slow += gap; count++; }
+    if (count === 45) {
+      const avg = slow / count;
+      if (avg > 21 && scale > 0.7) scale = Math.max(0.65, scale * 0.78);
+      else if (avg > 21) root.classList.add('lite');
+      slow = count = 0;
     }
   }
+  function play() { cancelAnimationFrame(frame); before = performance.now(); frame = requestAnimationFrame(tick); }
 
-  let ticking = false;
-  addEventListener('scroll', () => {
-    if (ticking) return;
-    ticking = true;
-    requestAnimationFrame(() => { ticking = false; update(); });
-  }, { passive: true });
-  const stemSizer = new ResizeObserver(() => layoutStem());
-  stemSizer.observe(stems);
-  reduce.addEventListener?.('change', update);
-
-  // Start in the saved language, or the browser's if it is Sinhala or Tamil.
-  let start = 'en';
-  try { start = localStorage.getItem('ll-lang') || ''; } catch { start = ''; }
-  if (!start) start = (navigator.languages || [navigator.language]).map((l) => String(l).slice(0, 2)).find((l) => l === 'si' || l === 'ta') || 'en';
-  fitHeader();
-  if (start !== 'en') setLang(start); else layoutStem();
-  if (document.fonts?.ready) document.fonts.ready.then(() => { fitHeader(); layoutStem(); });
-}
+  measure();
+  eased = story();
+  if (pond) {
+    const live = () => { fit(); pond.go(story(), true); requestAnimationFrame(() => root.classList.add('live')); };
+    if (pond.ready) live(); else pond.onready = live;
+    canvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); pond = null; root.classList.remove('live'); });
+    addEventListener('pointermove', (e) => {
+      const x = (e.clientX / innerWidth) * 2 - 1, y = 1 - (e.clientY / innerHeight) * 2;
+      if (!pond || still.matches) return;
+      busy = performance.now();
+      if (e.pointerType === 'mouse') pond.lean(x, y);
+      pond.touch(x, y);
+    }, { passive: true });
+    addEventListener('pointerdown', (e) => { if (pond && !still.matches) pond.touch((e.clientX / innerWidth) * 2 - 1, 1 - (e.clientY / innerHeight) * 2); }, { passive: true });
+  }
+  new ResizeObserver(fit).observe(document.body);
+  addEventListener('resize', fit);
+  document.addEventListener('visibilitychange', () => (document.hidden ? cancelAnimationFrame(frame) : play()));
+  fit();
+  play();
+})();

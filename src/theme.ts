@@ -1,46 +1,54 @@
-// Lotus Link design tokens: a quiet, near-white canvas with forest-sage actions.
-// Brand moments (wordmark, lotus mark) keep Marcellus and a trace of petal pink.
-// Contrast was checked for every text/background pair used here (WCAG AA).
+// Lotus Link design tokens, taken from the logo artwork: a sunlit plaster wall, sage leaves and a pink lotus.
+// Surfaces are frosted glass laid over the wall (src/components/glass.tsx); actions are deep sage.
+// Contrast was checked for every text/background pair used here (WCAG AA), over the darkest part of the wall.
 import { Platform, type TextStyle } from 'react-native';
 
 export const colors = {
-  // Canvas and surfaces
-  bg: '#F7F8F6',
-  surface: '#FFFFFF',
-  sunken: '#EEF1EE', // segmented track, pressed rows, quiet placeholders
-  pressed: '#F0F3F0',
+  // Canvas and surfaces. Surfaces are see-through, so the wall tints them like glass.
+  bg: '#F6F0E8', // the wall's average colour, also used while its picture loads
+  surface: 'rgba(255,255,255,0.64)',
+  solid: '#FCFAF6', // for people who turn transparency off, and for Android sheets
+  sunken: 'rgba(92,100,72,0.11)', // segmented track, quiet placeholders
+  pressed: 'rgba(92,100,72,0.09)',
+  rim: 'rgba(255,255,255,0.92)', // the bright edge of a pane of glass
 
   // Text
-  ink: '#18211C',
-  inkSoft: '#53605A',
-  muted: '#626D66',
-  placeholder: '#6B746E',
+  ink: '#23271F',
+  inkSoft: '#474E40',
+  muted: '#505848',
+  placeholder: '#5D6455',
 
   // Lines
-  line: '#E1E6E1', // decorative hairlines
-  control: '#818B84', // essential field and switch boundaries (3:1)
+  line: 'rgba(74,90,66,0.16)', // decorative hairlines
+  control: '#7F8775', // essential field and switch boundaries (3:1)
+  quietBorder: 'rgba(74,90,66,0.26)',
 
   // Actions
-  primary: '#315C46',
-  primaryPressed: '#234C39',
-  primarySoft: '#E9F2EB',
+  primary: '#4A5A42',
+  primaryPressed: '#3A4834',
+  primarySoft: 'rgba(124,136,101,0.20)',
+  sageGlass: 'rgba(234,240,226,0.80)', // a sage-tinted pane
+  primarySoftPressed: 'rgba(124,136,101,0.32)',
+  onPrimarySoft: '#E6EADF', // quiet text on a primary surface
 
   // Status
-  ok: '#315C46',
-  okSoft: '#E9F2EB',
-  danger: '#A72F30',
-  dangerSoft: '#FDECEA',
-  warn: '#925019',
-  warnSoft: '#FFF2DB',
-  info: '#2E5677',
-  infoSoft: '#E8EFF5',
+  ok: '#3F5A3B',
+  okSoft: 'rgba(124,150,104,0.22)',
+  danger: '#9E2F2C',
+  dangerSoft: 'rgba(252,226,221,0.88)',
+  dangerSoftPressed: 'rgba(247,208,202,0.95)',
+  warn: '#844712',
+  warnSoft: 'rgba(255,238,208,0.88)',
+  info: '#2F5268',
+  infoSoft: 'rgba(224,235,240,0.82)',
 
-  // Brand moments only
-  petal: '#E8A39C',
-  rose: '#9E4A43',
-  roseSoft: '#FBEDEA',
+  // Logo colours
+  sage: '#7C8065',
+  petal: '#E3AAA1',
+  rose: '#96463F',
+  roseSoft: 'rgba(250,227,222,0.88)',
 
-  star: '#B7791F',
+  star: '#A86C14',
   white: '#FFFFFF',
 };
 
@@ -55,14 +63,14 @@ export const fonts = {
   medium: { ...system, fontWeight: '500' } as TextStyle,
   semibold: { ...system, fontWeight: '600' } as TextStyle,
   bold: { ...system, fontWeight: '700' } as TextStyle,
-  /** Lotus Link wordmark only. */
-  wordmark: { fontFamily: 'Marcellus_400Regular', fontWeight: '400' } as TextStyle,
+  /** The logo's serif: the wordmark and page titles. */
+  wordmark: { fontFamily: 'GildaDisplay_400Regular', fontWeight: '400' } as TextStyle,
 };
 
 /** Tabular figures for times, money and counts. */
 export const tabular: TextStyle = { fontVariant: ['tabular-nums'] };
 
-export const radius = { sm: 10, md: 14, lg: 18, pill: 999 };
+export const radius = { sm: 12, md: 16, lg: 24, xl: 32, pill: 999 };
 
 /** 4-unit rhythm. */
 export const space = { xs: 4, sm: 8, md: 12, lg: 16, xl: 24, xxl: 28 };
@@ -70,17 +78,28 @@ export const space = { xs: 4, sm: 8, md: 12, lg: 16, xl: 24, xxl: 28 };
 /** Readable column on tablets and wide web. */
 export const maxContentWidth = 680;
 
-/** Elevation is reserved for overlays (sheets, menus). */
-export const overlayShadow = Platform.select({
-  web: { boxShadow: '0 -8px 32px rgba(24, 33, 28, 0.14)' } as object,
-  default: { shadowColor: '#18211C', shadowOpacity: 0.14, shadowRadius: 24, shadowOffset: { width: 0, height: -8 }, elevation: 12 },
-})!;
+/** Soft shadows (React Native draws these itself on every platform, outside the pane only). */
+export const shadow = {
+  /** Cards and groups resting on the wall. */
+  card: '0px 10px 30px rgba(86,70,52,0.07), 0px 1px 2px rgba(86,70,52,0.05)',
+  /** Floating glass: tab bar, footers, header buttons. */
+  float: '0px 12px 36px rgba(70,58,42,0.16), 0px 2px 6px rgba(70,58,42,0.07)',
+  sheet: '0px -12px 48px rgba(50,42,32,0.20)',
+  /** The light that catches the top edge of a filled button. */
+  button: 'inset 0px 1px 0px rgba(255,255,255,0.28), 0px 6px 16px rgba(74,90,66,0.24)',
+};
+
+/** Movement: one spring for things that follow a finger, one for things that slide. */
+export const spring = {
+  press: { mass: 0.5, damping: 14, stiffness: 320 },
+  slide: { mass: 0.8, damping: 20, stiffness: 240 },
+};
 
 /** Quiet initials avatars, picked from the name. */
 export const avatarTints: [string, string][] = [
-  ['#E9F2EB', '#315C46'],
-  ['#FBEDEA', '#9E4A43'],
-  ['#E8EFF5', '#2E5677'],
-  ['#FFF2DB', '#7A4413'],
-  ['#EEF1EE', '#3F4B44'],
+  ['#DFE5D6', '#42523B'],
+  ['#F8DDD7', '#8E4039'],
+  ['#DCE6EA', '#2F5268'],
+  ['#F6E6CB', '#764010'],
+  ['#E6E2D8', '#4B4A3C'],
 ];

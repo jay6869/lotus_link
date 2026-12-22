@@ -85,7 +85,7 @@ async function makeChannel() {
     // eslint-disable-next-line import/namespace
     importance: Notifications.AndroidImportance.HIGH,
     vibrationPattern: [0, 250, 250, 250],
-    lightColor: '#315C46',
+    lightColor: '#7C8065',
   });
 }
 

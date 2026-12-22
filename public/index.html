@@ -1,0 +1,145 @@
+<!doctype html>
+<html lang="%LANG_ISO_CODE%">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, shrink-to-fit=no, viewport-fit=cover" />
+    <meta name="theme-color" content="#F6F0E8" />
+    <title>%WEB_TITLE%</title>
+    <style id="expo-reset">
+      html,
+      body {
+        height: 100%;
+        background: #f6f0e8;
+      }
+      /* The app scrolls inside its own views. */
+      body {
+        margin: 0;
+        overflow: hidden;
+        overscroll-behavior: none;
+        -webkit-tap-highlight-color: transparent;
+        -webkit-font-smoothing: antialiased;
+      }
+      #root {
+        display: flex;
+        height: 100%;
+        flex: 1;
+      }
+    </style>
+    <style>
+      /* Opening animation: the lotus unfolds into the logo while the app downloads.
+         Transform and opacity only, so it stays smooth while the scripts are being read.
+         The phone app has the same one in src/components/launch.tsx. */
+      #lotus {
+        position: fixed;
+        inset: 0;
+        z-index: 10;
+        display: grid;
+        place-items: center;
+        background: radial-gradient(120% 80% at 25% 15%, #fffdf9 0%, #f8f2ea 45%, #ecdfd2 100%);
+        transition: opacity 0.42s ease-out;
+      }
+      #lotus.out {
+        opacity: 0;
+        pointer-events: none;
+      }
+      #lotus .mark {
+        position: relative;
+        width: 200px;
+        height: 178px;
+        transition: transform 0.42s ease-out;
+        animation: breathe 2.6s 1.7s ease-in-out infinite alternate;
+      }
+      #lotus svg {
+        position: absolute;
+        inset: 0;
+        width: 100%;
+        height: 100%;
+        fill: #e3aaa1;
+        transform-origin: 50% 77.9%;
+      }
+      #lotus .petal {
+        will-change: transform, opacity;
+        animation: open 0.95s cubic-bezier(0.22, 0.8, 0.24, 1) both;
+      }
+      #lotus .inner { --turn: 26deg; --grow: 0.82; animation-delay: 0.12s; }
+      #lotus .inner.r { --turn: -26deg; }
+      #lotus .outer { --turn: 52deg; --grow: 0.7; animation-delay: 0.32s; }
+      #lotus .outer.r { --turn: -52deg; }
+      #lotus .leaf { --turn: 24deg; --grow: 0.3; fill: #7c8065; animation-delay: 0.58s; }
+      #lotus .leaf.r { --turn: -24deg; }
+      #lotus .arch { fill: none; stroke: #7c8065; stroke-width: 6.19; }
+      #lotus .arch path { stroke-dasharray: 1.01 1.01; animation: draw 1.1s 0.42s cubic-bezier(0.4, 0.1, 0.2, 1) both; }
+      #lotus .cross { fill: #7c8065; transform-origin: 50% 23.2%; animation: pop 0.45s 1.15s cubic-bezier(0.3, 1.5, 0.5, 1) both; }
+      #lotus p {
+        position: absolute;
+        left: 24px;
+        right: 24px;
+        bottom: 12%;
+        margin: 0;
+        text-align: center;
+        font: 15px/1.5 system-ui, sans-serif;
+        color: #474e40;
+      }
+      @keyframes open {
+        0% { opacity: 0; transform: rotate(var(--turn)) scale(var(--grow)); }
+        25% { opacity: 1; }
+        100% { opacity: 1; transform: none; }
+      }
+      @keyframes draw { from { stroke-dashoffset: 1.01; } to { stroke-dashoffset: 0; } }
+      @keyframes pop { from { opacity: 0; transform: scale(0.5); } to { opacity: 1; transform: none; } }
+      @keyframes breathe { to { transform: scale(0.95); } }
+      @media (prefers-reduced-motion: reduce) {
+        #lotus *, #lotus { animation: none !important; transition: none; }
+      }
+    </style>
+  </head>
+
+  <body>
+    <noscript>You need to enable JavaScript to run this app.</noscript>
+    <div id="root"></div>
+    <div id="lotus" role="progressbar" aria-label="Lotus Link">
+      <div class="mark" aria-hidden="true">
+        <svg class="arch" viewBox="0 0 512 456"><path pathLength="1" d="M91.87 439.64A239.67 245.01 0 1 1 420.13 439.64" /></svg>
+        <svg class="cross" viewBox="0 0 512 456"><path d="M246.57 74.51h18.86v21.75h21.75v18.86h-21.75v21.75h-18.86v-21.75h-21.75v-18.86h21.75Z" /></svg>
+        <svg class="petal leaf" viewBox="0 0 512 456"><path d="M60.11 343.1C74.21 332.23 91.7 332.34 101.42 333.56C130.21 337.17 148.59 353.6 169.31 370.11C190.37 386.88 216.95 395.61 242.48 379.1C231.84 402.87 206.94 413.58 183.54 413.05C154.69 412.41 132.62 400.92 110.25 376.51C97.65 362.76 80.61 343.47 60.11 343.1Z" /></svg>
+        <svg class="petal leaf r" viewBox="0 0 512 456"><path d="M451.89 343.1C437.79 332.23 420.3 332.34 410.58 333.56C381.79 337.17 363.41 353.6 342.69 370.11C321.63 386.88 295.05 395.61 269.52 379.1C280.16 402.87 305.06 413.58 328.46 413.05C357.31 412.41 379.38 400.92 401.75 376.51C414.35 362.76 431.39 343.47 451.89 343.1Z" /></svg>
+        <svg class="petal outer" viewBox="0 0 512 456"><path d="M86.68 261.24C127.96 251.09 150.9 272.8 168.04 298.97C180.81 318.47 203.23 345.65 240.46 356.65C199.34 372.3 156 352.88 137.19 335.2C115.21 314.55 104.65 288.45 86.68 261.24Z" /></svg>
+        <svg class="petal outer r" viewBox="0 0 512 456"><path d="M425.32 261.24C384.04 251.09 361.1 272.8 343.96 298.97C331.19 318.47 308.77 345.65 271.54 356.65C312.66 372.3 356 352.88 374.81 335.2C396.79 314.55 407.35 288.45 425.32 261.24Z" /></svg>
+        <svg class="petal inner" viewBox="0 0 512 456"><path d="M151.91 193.53C170.65 195.95 194.02 204.79 208.14 221.58C190.39 259.21 194.28 308.27 223.48 340.38C182.39 319.36 175.01 284.89 149.72 264.24C145.01 244.86 145.32 214.32 151.91 193.53Z" /></svg>
+        <svg class="petal inner r" viewBox="0 0 512 456"><path d="M360.09 193.53C341.35 195.95 317.98 204.79 303.86 221.58C321.61 259.21 317.72 308.27 288.52 340.38C329.61 319.36 336.99 284.89 362.28 264.24C366.99 244.86 366.68 214.32 360.09 193.53Z" /></svg>
+        <svg class="bud" viewBox="0 0 512 456"><path d="M256 169.64C231.47 189.76 205.87 229.37 205.87 271.07C205.87 310.07 226.75 341.48 256 355.2C285.25 341.48 306.13 310.07 306.13 271.07C306.13 229.37 280.53 189.76 256 169.64Z" /></svg>
+      </div>
+    </div>
+    <script>
+      (function () {
+        var page = document.getElementById('lotus');
+        var seen = false;
+        try {
+          seen = sessionStorage.getItem('lotus.opened') === '1';
+          sessionStorage.setItem('lotus.opened', '1');
+        } catch (e) {}
+        var still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+        // The first visit sees the flower open; a refresh goes straight in as soon as the app is ready.
+        var least = seen || still ? 0 : 1650;
+        var slow = setTimeout(function () {
+          var lang = null;
+          try { lang = localStorage.getItem('lotus.lang'); } catch (e) {}
+          var p = document.createElement('p');
+          p.textContent =
+            lang === 'si' ? 'තවම පූරණය වෙමින් පවතී. ඔබේ සම්බන්ධතාවය පරීක්ෂා කර පිටුව නැවුම් කරන්න.'
+            : lang === 'ta' ? 'இன்னும் ஏற்றப்படுகிறது. உங்கள் இணைப்பைச் சரிபார்த்து பக்கத்தைப் புதுப்பிக்கவும்.'
+            : 'Still loading. Check your connection, then refresh the page.';
+          page.appendChild(p);
+        }, 15000);
+        window.lotusReady = function () {
+          window.lotusReady = function () {};
+          clearTimeout(slow);
+          setTimeout(function () {
+            page.className = 'out';
+            setTimeout(function () { page.remove(); }, 460);
+          }, Math.max(0, least - performance.now()));
+        };
+      })();
+    </script>
+  </body>
+</html>

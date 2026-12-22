@@ -1,10 +1,13 @@
-import { Marcellus_400Regular } from '@expo-google-fonts/marcellus';
+import { GildaDisplay_400Regular } from '@expo-google-fonts/gilda-display';
 import { useFonts } from 'expo-font';
 import { Stack, router, useSegments } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect } from 'react';
+import { Platform } from 'react-native';
 
+import { Launch } from '@/components/launch';
+import { HeaderButton } from '@/components/ui';
 import { AuthProvider, useAuth } from '@/lib/auth';
 import { tr, useLang } from '@/lib/i18n';
 import { usePushTaps } from '@/lib/push';
@@ -33,16 +36,18 @@ function PushTaps() {
   return null;
 }
 
+/** The opening animation stays until the app knows who is signed in. */
+function Opening() {
+  const { loading } = useAuth();
+  return <Launch ready={!loading} />;
+}
+
 export default function RootLayout() {
   // A new language remounts the screens so every text is read again.
   const lang = useLang();
-  // Everyday text uses the phone's own font. Marcellus is only for the wordmark;
-  // if it fails to load, the app still starts (the wordmark falls back to the system font).
-  const [loaded, failed] = useFonts({ Marcellus_400Regular });
-
-  useEffect(() => {
-    if (loaded || failed) SplashScreen.hideAsync().catch(() => {});
-  }, [loaded, failed]);
+  // Everyday text uses the phone's own font. Gilda Display (the logo's lettering) is for the wordmark and titles;
+  // if it fails to load, the app still starts with the system font.
+  const [loaded, failed] = useFonts({ GildaDisplay_400Regular });
 
   if (!loaded && !failed) return null;
 
@@ -55,9 +60,12 @@ export default function RootLayout() {
         <Stack
           key={lang}
           screenOptions={{
-            headerStyle: { backgroundColor: colors.bg },
+            // No header bar: the title and round glass buttons float over the page (iOS 26 draws them as Liquid Glass).
+            headerTransparent: true,
             headerShadowVisible: false,
             headerTintColor: colors.primary,
+            headerTitleAlign: 'center',
+            headerLeft: Platform.OS === 'web' ? (p) => (p.canGoBack ? <HeaderButton name="chevron-back" label="Back" onPress={() => router.back()} /> : null) : undefined,
             headerTitleStyle: { color: colors.ink, ...(fonts.semibold as object), fontSize: 17 },
             headerBackButtonDisplayMode: 'minimal',
             contentStyle: { backgroundColor: colors.bg },
@@ -81,6 +89,7 @@ export default function RootLayout() {
           <Stack.Screen name="admin/index" options={{ title: tr('Reviewer dashboard') }} />
           <Stack.Screen name="admin/[id]" options={{ title: tr('Application') }} />
         </Stack>
+        <Opening />
       </UnreadProvider>
     </AuthProvider>
   );
