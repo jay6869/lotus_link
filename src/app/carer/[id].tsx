@@ -1,10 +1,10 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
-import { View } from 'react-native';
+import { useWindowDimensions, View } from 'react-native';
 
 import { ServiceTags, returning } from '@/components/care-cards';
-import { Avatar, Banner, Button, EmptyState, ErrorState, Figures, Group, IconButton, KeyValue, Loading, notify, Pill, Row, Screen, Section, Stars, T } from '@/components/ui';
+import { Avatar, Banner, Button, EmptyState, ErrorState, Figures, Group, IconButton, KeyValue, Loading, NameTitle, notify, Pill, Row, Screen, Section, Stars, T } from '@/components/ui';
 import { useAuth } from '@/lib/auth';
 import { LANGUAGES, LEVEL_TEXT, firstName, labelOf, placeText, plural, rateText, timeAgo, typeInfo, type ProviderReview, type SearchProvider } from '@/lib/care';
 import { setSaved } from '@/lib/favourites';
@@ -23,6 +23,7 @@ const BADGE_ICONS: Record<string, React.ComponentProps<typeof Ionicons>['name']>
 
 export default function CarerProfile() {
   const { id } = useLocalSearchParams<{ id: string }>();
+  const avatar = useWindowDimensions().width < 360 ? 64 : 80;
   const { profile } = useAuth();
   const [allReviews, setAllReviews] = useState(false);
   const { data, setData, error, reload } = useData<{ c: SearchProvider | null; reviews: ProviderReview[]; busyCanAnswer: boolean }>(
@@ -104,11 +105,9 @@ export default function CarerProfile() {
       ) : null}
 
       <Row gap={16} style={{ alignItems: 'center' }}>
-        <Avatar name={c.full_name} url={c.avatar_url} size={80} verified={c.badges.includes('ID verified')} />
+        <Avatar name={c.full_name} url={c.avatar_url} size={avatar} verified={c.badges.includes('ID verified')} />
         <View style={{ flex: 1, gap: 4 }}>
-          <T v="h1" header>
-            {c.full_name}
-          </T>
+          <NameTitle beside={avatar + 16}>{c.full_name}</NameTitle>
           <T v="small">{c.types.map((t) => typeInfo(t).title).join(' · ')}</T>
         </View>
       </Row>

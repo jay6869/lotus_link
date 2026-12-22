@@ -3,7 +3,7 @@ import { useState } from 'react';
 import { View } from 'react-native';
 
 import { ServiceTags } from '@/components/care-cards';
-import { Avatar, Banner, Button, Chips, EmptyState, ErrorState, ErrorText, Field, Group, KeyValue, Loading, Row, Screen, Section, Segmented, T, TextLink, toggleIn } from '@/components/ui';
+import { Avatar, Banner, Button, Chips, EmptyState, ErrorState, ErrorText, Field, Group, KeyValue, Loading, NameTitle, Row, Screen, Section, Segmented, T, TextLink, toggleIn } from '@/components/ui';
 import {
   BUDGET_UNITS,
   START_TIMES,
@@ -164,9 +164,7 @@ function Form({ data }: { data: Data }) {
       <Row gap={14}>
         <Avatar name={carer.full_name} url={carer.avatar_url} size={64} verified />
         <View style={{ flex: 1, gap: 2 }}>
-          <T v="h1" header>
-            {`Book ${name} again`}
-          </T>
+          <NameTitle beside={64 + 14}>{`Book ${name} again`}</NameTitle>
           <T v="small">{typeInfo(req.provider_type).title}</T>
         </View>
       </Row>

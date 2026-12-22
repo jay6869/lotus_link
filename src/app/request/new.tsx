@@ -4,6 +4,7 @@ import { View } from 'react-native';
 
 import { LocationPicker, type Place } from '@/components/location-picker';
 import {
+  BackNext,
   Avatar,
   Banner,
   Button,
@@ -438,20 +439,13 @@ function RequestForm({
       footer={
         <>
           <ErrorText text={err} />
-          <Row gap={12}>
-            {step > 0 ? (
-              <View style={{ flex: 1 }}>
-                <Button title="Back" kind="secondary" onPress={() => go(step - 1)} accessibilityLabel={`Back to step ${step}`} />
-              </View>
-            ) : null}
-            <View style={{ flex: 2 }}>
-              {last ? (
-                <Button title={submitTitle} icon={editing ? 'checkmark' : 'paper-plane-outline'} onPress={submit} loading={busy} />
-              ) : (
-                <Button title="Next" icon="arrow-forward" onPress={next} accessibilityLabel={`Next, step ${step + 2} of ${STEPS.length}`} />
-              )}
-            </View>
-          </Row>
+          <BackNext back={step > 0 ? <Button title="Back" kind="secondary" onPress={() => go(step - 1)} accessibilityLabel={`Back to step ${step}`} /> : null}>
+            {last ? (
+              <Button title={submitTitle} icon={editing ? 'checkmark' : 'paper-plane-outline'} onPress={submit} loading={busy} />
+            ) : (
+              <Button title="Next" icon="arrow-forward" onPress={next} accessibilityLabel={`Next, step ${step + 2} of ${STEPS.length}`} />
+            )}
+          </BackNext>
         </>
       }>
       {editing ? <Stack.Screen options={{ title: tr('Edit request') }} /> : null}

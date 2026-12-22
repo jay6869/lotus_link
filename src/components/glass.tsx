@@ -119,9 +119,10 @@ export function edgeMask(top: Edge, bottom: Edge): ViewStyle | null {
 
 export function EdgeFade({ edge, side = 'top' }: { edge: Edge; side?: 'top' | 'bottom' }) {
   if (Platform.OS === 'web' || !edge || edge.end <= 0) return null;
-  const wall = side === 'top' ? '250,245,239' : '236,229,217';
+  // The wall's own colours, from the edge of the screen inwards.
+  const [first, then] = side === 'top' ? ['250,245,239', '250,245,239'] : ['211,210,192', '225,218,204'];
   const until = Math.min(0.92, Math.max(0, edge.solid / edge.end));
-  const stops = [`rgba(${wall},0.985)`, `rgba(${wall},0.96)`, `rgba(${wall},0)`] as const;
+  const stops = [`rgba(${first},0.985)`, `rgba(${then},0.96)`, `rgba(${then},0)`] as const;
   return (
     <LinearGradient
       pointerEvents="none"

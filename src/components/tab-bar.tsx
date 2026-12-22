@@ -111,12 +111,15 @@ export function TabBar({ state, descriptors, emitter, navigateToTab, hidden }: B
   return (
     <View style={styles.wrap} pointerEvents="box-none">
       <EdgeFade side="bottom" edge={bottomEdge(bottom, height)} />
-      <Glass radius={height / 2} style={[styles.bar, { height, marginBottom: bottom }]}>
-        <View style={{ flex: 1, flexDirection: 'row' }} accessibilityRole="tablist" onLayout={(e) => setInner(e.nativeEvent.layout.width)}>
-          <SlidingThumb index={at} count={routes.length} width={inner} style={[styles.thumb, { borderRadius: height / 2 - PAD }]} />
-          {items}
-        </View>
-      </Glass>
+      {/* It takes the presses right around the bar too, so nothing the page hides there is pressed by mistake. */}
+      <View testID="tab-bar" style={[styles.around, { paddingBottom: bottom }]}>
+        <Glass radius={height / 2} style={[styles.bar, { height }]}>
+          <View style={{ flex: 1, flexDirection: 'row' }} accessibilityRole="tablist" onLayout={(e) => setInner(e.nativeEvent.layout.width)}>
+            <SlidingThumb index={at} count={routes.length} width={inner} style={[styles.thumb, { borderRadius: height / 2 - PAD }]} />
+            {items}
+          </View>
+        </Glass>
+      </View>
     </View>
   );
 }
@@ -133,8 +136,9 @@ function SideThumb({ index }: { index: number }) {
 }
 
 const styles = StyleSheet.create({
-  wrap: { position: 'absolute', left: 0, right: 0, bottom: 0, alignItems: 'center', paddingHorizontal: space.lg },
-  bar: { width: '100%', maxWidth: 480, padding: PAD },
+  wrap: { position: 'absolute', left: 0, right: 0, bottom: 0, alignItems: 'center' },
+  around: { width: '100%', maxWidth: 480 + 2 * space.lg, paddingHorizontal: space.lg },
+  bar: { padding: PAD },
   item: { flex: 1, minWidth: 0 },
   press: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 2, paddingHorizontal: 2 },
   icon: { width: 30, height: 26, alignItems: 'center', justifyContent: 'center' },

@@ -40,7 +40,7 @@ import type { useAvailability } from '@/lib/availability';
 import { useOnce } from '@/lib/double-press';
 import { tr, trf } from '@/lib/i18n';
 import { saidNo } from '@/lib/visits';
-import { Avatar, Button, IconButton, Pill, Row, Stars, T, Toggle, UrgentLabel, type IconName } from './ui';
+import { Avatar, Button, IconButton, NameTitle, Pill, Row, Stars, T, Toggle, UrgentLabel, type IconName } from './ui';
 
 /** Title block for tab roots (they have no navigation header). */
 export function TabHeader({ title, subtitle, right }: { title: string; subtitle?: string; right?: ReactNode }) {
@@ -48,9 +48,14 @@ export function TabHeader({ title, subtitle, right }: { title: string; subtitle?
     <Row style={{ justifyContent: 'space-between', alignItems: 'flex-start' }} gap={space.md}>
       <View style={{ flex: 1, gap: 2 }}>
         {subtitle ? <T v="small" color={colors.muted}>{subtitle}</T> : null}
-        <T v="title" header>
-          {title}
-        </T>
+        {/* With a greeting above it, the title is someone's name. */}
+        {subtitle ? (
+          <NameTitle beside={right ? 44 + space.md : 0}>{title}</NameTitle>
+        ) : (
+          <T v="title" header>
+            {title}
+          </T>
+        )}
       </View>
       {right ? <Row gap={4}>{right}</Row> : null}
     </Row>

@@ -7,7 +7,7 @@ import { Pressable, View, type TextInput } from 'react-native';
 import { statusCopy } from '@/components/application-status';
 import { ServiceTags } from '@/components/care-cards';
 import { LocationPicker, type Place } from '@/components/location-picker';
-import { Banner, Button, Card, ChoiceCard, Chips, confirm, ErrorState, ErrorText, Field, Group, KeyValue, Loading, notify, Pill, Row, Screen, Section, StepHeader, T, Toggle, toggleIn, useReveal } from '@/components/ui';
+import { BackNext, Banner, Button, Card, Chips, ChoiceCard, confirm, ErrorState, ErrorText, Field, Group, KeyValue, Loading, notify, Pill, Row, Screen, Section, StepHeader, T, Toggle, toggleIn, useReveal } from '@/components/ui';
 import { colors } from '@/theme';
 import { stateProps } from '@/lib/a11y';
 import { useAuth } from '@/lib/auth';
@@ -384,9 +384,9 @@ function ApplicationForm({ uid, a, reload, only, onDone }: { uid: string; a: App
       footer={
         <>
           <ErrorText text={err} />
-          <Row gap={12}>
-            {only != null || step > 0 ? (
-              <View style={{ flex: 1 }}>
+          <BackNext
+            back={
+              only != null || step > 0 ? (
                 <Button
                   title={only != null && step <= 1 ? 'Cancel' : 'Back'}
                   kind="secondary"
@@ -396,18 +396,16 @@ function ApplicationForm({ uid, a, reload, only, onDone }: { uid: string; a: App
                   }}
                   accessibilityLabel={only == null ? `Back to step ${step}` : undefined}
                 />
-              </View>
-            ) : null}
-            <View style={{ flex: 2 }}>
-              {only != null ? (
-                <Button title={step <= 1 ? 'Save' : 'Done'} icon="checkmark" onPress={next} loading={busy} />
-              ) : step < STEPS.length - 1 ? (
-                <Button title={step > 1 ? 'Next' : 'Save and continue'} icon="arrow-forward" onPress={next} loading={busy} />
-              ) : (
-                <Button title="Send application" icon="paper-plane-outline" onPress={submit} loading={busy} disabled={!complete} />
-              )}
-            </View>
-          </Row>
+              ) : null
+            }>
+            {only != null ? (
+              <Button title={step <= 1 ? 'Save' : 'Done'} icon="checkmark" onPress={next} loading={busy} />
+            ) : step < STEPS.length - 1 ? (
+              <Button title={step > 1 ? 'Next' : 'Save and continue'} icon="arrow-forward" onPress={next} loading={busy} />
+            ) : (
+              <Button title="Send application" icon="paper-plane-outline" onPress={submit} loading={busy} disabled={!complete} />
+            )}
+          </BackNext>
         </>
       }>
       {only != null ? (
@@ -460,8 +458,8 @@ function ApplicationForm({ uid, a, reload, only, onDone }: { uid: string; a: App
               onChangeText={typeNic}
               autoCapitalize="characters"
               autoCorrect={false}
-              placeholder="199012345678 or 901234567V"
-              hint="Families never see your NIC."
+              placeholder="199012345678"
+              hint="12 digits, or 9 digits and a V. Families never see it."
               error={errors.nic}
             />
           </View>
@@ -688,7 +686,7 @@ function ApplicationForm({ uid, a, reload, only, onDone }: { uid: string; a: App
             </View>
             {qualDocs.length ? (
               <View style={{ padding: 16 }}>
-                <KeyValue icon="school-outline" k="Qualifications" v={qualDocs.map((d) => catalogue.find((q) => q.code === d.qualification_code)?.name ?? 'Certificate').join(', ')} />
+                <KeyValue icon="school-outline" k="Qualifications" v={qualDocs.map((d) => catalogue.find((q) => q.code === d.qualification_code)?.name ?? 'Certificate').map(tr).join(', ')} />
               </View>
             ) : null}
           </Group>
@@ -994,8 +992,8 @@ function AddQualification({
       </Group>
       {q ? (
         <>
-          <T v="caption">Issued by: {q.issuer}</T>
-          <Field label="Institute (optional)" value={v.institution} onChangeText={(institution) => onChange({ ...v, institution })} maxLength={100} placeholder="For example Lanka Hospitals Academy" />
+          {q.code === 'other' ? null : <T v="caption">Issued by: {q.issuer}</T>}
+          <Field label="Institute (optional)" value={v.institution} onChangeText={(institution) => onChange({ ...v, institution })} maxLength={100} placeholder="For example Lanka Hospitals" />
           <Row wrap gap={12} style={{ alignItems: 'flex-start' }}>
             <View style={{ width: 140 }}>
               <Field
@@ -1007,7 +1005,7 @@ function AddQualification({
                 }}
                 keyboardType="number-pad"
                 maxLength={4}
-                placeholder={`For example ${thisYear - 3}`}
+                placeholder={String(thisYear - 3)}
                 error={errors.year}
               />
             </View>
@@ -1138,7 +1136,7 @@ function AddReference({
         {refs.length < 2 ? 'Add a reference' : 'Add another reference (optional)'}
       </T>
       <Field label="Name" value={v.name} onChangeText={type('name')} maxLength={80} error={errors.name} />
-      <Field label="How they know you" value={v.relationship} onChangeText={type('relationship')} maxLength={120} placeholder="For example ward sister at Asiri Hospital" error={errors.relationship} />
+      <Field label="How they know you" value={v.relationship} onChangeText={type('relationship')} maxLength={120} placeholder="For example ward sister" error={errors.relationship} />
       <Field label="Phone" icon="call-outline" value={v.phone} onChangeText={type('phone')} keyboardType="phone-pad" maxLength={20} placeholder="077 123 4567" error={errors.phone} onSubmitEditing={add} />
       <ErrorText text={err} />
       <Button title="Add reference" icon="person-add-outline" kind="secondary" size="md" onPress={add} loading={busy} />

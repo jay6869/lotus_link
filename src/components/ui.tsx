@@ -144,6 +144,25 @@ export function T({
   );
 }
 
+/**
+ * A title that is, or holds, someone's name. On a narrow phone a long name gets smaller letters,
+ * so it never breaks in the middle. `beside` is the width of what stands next to it, gap included.
+ */
+export function NameTitle({ children, beside }: { children: string; beside: number }) {
+  const { width } = useWindowDimensions();
+  const side = useSide();
+  const base = currentLang() === 'en' ? variants.h1.fontSize! : scriptTitle.fontSize!;
+  const longest = Math.max(1, ...children.split(/\s+/).map((w) => w.length));
+  // Letters are at most this wide on average, compared with their size.
+  const fits = Math.floor((Math.min(width, maxContentWidth) - 2 * side - beside) / (longest * 0.62));
+  const size = Math.max(20, Math.min(base, fits));
+  return (
+    <T v="h1" header style={size < base ? { fontSize: size, lineHeight: size + 7 } : null}>
+      {children}
+    </T>
+  );
+}
+
 // ---------------------------------------------------------------------------
 // Layout
 // ---------------------------------------------------------------------------
@@ -224,8 +243,21 @@ function useTop(own?: boolean) {
  * There is nothing to fade under when a browser gives the page no status bar and there is no header.
  */
 export const topEdge = (top: number): Edge => (top > 28 ? { solid: top - 12, end: top + 6 } : null);
-/** Under a floating footer or box: nothing shows below it, and the page comes back behind its upper half. */
+/** Under a floating pane of glass: nothing shows below it, and the page comes back behind its upper half. */
 export const bottomEdge = (gap: number, height: number): Edge => ({ solid: gap + height * 0.35, end: gap + height * 0.85 });
+
+/** Below this width (small phones, or a phone set to large text) words get the room that is otherwise left empty. */
+const NARROW = 380;
+/** From this size on (tablets and computers) a page's buttons follow its content instead of staying at the bottom of the window. */
+const ROOMY = { width: 700, height: 500 };
+/** The space between the end of a page and its buttons. A page that goes on below them fades out over the same distance. */
+const BEFORE_ACTIONS = 36;
+
+/** Remembers how tall something is. A browser reports 0 for a page that waits behind another one; that is not its size. */
+const sized = (keep: (height: number) => void) => (e: LayoutChangeEvent) => {
+  const h = Math.ceil(e.nativeEvent.layout.height);
+  if (h > 0) keep(h);
+};
 
 /** Web pages slide in gently; phones use the system's own screen transition. */
 function PageIn({ children, still }: { children: ReactNode; still?: boolean }) {
@@ -253,7 +285,11 @@ export function Screen({
   scroll?: boolean;
   refreshing?: boolean;
   onRefresh?: () => void;
-  /** Persistent actions pinned to the bottom (Back/Next, Send). */
+  /**
+   * The buttons this page ends with (Back/Next, Send), in line with its cards. A phone keeps them at the
+   * bottom, in reach of the thumb. With more room they come right after the content, and stay at the
+   * bottom of the window only while the page is longer than that.
+   */
   footer?: ReactNode;
   /** A tab root: owns the top inset; the tab bar owns the bottom. */
   tab?: boolean;
@@ -267,52 +303,63 @@ export function Screen({
   headerless?: boolean;
 }) {
   const insets = useSafeAreaInsets();
+  const { width, height } = useWindowDimensions();
   const side = useSide();
   const kb = useKeyboardShown();
   const top = useTop(tab || headerless);
   const tabSpace = useContext(TabBarSpace);
-  const [footerHeight, setFooterHeight] = useState(76);
-  const footerGap = kb ? space.sm : Math.max(insets.bottom, space.md);
+  const roomy = width >= ROOMY.width && height >= ROOMY.height;
+  const [footerHeight, setFooterHeight] = useState(52);
+  /** How tall the window is for this page, and where its content ends. */
+  const [room, setRoom] = useState(0);
+  const [contentEnd, setContentEnd] = useState(0);
+  const footerGap = kb ? space.sm : Math.max(insets.bottom, roomy ? space.xl : space.lg);
+  const footerTop = footerGap + footerHeight;
+  const known = room > 0 && contentEnd > 0;
+  const follows = roomy && known && contentEnd + BEFORE_ACTIONS + footerTop <= room;
   const above = topEdge(top);
-  const below = footer ? bottomEdge(footerGap, footerHeight) : tab && tabSpace ? bottomEdge(tabSpace * 0.15, tabSpace * 0.85) : null;
-  const content: StyleProp<ViewStyle> = [
-    s.column,
-    {
-      paddingHorizontal: padded ? side : 0,
-      paddingTop: top + (tab ? 8 : space.sm),
-      paddingBottom: footer ? footerHeight + footerGap + space.xl : tab ? tabSpace + space.xl : insets.bottom + space.xl,
-      gap,
-    },
-  ];
+  const below = footer ? (follows ? null : { solid: footerTop, end: footerTop + BEFORE_ACTIONS }) : tab && tabSpace ? bottomEdge(tabSpace * 0.15, tabSpace * 0.85) : null;
+  const inside: StyleProp<ViewStyle> = [s.column, { paddingHorizontal: padded ? side : 0, paddingTop: top + (tab ? 8 : space.sm), gap }];
+  const paddingBottom = footer ? footerTop + BEFORE_ACTIONS : tab ? tabSpace + space.xl : insets.bottom + space.xl;
   const body = scroll ? (
     <ScrollView
       ref={scrollRef}
       style={[{ flex: 1 }, edgeMask(above, below)]}
-      contentContainerStyle={content}
+      contentContainerStyle={{ paddingBottom }}
+      onLayout={footer ? sized(setRoom) : undefined}
       keyboardShouldPersistTaps="handled"
       keyboardDismissMode="interactive"
       showsVerticalScrollIndicator={false}
       refreshControl={
         onRefresh ? <RefreshControl refreshing={!!refreshing} onRefresh={onRefresh} progressViewOffset={top} tintColor={colors.primary} colors={[colors.primary]} /> : undefined
       }>
-      {children}
+      <View style={inside} onLayout={footer ? sized(setContentEnd) : undefined}>
+        {children}
+      </View>
     </ScrollView>
   ) : (
-    <View style={[content, { flex: 1 }]}>{children}</View>
+    <View style={[inside, { flex: 1, paddingBottom }]}>{children}</View>
   );
   const page = (
-    <View style={{ flex: 1 }}>
-      <PageIn still={tab}>{body}</PageIn>
+    <PageIn still={tab}>
+      {body}
       <EdgeFade edge={above} />
       {footer ? <EdgeFade side="bottom" edge={below} /> : null}
       {footer ? (
-        <View style={[s.footer, { bottom: footerGap }]} pointerEvents="box-none">
-          <Glass radius={34} style={[s.column, s.footerPane]} onLayout={(e) => setFooterHeight(Math.round(e.nativeEvent.layout.height))}>
-            {footer}
-          </Glass>
+        <View
+          testID="page-actions"
+          pointerEvents="box-none"
+          // Not shown until its place is known, so it never jumps there.
+          style={[s.footer, follows ? { top: contentEnd + BEFORE_ACTIONS } : { bottom: 0 }, roomy && scroll && !known ? { opacity: 0 } : null]}>
+          {/* It takes the presses between and below the buttons, so nothing the page hides there is pressed by mistake. */}
+          <View style={[s.column, { paddingHorizontal: side, paddingBottom: follows ? 0 : footerGap }]}>
+            <View onLayout={sized(setFooterHeight)} style={{ gap: space.md }}>
+              {footer}
+            </View>
+          </View>
         </View>
       ) : null}
-    </View>
+    </PageIn>
   );
   return (
     <View style={{ flex: 1 }}>
@@ -527,8 +574,12 @@ export function Button({
   const p = buttonPalette[kind];
   const h = { lg: 52, md: 48, sm: 40 }[size];
   const fs = { lg: 16, md: 16, sm: 14 }[size];
+  const narrow = useWindowDimensions().width < NARROW;
   const off = disabled || loading;
   const filled = p.fg === colors.white;
+  const mark = loading ? <ActivityIndicator color={p.fg} size="small" /> : icon ? <Ionicons name={icon} size={fs + 3} color={p.fg} /> : null;
+  // An arrow that points on comes after the word: "Next →".
+  const onward = icon === 'arrow-forward';
   return (
     <Springy
       outer={full ? { alignSelf: 'stretch' } : { alignSelf: 'flex-start', maxWidth: '100%' }}
@@ -541,13 +592,16 @@ export function Button({
       hitSlop={size === 'sm' ? 4 : undefined}
       style={({ pressed }) => [
         s.button,
-        { minHeight: h, borderRadius: h / 2, backgroundColor: pressed ? p.pressed : p.bg, borderColor: p.border, paddingHorizontal: { lg: 20, md: 16, sm: 14 }[size] },
+        { minHeight: h, borderRadius: h / 2, backgroundColor: pressed ? p.pressed : p.bg, paddingHorizontal: { lg: narrow ? 14 : 20, md: narrow ? 12 : 16, sm: 14 }[size] },
+        // Without an outline the light along the top edge sits right on the edge, not a line further in.
+        p.border === 'transparent' ? null : { borderWidth: 1, borderColor: p.border },
         filled && !off ? { boxShadow: shadow.button } : null,
         disabled && !loading && { opacity: 0.45 },
       ]}>
       <Row gap={8} style={{ justifyContent: 'center', flexShrink: 1 }}>
-        {loading ? <ActivityIndicator color={p.fg} size="small" /> : icon ? <Ionicons name={icon} size={fs + 3} color={p.fg} /> : null}
+        {onward ? null : mark}
         <Text style={[fonts.semibold, { fontSize: fs, lineHeight: fs + 6, color: p.fg, textAlign: 'center', flexShrink: 1 }]}>{title}</Text>
+        {onward ? mark : null}
       </Row>
     </Springy>
   );
@@ -968,10 +1022,32 @@ export function Progress({ step, total }: { step: number; total: number }) {
   );
 }
 
+/**
+ * The way back and the way on, side by side. The way on is twice as wide. On a narrow phone each is
+ * as wide as its words need instead, so they stay on one line.
+ */
+export function BackNext({ back, children }: { back?: ReactNode; children: ReactNode }) {
+  const narrow = useWindowDimensions().width < NARROW;
+  return (
+    <Row gap={12}>
+      {back ? <View style={narrow ? { flexGrow: 1 } : { flex: 1 }}>{back}</View> : null}
+      <View style={narrow ? { flexGrow: 2, flexShrink: 1 } : { flex: 2 }}>{children}</View>
+    </Row>
+  );
+}
+
 /** "Step 2 of 4" + progress + one heading. */
 export function StepHeader({ step, total, title, right }: { step: number; total: number; title: string; right?: ReactNode }) {
+  const box = useRef<ComponentRef<typeof View>>(null);
+  const shown = useRef(step);
+  // In a browser a new step starts here: Tab goes on to its first field, Page Down scrolls it and a screen reader reads its title.
+  useEffect(() => {
+    if (shown.current === step) return;
+    shown.current = step;
+    if (WEB) (box.current as unknown as HTMLElement | null)?.focus({ preventScroll: true });
+  }, [step]);
   return (
-    <View style={{ gap: 10 }}>
+    <View ref={box} tabIndex={WEB ? -1 : undefined} style={[{ gap: 10 }, WEB && ({ outlineStyle: 'none' } as object)]}>
       <Progress step={step} total={total} />
       <Row style={{ justifyContent: 'space-between' }}>
         <T v="caption">
@@ -989,6 +1065,10 @@ export function StepHeader({ step, total, title, right }: { step: number; total:
 // ---------------------------------------------------------------------------
 // Inputs
 // ---------------------------------------------------------------------------
+
+/** Newer browsers can fit a text box to its text by themselves. */
+const FITS_TEXT = WEB && typeof CSS !== 'undefined' && !!CSS.supports?.('field-sizing', 'content');
+
 export function Field({
   label,
   hint,
@@ -999,8 +1079,11 @@ export function Field({
   ...props
 }: TextInputProps & { label?: string; hint?: string; icon?: IconName; prefix?: string; error?: string | null; ref?: Ref<ComponentRef<typeof TextInput>> }) {
   const [focused, setFocused] = useState(false);
+  const [tall, setTall] = useState(0);
   const id = useId();
   const off = props.editable === false;
+  // A phone lets a box for longer text grow with it. A browser keeps it as it is and hides the rest, unless told otherwise.
+  const grow = WEB && !!props.multiline;
   return (
     <View style={{ gap: 6 }}>
       {label ? <T v="label">{label}</T> : null}
@@ -1024,6 +1107,7 @@ export function Field({
           accessibilityLabel={tr(label)}
           accessibilityHint={tr(error ?? hint)}
           {...(WEB ? { 'aria-describedby': error || hint ? id : undefined, 'aria-invalid': !!error || undefined } : null)}
+          {...(grow && !FITS_TEXT ? { onContentSizeChange: (e: { nativeEvent: { contentSize: { height: number } } }) => setTall(e.nativeEvent.contentSize.height) } : null)}
           {...props}
           placeholder={tr(props.placeholder)}
           onFocus={(e) => {
@@ -1035,7 +1119,7 @@ export function Field({
             props.onBlur?.(e);
           }}
           // The box around it shows the focus, so the browser's own square outline isn't needed.
-          style={[s.input, WEB && { outlineStyle: 'solid' as const, outlineWidth: 0 }, props.multiline && { minHeight: 96, textAlignVertical: 'top', paddingTop: 12 }, off && { color: colors.inkSoft }, props.style]}
+          style={[s.input, WEB && { outlineStyle: 'solid' as const, outlineWidth: 0 }, props.multiline && { minHeight: 96, textAlignVertical: 'top', paddingTop: 12 }, grow && (FITS_TEXT ? ({ fieldSizing: 'content' } as object) : tall > 96 && { height: tall }), off && { color: colors.inkSoft }, props.style]}
         />
       </View>
       {error || hint ? (
@@ -1373,12 +1457,11 @@ export function notify(title: string, message: string) {
 const s = StyleSheet.create({
   column: { width: '100%', maxWidth: maxContentWidth, alignSelf: 'center' },
   pageIn: { animationKeyframes: { from: { opacity: 0, transform: [{ translateX: 18 }] }, to: { opacity: 1, transform: [{ translateX: 0 }] } }, animationDuration: '320ms', animationTimingFunction: 'cubic-bezier(.2,.8,.2,1)' } as object,
-  footer: { position: 'absolute', left: space.md, right: space.md },
-  footerPane: { padding: 10, gap: space.sm },
+  footer: { position: 'absolute', left: 0, right: 0 },
   group: { backgroundColor: colors.surface, borderRadius: radius.lg, borderCurve: 'continuous', borderWidth: 1, borderColor: colors.rim, overflow: 'hidden', boxShadow: shadow.card },
   slice: { backgroundColor: colors.surface, borderCurve: 'continuous', borderColor: colors.rim, borderLeftWidth: 1, borderRightWidth: 1, overflow: 'hidden' },
   card: { borderRadius: radius.lg, borderCurve: 'continuous', borderWidth: 1, borderColor: colors.rim, gap: space.md, boxShadow: shadow.card },
-  button: { alignItems: 'center', justifyContent: 'center', borderWidth: 1, paddingVertical: 8 },
+  button: { alignItems: 'center', justifyContent: 'center', paddingVertical: 8 },
   badge: {
     position: 'absolute',
     top: 2,

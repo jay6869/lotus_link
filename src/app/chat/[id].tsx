@@ -2,7 +2,7 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { useHeaderHeight } from 'expo-router/react-navigation';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { FlatList, Linking, Platform, Pressable, ScrollView, StyleSheet, TextInput, View, type NativeScrollEvent, type NativeSyntheticEvent } from 'react-native';
+import { FlatList, Linking, Platform, Pressable, ScrollView, StyleSheet, TextInput, useWindowDimensions, View, type NativeScrollEvent, type NativeSyntheticEvent } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { EdgeFade, edgeMask, Glass, Wall } from '@/components/glass';
@@ -33,6 +33,7 @@ const inView = () => !WEB || document.visibilityState === 'visible';
 
 export default function Chat() {
   const { id } = useLocalSearchParams<{ id: string }>();
+  const { width } = useWindowDimensions();
   const { profile } = useAuth();
   const { refresh: refreshUnread } = useUnread();
   const insets = useSafeAreaInsets();
@@ -185,7 +186,7 @@ export default function Chat() {
         options={{
           headerTitle: () =>
             other ? (
-              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, maxWidth: 240 }} accessible accessibilityRole="header" accessibilityLabel={`Chat with ${other.full_name}`}>
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, maxWidth: Math.min(360, width - 128) }} accessible accessibilityRole="header" accessibilityLabel={`Chat with ${other.full_name}`}>
                 <Avatar name={other.full_name} url={other.avatar_url} size={32} />
                 <View style={{ flexShrink: 1 }}>
                   <T v="h3" lines={1}>
@@ -273,7 +274,7 @@ export default function Chat() {
 
         {active ? (
           <View style={[s.composer, { paddingBottom: keyboard ? 8 : Math.max(insets.bottom, 12) }]} onLayout={(e) => setComposer(e.nativeEvent.layout.height)} pointerEvents="box-none">
-            <Glass radius={30} style={[s.column, { paddingTop: 10, paddingBottom: 8 }]}>
+            <Glass radius={30} style={[s.box, { paddingTop: 10, paddingBottom: 8 }]}>
               {err ? (
                 <View style={{ paddingHorizontal: 12, paddingBottom: 8 }}>
                   <Banner tone="danger" icon="alert-circle-outline" title={err} />
@@ -341,7 +342,7 @@ export default function Chat() {
           </View>
         ) : (
           <View style={[s.composer, { paddingBottom: Math.max(insets.bottom, 12) }]} onLayout={(e) => setComposer(e.nativeEvent.layout.height)}>
-            <Glass radius={26} style={[s.column, { padding: 16 }]}>
+            <Glass radius={26} style={[s.box, { padding: 16 }]}>
               <T v="small" center>
                 This booking was cancelled, so the chat is closed.
               </T>
@@ -354,11 +355,12 @@ export default function Chat() {
 }
 
 const s = StyleSheet.create({
-  column: { width: '100%', maxWidth: maxContentWidth, alignSelf: 'center' },
+  /** The message box, as wide as the messages above it. */
+  box: { width: '100%', maxWidth: maxContentWidth - 32, alignSelf: 'center' },
   bubble: { maxWidth: '82%', borderRadius: 20, borderCurve: 'continuous', paddingHorizontal: 14, paddingVertical: 9, gap: 2 },
   mine: { alignSelf: 'flex-end', backgroundColor: colors.primary, borderBottomRightRadius: 6 },
   theirs: { alignSelf: 'flex-start', backgroundColor: 'rgba(255,255,255,0.78)', borderWidth: 1, borderColor: colors.rim, borderBottomLeftRadius: 6 },
-  composer: { position: 'absolute', left: 0, right: 0, bottom: 0, paddingHorizontal: 12 },
+  composer: { position: 'absolute', left: 0, right: 0, bottom: 0, paddingHorizontal: 16 },
   quick: { backgroundColor: colors.primarySoft, borderRadius: radius.pill, paddingHorizontal: 14, minHeight: 36, justifyContent: 'center' },
   input: {
     flex: 1,

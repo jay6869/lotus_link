@@ -160,6 +160,8 @@ export function extract() {
       }
     }
     for (const m of sql.matchAll(/pause_provider\([\w.]+, '((?:[^']|'')+)'\)/g)) add(m[1].replace(/''/g, "'"), where);
+    // The list of certificates: ('code', 'name', 'who gives it', '{who it counts for}', …, 'badge', sort).
+    for (const m of sql.matchAll(/\('[a-z0-9_]+', '([^']+)', '([^']+)', '\{[a-z_,]+\}', \w+, \w+, \w+, (?:'([^']+)'|null), \d+\)/g)) for (const t of m.slice(1)) if (t) add(t, where);
     for (const m of sql.matchAll(/v_title := case([\s\S]*?)end;/g)) for (const t of m[1].matchAll(/(?:then|else) '((?:[^']|'')+)'/g)) add(t[1], where);
   }
   // Server text the search above cannot see: initcap() of the care type, a

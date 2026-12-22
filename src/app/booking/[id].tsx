@@ -7,6 +7,7 @@ import { Linking, Pressable, View, type LayoutChangeEvent } from 'react-native';
 import { ServiceTags } from '@/components/care-cards';
 import { MAP_AVAILABLE, PinMap } from '@/components/map';
 import {
+  BackNext,
   Avatar,
   Banner,
   Button,
@@ -692,18 +693,13 @@ export default function BookingDetail() {
                 <T v="caption">Only the Lotus Link team sees reports. If you are in danger, call 119 now.</T>
               )}
               {problem('panel')}
-              <Row gap={12}>
-                <View style={{ flex: 2 }}>
-                  <Button title="Back" kind="secondary" size="md" onPress={closePanel} />
-                </View>
-                <View style={{ flex: 3 }}>
-                  {panel === 'cancel' ? (
-                    <Button title={weekly ? 'Skip this visit' : 'Cancel booking'} kind="dangerSolid" size="md" onPress={cancelNow} loading={busy === 'cancel'} />
-                  ) : (
-                    <Button title="Send report" kind="dangerSolid" size="md" onPress={report} loading={busy === 'report'} />
-                  )}
-                </View>
-              </Row>
+              <BackNext back={<Button title="Back" kind="secondary" size="md" onPress={closePanel} />}>
+                {panel === 'cancel' ? (
+                  <Button title={weekly ? 'Skip this visit' : 'Cancel booking'} kind="dangerSolid" size="md" onPress={cancelNow} loading={busy === 'cancel'} />
+                ) : (
+                  <Button title="Send report" kind="dangerSolid" size="md" onPress={report} loading={busy === 'report'} />
+                )}
+              </BackNext>
             </View>
           </Group>
         </View>

@@ -17,6 +17,7 @@ import { ignoreSecondClick } from '@/lib/double-press';
 import { tr, useLang } from '@/lib/i18n';
 import { usePushTaps } from '@/lib/push';
 import { UnreadProvider, useUnread } from '@/lib/unread';
+import { wheelAnywhere } from '@/lib/wheel';
 import { colors, fonts, maxContentWidth } from '@/theme';
 
 SplashScreen.preventAutoHideAsync().catch(() => {});
@@ -219,6 +220,7 @@ export default function RootLayout() {
   // if it fails to load, the app still starts with the system font.
   const [loaded, failed] = useFonts({ GildaDisplay_400Regular });
   useEffect(ignoreSecondClick, []);
+  useEffect(wheelAnywhere, []);
 
   if (!loaded && !failed) return null;
 
