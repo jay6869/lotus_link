@@ -1,4 +1,5 @@
-// Works out the light on the homepage's lotus and writes website/assets/petal-light.webp, floor-light.webp and petal.webp.
+// Works out the light on the homepage's lotus and writes website/assets/petal-light.webp and floor-light.webp.
+// The petals' and leaves' own pictures come from skin.py.
 // See README.md in this folder.
 import { execFileSync } from 'node:child_process';
 import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';

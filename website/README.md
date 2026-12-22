@@ -8,7 +8,7 @@ The public homepage. Plain HTML, CSS and JavaScript with no build step and no li
 - `styles.css`: colours from the logo, Gilda Display (the logo's lettering) and Instrument Sans.
 - `i18n.js`: Sinhala and Tamil for every `data-t` key. Machine-made, like the app's, so have a native speaker check it before launch.
 - `assets/pond.webp`, `assets/pond-tall.webp`: still pictures of the first shot. They show before the live scene is ready, and stay if the browser can't draw it.
-- `assets/petal.webp`, `petal-light.webp`, `floor-light.webp`: the painted petal, and shadows worked out beforehand by `scripts/lotus-bake`. Run that again after changing the flower.
+- `assets/petal*.webp`, `leaf.webp`, `leaf-relief.webp`, `floor-light.webp`: the petals and leaves with their veins, and shadows worked out beforehand by `scripts/lotus-bake`. Run that again after changing the flower.
 - `assets/fonts/`: hosted here, so no request goes to Google. All under the SIL Open Font License.
 
 ## Smoothness
