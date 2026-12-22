@@ -6,10 +6,11 @@ import { Platform, View } from 'react-native';
 
 import { LanguageSwitch } from '@/components/language';
 import { Banner, Button, Card, ChoiceCard, ErrorText, Field, Row, Screen, Segmented, T, TextLink } from '@/components/ui';
-import { useAuth } from '@/lib/auth';
+import { useAuth, type Mode } from '@/lib/auth';
 import { toE164 } from '@/lib/care';
 import { contactProblem } from '@/lib/contact';
 import { demoSignIn } from '@/lib/demo';
+import { setReviewerAway } from '@/lib/prefs';
 import { errorText, isDemo, supabase } from '@/lib/supabase';
 import { colors } from '@/theme';
 
@@ -36,6 +37,9 @@ export default function SignIn() {
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   const [info, setInfo] = useState<string | null>(null);
+
+  // Nobody is signed in here, so a reviewer who signs in next starts on the review side.
+  useEffect(() => setReviewerAway(null), []);
 
   async function submit() {
     setErr(null);
@@ -132,7 +136,7 @@ export default function SignIn() {
     else setInfo('We sent a password reset link to your email.');
   }
 
-  function tryDemo(as: 'family' | 'carer') {
+  function tryDemo(as: Mode) {
     demoSignIn(as);
     router.replace('/(tabs)');
   }
@@ -164,6 +168,9 @@ export default function SignIn() {
             </View>
             <View style={{ flexGrow: 1, flexBasis: 140 }}>
               <Button title="As a carer" icon="medkit-outline" size="md" kind="secondary" onPress={() => tryDemo('carer')} />
+            </View>
+            <View style={{ flexGrow: 1, flexBasis: 140 }}>
+              <Button title="As a reviewer" icon="shield-checkmark-outline" size="md" kind="secondary" onPress={() => tryDemo('reviewer')} />
             </View>
           </Row>
         </Card>

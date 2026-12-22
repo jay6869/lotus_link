@@ -165,6 +165,8 @@ export function extract() {
   // Server text the search above cannot see: initcap() of the care type, a
   // case inside notify(), and the push body for private alerts.
   keys.delete('{0}{1}{2}, {3} km away');
+  keys.delete('{0}{1}{2} is waiting for review.');
+  for (const k of ['New carer application', 'Application sent again', 'Carer changed their type of work', 'Application to review', '{0} is waiting for review.']) add(k, 'supabase/migrations');
   for (const k of ['{0} wants to book you again', 'Weekly visits in {0}, {1} km away', '{0} stopped the weekly visits', 'Open Bookings to find another carer.', 'The visits that were still to come are cancelled.', 'Your weekly visits are booked.', 'The visit is booked.', 'Weekly visits stopped', 'Review {0} offer', 'Review {0} offers', 'ID verified', 'Police cleared', 'First aid', 'Driver']) add(k, 'supabase/migrations');
   add('{0} in the last 3 months, less than 12 hours before', 'src/app/carer/[id].tsx');
   for (const k of ['{0} h', ' / h']) keys.set(k, 'src/lib/care.ts'); // too short for the search

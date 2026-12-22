@@ -2,9 +2,11 @@ import type { Session } from '@supabase/supabase-js';
 import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from 'react';
 
 import type { ApplicationStatus } from './care';
+import { reviewerAway, setReviewerAway } from './prefs';
 import { supabase } from './supabase';
 
-export type Mode = 'family' | 'carer';
+/** The side of the app someone is using. Only reviewers (is_admin) can be on the review side, and they start there. */
+export type Mode = 'family' | 'carer' | 'reviewer';
 
 export type Profile = {
   id: string;
@@ -56,7 +58,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         .single(),
       supabase.from('providers').select('status').eq('id', s.user.id).maybeSingle(),
     ]);
-    setProfile(data ? { ...data, mode: data.mode === 'carer' ? 'carer' : 'family' } : null);
+    const mode: Mode = data?.is_admin && !reviewerAway(data.id) ? 'reviewer' : data?.mode === 'carer' ? 'carer' : 'family';
+    setProfile(data ? { ...data, mode } : null);
     setProviderStatus((prov?.status as ApplicationStatus) ?? null);
   }, []);
 
@@ -75,16 +78,19 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const refreshProfile = useCallback(() => loadProfile(session), [loadProfile, session]);
 
+  const isReviewer = !!profile?.is_admin;
   const setMode = useCallback(
     async (mode: Mode) => {
       // Right after sign-up the session may not be in state yet, so ask Supabase.
       const s = session ?? (await supabase.auth.getSession()).data.session;
       if (!s) return;
       setProfile((p) => (p ? { ...p, mode } : p));
-      await supabase.from('profiles').update({ mode }).eq('id', s.user.id);
+      if (isReviewer) setReviewerAway(mode === 'reviewer' ? null : s.user.id);
+      // The database only knows family and carer.
+      if (mode !== 'reviewer') await supabase.from('profiles').update({ mode }).eq('id', s.user.id);
       await loadProfile(s);
     },
-    [session, loadProfile]
+    [session, loadProfile, isReviewer]
   );
 
   return (

@@ -19,6 +19,7 @@ export default function Account() {
   const lang = useLang();
   if (!profile) return null;
   const carer = profile.mode === 'carer';
+  const reviewer = profile.mode === 'reviewer';
 
   async function switchMode(m: Mode) {
     await setMode(m);
@@ -71,53 +72,50 @@ export default function Account() {
       </Group>
 
       <Section title="Use Lotus Link as">
-        <Segmented
+        <Segmented<Mode>
           label="Use Lotus Link as"
           options={[
             { value: 'family', label: 'Family' },
             { value: 'carer', label: 'Carer' },
+            ...(profile.is_admin ? [{ value: 'reviewer' as const, label: 'Reviewer' }] : []),
           ]}
           value={profile.mode}
           onChange={switchMode}
         />
         <T v="small">
-          {carer ? 'Carer mode shows jobs near you and your work bookings.' : 'Family mode is for finding and booking care.'} You can switch any time.
+          {reviewer ? 'Reviewer mode is for approving carers and following up reports.' : carer ? 'Carer mode shows jobs near you and your work bookings.' : 'Family mode is for finding and booking care.'} You can switch any time.
         </T>
       </Section>
 
-      <Group inset={52}>
-        {carer || providerStatus ? (
+      {reviewer ? null : (
+        <Group inset={52}>
+          {carer || providerStatus ? (
+            <ListRow
+              icon="document-text-outline"
+              title="My carer application"
+              subtitle={providerStatus ? APPLICATION_STATUS_TEXT[providerStatus] : 'Not started'}
+              onPress={() => router.push('/provider/apply')}
+            />
+          ) : null}
+          {providerStatus === 'approved' ? <ListRow icon="eye-outline" title="My public carer profile" subtitle="What families see" onPress={() => router.push(`/carer/${profile.id}`)} /> : null}
+          {carer && providerStatus === 'approved' ? <ListRow icon="stats-chart-outline" title="My work record" subtitle="Visits and earnings by month" onPress={() => router.push('/record')} /> : null}
+          {!carer ? <ListRow icon="heart-outline" title="Saved carers" onPress={() => router.push('/saved')} /> : null}
           <ListRow
-            icon="document-text-outline"
-            title="My carer application"
-            subtitle={providerStatus ? APPLICATION_STATUS_TEXT[providerStatus] : 'Not started'}
-            onPress={() => router.push('/provider/apply')}
+            icon="alert-circle-outline"
+            title="Emergency contact"
+            subtitle={profile.emergency_phone ? `${profile.emergency_name ?? ''} · ${profile.emergency_phone}` : 'Not added'}
+            onPress={() => router.push('/profile/edit')}
           />
-        ) : null}
-        {providerStatus === 'approved' ? <ListRow icon="eye-outline" title="My public carer profile" subtitle="What families see" onPress={() => router.push(`/carer/${profile.id}`)} /> : null}
-        {carer && providerStatus === 'approved' ? <ListRow icon="stats-chart-outline" title="My work record" subtitle="Visits and earnings by month" onPress={() => router.push('/record')} /> : null}
-        {!carer ? <ListRow icon="heart-outline" title="Saved carers" onPress={() => router.push('/saved')} /> : null}
-        <ListRow
-          icon="alert-circle-outline"
-          title="Emergency contact"
-          subtitle={profile.emergency_phone ? `${profile.emergency_name ?? ''} · ${profile.emergency_phone}` : 'Not added'}
-          onPress={() => router.push('/profile/edit')}
-        />
-        {!carer && !providerStatus ? <ListRow icon="medkit-outline" title="Become a carer" subtitle="Earn by caring for people near you" onPress={() => switchMode('carer')} /> : null}
-      </Group>
+          {!carer && !providerStatus ? <ListRow icon="medkit-outline" title="Become a carer" subtitle="Earn by caring for people near you" onPress={() => switchMode('carer')} /> : null}
+        </Group>
+      )}
 
-      <AlertsRow carer={carer} />
+      <AlertsRow mode={profile.mode} />
 
       <Section title="Language">
         <LanguageSwitch onChange={() => setTimeout(() => router.navigate('/account'), 50)} />
         {lang !== 'en' ? <T v="small">Translations are new. If something reads wrong, tell us from Help.</T> : null}
       </Section>
-
-      {profile.is_admin ? (
-        <Group inset={52}>
-          <ListRow icon="shield-checkmark-outline" title="Reviewer dashboard" subtitle="Approve carers, handle reports" onPress={() => router.push('/admin')} />
-        </Group>
-      ) : null}
 
       <Group inset={52}>
         <ListRow icon="help-buoy-outline" title="Help and safety" onPress={() => router.push('/help')} />

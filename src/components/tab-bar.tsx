@@ -38,12 +38,12 @@ export function useTabBarSpace() {
 }
 
 /** Floating glass tabs: a pill on phones, a side panel on desktop. */
-export function TabBar({ state, descriptors, emitter, navigateToTab, hidden }: BottomTabBarProps & { hidden: string }) {
+export function TabBar({ state, descriptors, emitter, navigateToTab, hidden }: BottomTabBarProps & { hidden: string[] }) {
   const side = useSidebar();
   const { height, bottom } = useBarSize();
   const keyboard = useKeyboardShown();
   const [inner, setInner] = useState(0);
-  const routes = state.routes.filter((r) => r.name !== hidden && descriptors[r.key]?.options.title);
+  const routes = state.routes.filter((r) => !hidden.includes(r.name) && descriptors[r.key]?.options.title);
   const at = routes.findIndex((r) => r.key === state.routes[state.index].key);
 
   const items = routes.map((route) => {

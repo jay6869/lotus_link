@@ -28,14 +28,16 @@ function Scene({ children }: { children: ReactNode }) {
 
 export default function TabsLayout() {
   const { session, profile, loading } = useAuth();
-  const { alerts, messages } = useUnread();
+  const { alerts, messages, reviews } = useUnread();
   const sidebar = useSidebar();
   const space = useTabBarSpace();
   if (loading) return <Loading />;
   if (!session) return <Redirect href="/sign-in" />;
   const carer = profile?.mode === 'carer';
-  const hidden = carer ? 'carers' : 'work';
-  const inbox = alerts + messages;
+  const reviewer = profile?.mode === 'reviewer';
+  const hidden = reviewer ? ['carers', 'work', 'bookings'] : [carer ? 'carers' : 'work'];
+  // A reviewer's own chats belong to the family or carer side.
+  const inbox = reviewer ? alerts : alerts + messages;
 
   // One wall behind all the tabs; the glass bar floats over the screens, which leave room for it.
   return (
@@ -53,10 +55,22 @@ export default function TabsLayout() {
               transitionSpec: { animation: 'timing', config: { duration: 160 } },
               sceneStyle: { backgroundColor: 'transparent' },
             }}>
-            <Tabs.Screen name="index" options={{ title: tr('Home'), tabBarIcon: icon('home', 'home-outline') }} />
-            <Tabs.Screen name="carers" options={{ title: tr('Carers'), tabBarIcon: icon('people', 'people-outline'), href: carer ? null : undefined }} />
-            <Tabs.Screen name="work" options={{ title: tr('Jobs'), tabBarIcon: icon('briefcase', 'briefcase-outline'), href: carer ? undefined : null }} />
-            <Tabs.Screen name="bookings" options={{ title: tr('Bookings'), tabBarIcon: icon('calendar', 'calendar-outline') }} />
+            <Tabs.Screen
+              name="index"
+              options={
+                reviewer
+                  ? {
+                      title: tr('Review'),
+                      tabBarIcon: icon('shield-checkmark', 'shield-checkmark-outline'),
+                      tabBarBadge: reviews ? (reviews > 9 ? '9+' : reviews) : undefined,
+                      tabBarAccessibilityLabel: reviews ? tr(`Review, ${reviews} waiting`) : tr('Review'),
+                    }
+                  : { title: tr('Home'), tabBarIcon: icon('home', 'home-outline'), tabBarBadge: undefined, tabBarAccessibilityLabel: tr('Home') }
+              }
+            />
+            <Tabs.Screen name="carers" options={{ title: tr('Carers'), tabBarIcon: icon('people', 'people-outline'), href: hidden.includes('carers') ? null : undefined }} />
+            <Tabs.Screen name="work" options={{ title: tr('Jobs'), tabBarIcon: icon('briefcase', 'briefcase-outline'), href: hidden.includes('work') ? null : undefined }} />
+            <Tabs.Screen name="bookings" options={{ title: tr('Bookings'), tabBarIcon: icon('calendar', 'calendar-outline'), href: hidden.includes('bookings') ? null : undefined }} />
             <Tabs.Screen
               name="inbox"
               options={{

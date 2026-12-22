@@ -22,7 +22,9 @@ export default function Inbox() {
   const { profile } = useAuth();
   const { alerts, messages, refresh: refreshUnread } = useUnread();
   const uid = profile?.id ?? null;
-  const [tab, setTab] = useState<'alerts' | 'messages'>('alerts');
+  // Chats belong to bookings, so the review side only has alerts.
+  const reviewer = profile?.mode === 'reviewer';
+  const [picked, setTab] = useState<'alerts' | 'messages'>('alerts');
 
   const { data, setData, error, refreshing, refresh, reload } = useData<{ items: AppNotification[]; threads: MyBooking[] }>(
     async () => {
@@ -42,6 +44,7 @@ export default function Inbox() {
 
   if (!data && error) return <ErrorState message={error} onRetry={reload} />;
   if (!data) return <Loading label="Loading inbox" />;
+  const tab = reviewer ? 'alerts' : picked;
 
   async function open(n: AppNotification) {
     if (!n.read_at) {
@@ -78,15 +81,17 @@ export default function Inbox() {
       header={
         <>
           <TabHeader title="Inbox" />
-          <Segmented
-            label="Inbox"
-            options={[
-              { value: 'alerts', label: 'Alerts', count: alerts },
-              { value: 'messages', label: 'Messages', count: messages },
-            ]}
-            value={tab}
-            onChange={setTab}
-          />
+          {reviewer ? null : (
+            <Segmented
+              label="Inbox"
+              options={[
+                { value: 'alerts', label: 'Alerts', count: alerts },
+                { value: 'messages', label: 'Messages', count: messages },
+              ]}
+              value={tab}
+              onChange={setTab}
+            />
+          )}
           {tab === 'alerts' && unreadAlerts ? (
             <Row style={{ justifyContent: 'space-between' }} gap={12}>
               <T v="small" num>
@@ -100,7 +105,7 @@ export default function Inbox() {
       empty={
         <Group>
           {tab === 'alerts' ? (
-            <EmptyState icon="notifications-outline" title="No alerts yet" body="You will see carer offers, booking updates and care notes here." />
+            <EmptyState icon="notifications-outline" title="No alerts yet" body={reviewer ? 'New applications and safety reports show up here.' : 'You will see carer offers, booking updates and care notes here.'} />
           ) : (
             <EmptyState icon="chatbubbles-outline" title="No messages" body="You can chat with a carer or family once a booking is confirmed." />
           )}

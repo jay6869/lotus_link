@@ -32,7 +32,7 @@ const person = (id: string, full_name: string, phone: string): Row => ({
 });
 
 const profiles: Row[] = [
-  { ...person(ME, 'Demo User', '0770000000'), is_admin: true, emergency_name: 'Nimal (brother)', emergency_phone: '0711112222' },
+  { ...person(ME, 'Demo User', '0770000000'), emergency_name: 'Nimal (brother)', emergency_phone: '0711112222' },
   person('p-nimali', 'Nimali Perera', '0771234567'),
   person('p-kumari', 'Kumari Fernando', '0772345678'),
   person('p-ruwan', 'Ruwan Jayasinghe', '0713456789'),
@@ -154,6 +154,7 @@ const careRequests: Row[] = [
   request({ id: 'req-mine-open', seeker_id: ME, provider_type: 'care_worker', services: ['elder_care', 'dementia_care'], patient_label: 'Aachchi', patient_age: 86, patient_gender: 'female', mobility: 'needs_help', condition: 'Early dementia, needs company and meals', district: 'Colombo', lat: 6.8868, lng: 79.8737, address_line: '12 Lauries Road, Bambalapitiya', start_at: hours(26), pattern: 'daily_hours', hours_per_day: 8, days: 30, budget_amount: 4500, budget_unit: 'day', created_at: hours(-3) }),
   request({ id: 'req-mine-booked', seeker_id: ME, provider_type: 'attendant', services: ['hospital_bedside', 'night_stay'], patient_label: 'Uncle', patient_age: 72, patient_gender: 'male', mobility: 'bedridden', setting: 'hospital', hospital_name: 'Asiri Central Hospital', ward: 'Room 512', district: 'Colombo', lat: 6.9183, lng: 79.8693, start_at: hours(4), pattern: 'overnight', days: 3, budget_amount: 3500, budget_unit: 'day', status: 'filled', created_at: hours(-30) }),
   request({ id: 'req-mine-done', seeker_id: ME, provider_type: 'helper', services: ['cleaning', 'pharmacy_runs'], district: 'Colombo', lat: 6.8868, lng: 79.8737, address_line: '12 Lauries Road, Bambalapitiya', start_at: hours(-120), days: 1, budget_amount: 2800, budget_unit: 'day', status: 'filled', created_at: hours(-150) }),
+  request({ id: 'req-clinic', seeker_id: 's-nazeer', provider_type: 'helper', services: ['clinic_escort', 'driving'], district: 'Kandy', lat: 7.2906, lng: 80.6337, address_line: 'Katugastota Road, Kandy', start_at: hours(-36), days: 1, budget_amount: 3500, budget_unit: 'day', status: 'filled', created_at: hours(-60) }),
   // A visit whose carer cancelled this morning, to try "Find another carer".
   request({ id: 'req-mine-left', seeker_id: ME, provider_type: 'helper', services: ['cooking', 'companionship'], patient_label: 'Aachchi', patient_age: 86, patient_gender: 'female', district: 'Colombo', lat: 6.8868, lng: 79.8737, address_line: '12 Lauries Road, Bambalapitiya', start_at: hours(46), hours_per_day: 4, budget_amount: 450, budget_unit: 'hour', status: 'filled', created_at: hours(-60) }),
 ];
@@ -171,6 +172,7 @@ const bookings: Row[] = [
   booking({ id: 'bk-ruwan', request_id: 'req-mine-booked', seeker_id: ME, provider_id: 'p-ruwan', agreed_rate: 3500, agreed_unit: 'day', status: 'confirmed', created_at: hours(-27) }),
   booking({ id: 'bk-fathima', request_id: 'req-mine-done', seeker_id: ME, provider_id: 'p-fathima', agreed_rate: 2800, agreed_unit: 'day', status: 'completed', started_at: hours(-120), completed_at: hours(-114), created_at: hours(-147) }),
   booking({ id: 'bk-anoma', request_id: 'req-mine-left', seeker_id: ME, provider_id: 'p-anoma', agreed_rate: 450, agreed_unit: 'hour', status: 'cancelled', cancelled_by: 'p-anoma', cancelled_at: hours(-1), cancel_reason: 'Not well', created_at: hours(-55) }),
+  booking({ id: 'bk-clinic', request_id: 'req-clinic', seeker_id: 's-nazeer', provider_id: 'p-sunil', agreed_rate: 3500, agreed_unit: 'day', status: 'completed', started_at: hours(-35), completed_at: hours(-31), family_confirmed_at: hours(-30), created_at: hours(-58) }),
 ];
 
 const carePlans: Row[] = [];
@@ -229,6 +231,14 @@ const notifications: Row[] = [
   notification(ME, 'booking', 'Visit finished', 'Please rate Fathima.', '/booking/bk-fathima', -114, true),
 ];
 
+/** Holds the demo person's alerts for the sides of the app they are not using. */
+const AWAY = 'me-away';
+notifications.push(
+  notification(AWAY, 'review', 'New carer application', 'Selvi, Colombo is waiting for review.', '/admin/p-selvi', -5),
+  notification(AWAY, 'review', 'New carer application', 'Tharindu, Gampaha is waiting for review.', '/admin/p-tharindu', -20, true),
+  notification(AWAY, 'review', 'New safety report', 'Very late: came 1 hour late to take my father to the clinic.', '/admin', -30, true)
+);
+
 const favourites: Row[] = [{ user_id: ME, provider_id: 'p-kumari', created_at: hours(-48) }];
 
 const qualificationTypes: Row[] = [
@@ -254,7 +264,7 @@ const qualificationTypes: Row[] = [
 }));
 
 const reports: Row[] = [
-  { id: newId('rep'), reporter_id: 's-nazeer', reported_id: 'p-sunil', booking_id: null, reason: 'Very late: came 1 hour late to take my father to the clinic.', resolved: false, created_at: hours(-30) },
+  { id: newId('rep'), reporter_id: 's-nazeer', reported_id: 'p-sunil', booking_id: 'bk-clinic', reason: 'Very late: came 1 hour late to take my father to the clinic.', resolved: false, created_at: hours(-30) },
 ];
 
 // Carers sharing their location: the demo carer Ruwan is on his way to you.
@@ -1339,16 +1349,21 @@ function signOutNow() {
   listeners.forEach((l) => l('SIGNED_OUT', null));
 }
 
-/** Demo shortcut on the sign-in screen: try the app as a family or as a carer. */
-export function demoSignIn(as: 'family' | 'carer') {
+/** Demo shortcut on the sign-in screen: try the app as a family, a carer or a reviewer. */
+export function demoSignIn(as: 'family' | 'carer' | 'reviewer', email = 'demo@lotuslink.lk') {
   const me = profileOf(ME)!;
+  me.is_admin = as === 'reviewer';
   if (as === 'carer') {
     seedCarer();
     Object.assign(me, { full_name: 'Sanduni Perera', mode: 'carer' });
-  } else {
+  } else if (as === 'family') {
     Object.assign(me, { full_name: me.full_name === 'Sanduni Perera' ? 'Demo User' : me.full_name, mode: 'family' });
   }
-  return signIn('demo@lotuslink.lk');
+  // One demo person plays all three, so alerts for the other sides wait until you go back.
+  for (const n of notifications) {
+    if (n.user_id === ME || n.user_id === AWAY) n.user_id = (n.kind === 'review') === (as === 'reviewer') ? ME : AWAY;
+  }
+  return signIn(email);
 }
 
 /** Lets screens refresh when the demo's simulated people do something. */
@@ -1370,7 +1385,9 @@ export function createDemoClient() {
       signInWithPassword: async ({ email, password }: { email: string; password: string }) => {
         await new Promise((r) => setTimeout(r, 300));
         if (!password || password.length < 6) return { data: { session: null }, error: { message: 'Invalid login credentials' } };
-        return signIn(email);
+        // The test logins (family@, carer@ and reviewer@example.com) open the same side here.
+        const side = /^(family|carer|reviewer)@/i.exec(email)?.[1].toLowerCase();
+        return side ? demoSignIn(side as 'family' | 'carer' | 'reviewer', email) : signIn(email);
       },
       signUp: async ({ email, options }: { email: string; options?: { data?: Row } }) =>
         signIn(email, options?.data?.full_name, options?.data?.phone),

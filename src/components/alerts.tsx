@@ -2,6 +2,7 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import { View } from 'react-native';
 
 import { Button, Card, Group, ListRow, notify, Row, T, TextLink, Toggle } from '@/components/ui';
+import type { Mode } from '@/lib/auth';
 import { openPhoneSettings, pushAvailable, pushLater, turnOffPush, turnOnPush, usePush } from '@/lib/push';
 import { colors } from '@/theme';
 
@@ -38,7 +39,7 @@ export function AlertsPrompt({ text }: { text: string }) {
 }
 
 /** The switch in Profile. */
-export function AlertsRow({ carer }: { carer: boolean }) {
+export function AlertsRow({ mode }: { mode: Mode }) {
   const push = usePush();
   if (!pushAvailable) return null;
   const on = push.status === 'on';
@@ -55,9 +56,11 @@ export function AlertsRow({ carer }: { carer: boolean }) {
       ? 'Blocked in your phone settings. Tap to open them.'
       : on
         ? 'On for this phone'
-        : carer
-          ? 'New jobs, bookings and messages, even when the app is closed'
-          : 'Offers, visit updates and messages, even when the app is closed';
+        : mode === 'reviewer'
+          ? 'New applications and safety reports, even when the app is closed'
+          : mode === 'carer'
+            ? 'New jobs, bookings and messages, even when the app is closed'
+            : 'Offers, visit updates and messages, even when the app is closed';
 
   return (
     <Group>

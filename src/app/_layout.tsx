@@ -90,6 +90,7 @@ export default function RootLayout() {
           <Stack.Screen name="privacy" options={{ title: tr('Privacy') }} />
           <Stack.Screen name="admin/index" options={{ title: tr('Reviewer dashboard') }} />
           <Stack.Screen name="admin/[id]" options={{ title: tr('Application') }} />
+          <Stack.Screen name="admin/booking/[id]" options={{ title: tr('Booking') }} />
         </Stack>
         <Opening />
       </UnreadProvider>

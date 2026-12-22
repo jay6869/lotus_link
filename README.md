@@ -39,7 +39,7 @@ The pharmacy stock finder is on hold and is not in this code yet.
 - **Sinhala, Tamil and English**: pick on the welcome screen, sign-in screen or Profile.
 - Inbox with alerts and messages, unread badges, live updates.
 - Account: edit profile and photo, emergency contact, switch between family and carer mode, saved carers, help and safety (1990, 119, 1929), privacy (PDPA summary), delete account.
-- Reviewer dashboard (for `is_admin` accounts, English only): stats, application queue with filters, verify or reject each document, approve or reject, warnings when the NIC does not match the date of birth, and the reports queue.
+- Reviewer side (only for `is_admin` accounts, which start there): the **Review** tab shows the carers waiting for a decision, open safety reports, and family requests that still have no carer, without patient names or addresses. On an application: verify or reject each document, approve, ask for changes or reject, and a warning when the NIC does not match the date of birth. On a report: both phone numbers and how the visit went. Reviewers get an alert for every new application and report.
 
 **Not built yet:** in-app payments (PayHere). Families pay carers directly in cash or by bank transfer.
 
@@ -49,10 +49,10 @@ If there is no `.env.local`, the app runs in **demo mode** on fake sample data (
 
 1. `npm install`, then `npx expo start`.
 2. Press `w` to open it in your browser, or scan the QR code with **Expo Go** on your phone.
-3. On the sign-in screen tap **As a family** or **As a carer** (or sign in with any email and password).
+3. On the sign-in screen tap **As a family**, **As a carer** or **As a reviewer** (or sign in with any email and password).
    - **As a family:** open the request for Aachchi and choose someone, request Kumari directly from the Carers tab, chat on the Ruwan booking, rate the finished Fathima booking.
    - **As a carer:** you are Sanduni, an approved care worker. Send an offer on a nearby job, start and finish your confirmed booking, add care notes.
-   - **Reviewer:** Account > Reviewer dashboard. Tharindu and Selvi are waiting for review.
+   - **As a reviewer:** Tharindu and Selvi are waiting for review, and there is one open report. Profile switches between the three sides.
 
 As soon as you add `.env.local` with real Supabase settings, the app uses Supabase instead.
 
@@ -67,6 +67,7 @@ As soon as you add `.env.local` with real Supabase settings, the app uses Supaba
    3. `supabase/migrations/20261218000000_care_v3.sql` (edit requests, family confirms visits, auto-pause, location sharing, push alerts, phone sign-in)
    4. `supabase/migrations/20261218120000_care_v4_api_access.sql` (lets the app reach its tables; new Supabase projects need this, or every screen shows "permission denied")
    5. `supabase/migrations/20261222000000_care_v5_repeat_care.sql` (Book again, weekly visits, find another carer, contact details filter). Until this one is run, the app hides weekly visits and the rest works as before.
+   6. `supabase/migrations/20261222140000_care_v6_reviewer_alerts.sql` (reviewers get an alert when a carer applies)
 
    (Or with the Supabase CLI: `npx supabase link` then `npx supabase db push`.)
 5. Copy `.env.example` to `.env.local` and fill in the two values from **Project Settings > API** (Project URL and publishable key).
@@ -114,7 +115,7 @@ All app text is translated, but by machine. **Have a native speaker check it bef
 node scripts/i18n.mjs --csv   # writes i18n-review.csv (English, Sinhala, Tamil, where it is used)
 ```
 
-Open it in Excel or Google Sheets, fix the wording, then put the fixes into `src/i18n/strings.json`. After changing any English text in the app, run `node scripts/i18n.mjs` to list text that still needs translating. The reviewer dashboard stays in English. Alerts on the lock screen are still in English (the server writes them).
+Open it in Excel or Google Sheets, fix the wording, then put the fixes into `src/i18n/strings.json`. After changing any English text in the app, run `node scripts/i18n.mjs` to list text that still needs translating. The reviewer's application and report pages (`src/app/admin`) stay in English. Alerts on the lock screen are still in English (the server writes them).
 
 ### 6. Payments
 
@@ -128,7 +129,7 @@ Sign up in the app first, then in the Supabase SQL editor:
 update public.profiles set is_admin = true where id = (select id from auth.users where email = 'doctor@example.com');
 ```
 
-They will see **Reviewer dashboard** on the Account tab.
+The next time they sign in, the app opens on the **Review** tab. Profile lets them switch to the family or carer side and back.
 
 ## Website and web app
 
