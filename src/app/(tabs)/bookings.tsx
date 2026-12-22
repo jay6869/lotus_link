@@ -6,7 +6,7 @@ import { Button, EmptyState, ErrorState, Group, IconButton, Loading, ScreenList,
 import { useAuth } from '@/lib/auth';
 import { type CareRequest, type MyBooking } from '@/lib/care';
 import { must, useData } from '@/lib/hooks';
-import { orderActiveBookings, pastBookings } from '@/lib/order';
+import { nextOfEachPlan, orderActiveBookings, pastBookings } from '@/lib/order';
 import { supabase } from '@/lib/supabase';
 import { colors } from '@/theme';
 
@@ -24,7 +24,7 @@ export default function Bookings() {
     async () => {
       const [b, r] = await Promise.all([
         supabase.rpc('my_bookings'),
-        supabase.from('care_requests').select('*, responses:request_responses(count)').eq('seeker_id', uid).order('created_at', { ascending: false }).limit(50),
+        supabase.from('care_requests').select('*, responses:request_responses(count)').eq('seeker_id', uid).neq('status', 'filled').order('created_at', { ascending: false }).limit(50),
       ]);
       return { bookings: must(b) as MyBooking[], requests: (must(r) ?? []) as Req[] };
     },
@@ -36,9 +36,10 @@ export default function Bookings() {
   if (!data) return <Loading label="Loading bookings" />;
   const role = carer ? 'carer' : 'family';
   // In progress first, then the earliest upcoming; confirmed visits whose start has passed stay listed.
-  const upcoming = orderActiveBookings(data.bookings, role);
+  // Weekly visits show the next one of each series.
+  const upcoming = nextOfEachPlan(orderActiveBookings(data.bookings, role));
   const past = pastBookings(data.bookings, role);
-  const requests = data.requests.filter((r) => r.status !== 'filled');
+  const requests = data.requests;
 
   const options = carer
     ? [

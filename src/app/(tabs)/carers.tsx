@@ -1,6 +1,6 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useState } from 'react';
-import { Pressable, TextInput, View } from 'react-native';
+import { Platform, Pressable, TextInput, View } from 'react-native';
 import { router } from 'expo-router';
 
 import { CarerRow, TabHeader } from '@/components/care-cards';
@@ -31,6 +31,7 @@ export default function Carers() {
   const { profile } = useAuth();
   const [type, setType] = useState<ProviderType | 'all'>('all');
   const [query, setQuery] = useState('');
+  const [focused, setFocused] = useState(false);
   const [submitted, setSubmitted] = useState('');
   const [filters, setFilters] = useState<Filters>(noFilters);
   const [open, setOpen] = useState(false);
@@ -76,17 +77,19 @@ export default function Carers() {
     <>
       <TabHeader title="Find a carer" subtitle={data ? `${plural(list.length, 'approved carer')}${active.length ? ' match your filters' : ''}` : 'Loading carers…'} />
       <Row gap={8}>
-        <View style={{ flex: 1, flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: 'rgba(255,255,255,0.72)', borderRadius: radius.pill, borderWidth: 1, borderColor: colors.control, paddingLeft: 14, paddingRight: 6, minHeight: 48 }}>
+        <View style={{ flex: 1, flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: 'rgba(255,255,255,0.72)', borderRadius: radius.pill, borderWidth: 1, borderColor: focused ? colors.primary : colors.control, paddingLeft: 14, paddingRight: 6, minHeight: 48 }}>
           <Ionicons name="search" size={18} color={colors.muted} />
           <TextInput
             value={query}
             onChangeText={setQuery}
+            onFocus={() => setFocused(true)}
+            onBlur={() => setFocused(false)}
             onSubmitEditing={() => setSubmitted(query.trim())}
             returnKeyType="search"
             placeholder={tr('Search carers')}
             placeholderTextColor={colors.placeholder}
             accessibilityLabel={tr('Search carers by name, town or service')}
-            style={[fonts.regular, { flex: 1, paddingVertical: 12, fontSize: 16, color: colors.ink, minWidth: 0 }]}
+            style={[fonts.regular, { flex: 1, paddingVertical: 12, fontSize: 16, color: colors.ink, minWidth: 0 }, Platform.OS === 'web' && { outlineWidth: 0 }]}
           />
           {query ? (
             <Pressable

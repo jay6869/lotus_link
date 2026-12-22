@@ -13,6 +13,8 @@ import {
   REQUEST_TONE,
   durationText,
   effectiveStatus,
+  firstName,
+  formatDay,
   labelOf,
   MOBILITY,
   GENDERS,
@@ -33,7 +35,7 @@ import {
 import { colors, radius, space, shadow } from '@/theme';
 import type { useAvailability } from '@/lib/availability';
 import { tr, trf } from '@/lib/i18n';
-import { Avatar, IconButton, Pill, Row, Stars, T, Toggle, UrgentLabel, type IconName } from './ui';
+import { Avatar, Button, IconButton, Pill, Row, Stars, T, Toggle, UrgentLabel, type IconName } from './ui';
 
 /** Title block for tab roots (they have no navigation header). */
 export function TabHeader({ title, subtitle, right }: { title: string; subtitle?: string; right?: ReactNode }) {
@@ -104,10 +106,11 @@ export function BookingStatus({ status }: { status: MyBooking['status'] }) {
 export function BookingRow({ b, lead }: { b: MyBooking; lead?: string }) {
   const t = typeInfo(b.provider_type);
   const live = b.status === 'in_progress';
+  const ended = b.status === 'completed' || b.status === 'cancelled';
   const when = whenText(b.start_at);
   const place = b.setting === 'hospital' ? b.hospital_name ?? 'Hospital' : b.district;
-  const what = b.role === 'carer' ? `${t.title} job · ${place}` : `${t.title} · ${place}`;
-  const duration = durationText({ pattern: b.pattern, hours_per_day: null, days: b.days });
+  const what = b.role === 'carer' ? trf('{0} job · {1}', tr(t.title), tr(place)) : `${t.title} · ${place}`;
+  const duration = durationText({ pattern: b.pattern, hours_per_day: b.hours_per_day ?? null, days: b.days, repeat_weekdays: ended ? null : b.repeat_weekdays, start_at: b.start_at });
   const label = [lead, live ? 'Visit in progress' : when, BOOKING_TEXT[b.status], b.other_name, what, duration, b.unread ? plural(b.unread, 'unread message') : null]
     .filter(Boolean)
     .join(', ');
@@ -155,6 +158,51 @@ export function BookingRow({ b, lead }: { b: MyBooking; lead?: string }) {
   );
 }
 
+/** A visit the family still needs someone for, because the carer cancelled. */
+export function NoCarerRow({ b, onFind, busy }: { b: MyBooking; onFind: () => void; busy: boolean }) {
+  const name = firstName(b.other_name);
+  return (
+    <View style={[st.row, { gap: 10 }]}>
+      <View style={{ gap: 2 }}>
+        <T v="h3">{trf('{0} can’t come', name)}</T>
+        <T v="small" num>
+          {whenText(b.start_at)} · {typeInfo(b.provider_type).title}
+        </T>
+      </View>
+      {/* Longer words in Sinhala and Tamil put Details on its own line. */}
+      <Row gap={10} wrap>
+        <View style={{ flexGrow: 100, flexShrink: 1 }}>
+          <Button title="Find another carer" icon="people-outline" size="md" onPress={onFind} loading={busy} />
+        </View>
+        <View style={{ flexGrow: 1 }}>
+          <Button title="Details" kind="secondary" size="md" onPress={() => router.push(`/booking/${b.id}`)} accessibilityLabel={`${name}, ${whenText(b.start_at)}. See the booking`} />
+        </View>
+      </Row>
+    </View>
+  );
+}
+
+/** A carer who has been here before, one tap from being asked again. */
+export function BookAgainRow({ b }: { b: MyBooking }) {
+  const name = firstName(b.other_name);
+  return (
+    <View style={[st.row, { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 12 }]}>
+      <Row gap={12} style={{ flexGrow: 100, flexShrink: 1, flexBasis: 165 }}>
+        <Avatar name={b.other_name} url={b.other_avatar} size={44} />
+        <View style={{ flex: 1, gap: 2 }}>
+          <T v="h3">{b.other_name}</T>
+          <T v="small" num>
+            {typeInfo(b.provider_type).title} · {formatDay(b.start_at)}
+          </T>
+        </View>
+      </Row>
+      <View style={{ flexGrow: 1 }}>
+        <Button title="Book again" kind="soft" size="sm" onPress={() => router.push(`/book-again/${b.id}`)} accessibilityLabel={`Book ${name} again`} />
+      </View>
+    </View>
+  );
+}
+
 /** One of the family's own requests, with the decision it needs. */
 export function RequestRow({ r, responses }: { r: CareRequest; responses: number }) {
   const t = typeInfo(r.provider_type);
@@ -194,14 +242,15 @@ export function JobRow({ j }: { j: NearbyRequest }) {
   const person = [j.patient_age ? `${j.patient_age} yrs` : null, labelOf(GENDERS, j.patient_gender) || null, labelOf(MOBILITY, j.mobility) || null].filter(Boolean).join(' · ');
   const services = serviceSummary(j.services);
   const rate = j.budget_amount ? rateText(j.budget_amount, j.budget_unit) : 'Offer a rate';
-  const flags = [urgent ? 'Urgent' : null, j.is_direct ? 'Asked for you' : null, offered ? 'You offered' : null].filter(Boolean);
-  const label = [...flags, heading, `${whenText(j.start_at)}, ${j.distance_km} km away`, person, services.full, rate, `posted ${timeAgo(j.created_at)}`].filter(Boolean).join(', ');
+  const asked = j.known_family ? trf('{0} wants you again', j.known_family) : 'Asked for you';
+  const flags = [urgent ? 'Urgent' : null, j.is_direct ? asked : null, offered ? 'You offered' : null].filter(Boolean);
+  const label = [...flags, heading, `${whenText(j.start_at)}, ${j.distance_km} km away`, j.repeat_weekdays?.length ? durationText(j) : null, person, services.full, rate, `posted ${timeAgo(j.created_at)}`].filter(Boolean).join(', ');
   return (
     <RowPress onPress={() => router.push(`/job/${j.id}`)} label={label} style={{ gap: 4 }}>
       {flags.length ? (
         <Row gap={12} wrap style={{ marginBottom: 2 }}>
           {urgent ? <UrgentLabel /> : null}
-          {j.is_direct ? <Pill text="Asked for you" tone="sage" icon="person" /> : null}
+          {j.is_direct ? <Pill text={asked} tone="sage" icon="person" /> : null}
           {offered ? <Pill text="You offered" tone="grey" icon="checkmark" /> : null}
           <View style={{ flex: 1 }} />
           <T v="caption">{timeAgo(j.created_at)}</T>
@@ -216,6 +265,14 @@ export function JobRow({ j }: { j: NearbyRequest }) {
       <T v="small" color={colors.ink} num>
         {whenText(j.start_at)} · {j.distance_km} km
       </T>
+      {j.repeat_weekdays?.length ? (
+        <Row gap={6}>
+          <Ionicons name="repeat" size={15} color={colors.primary} />
+          <T v="smallStrong" color={colors.primary} style={{ flex: 1 }}>
+            {durationText(j)}
+          </T>
+        </Row>
+      ) : null}
       {person ? <T v="small">{person}</T> : null}
       {services.text ? <T v="small">{services.text}</T> : null}
       <Row style={{ justifyContent: 'space-between', marginTop: 4 }} gap={8}>
@@ -228,6 +285,9 @@ export function JobRow({ j }: { j: NearbyRequest }) {
   );
 }
 
+/** "3 families came back": the reason to keep visits in the app, on the carer's side. */
+export const returning = (n: number) => (n === 1 ? '1 family came back' : `${n} families came back`);
+
 /** A carer in search results and saved lists. Save is its own control. */
 export function CarerRow({ c, onToggleSave }: { c: SearchProvider; onToggleSave?: () => void }) {
   const verified = c.badges.includes('ID verified');
@@ -235,7 +295,7 @@ export function CarerRow({ c, onToggleSave }: { c: SearchProvider; onToggleSave?
   const where = c.distance_km != null ? `${c.distance_km} km away` : c.town || c.district;
   const rate = c.rate_day ? rateText(c.rate_day, 'day') : c.rate_hour ? rateText(c.rate_hour, 'hour') : 'Rate to agree';
   const level = c.level !== 'any' ? LEVEL_TEXT[c.level] : null;
-  const label = [c.full_name, roles, c.available_now ? 'Available now' : 'Busy', c.rating_count ? `rated ${Number(c.rating_avg).toFixed(1)} from ${plural(c.rating_count, 'review')}` : 'new, no ratings yet', where, level, rate].filter(Boolean).join(', ');
+  const label = [c.full_name, roles, c.available_now ? 'Available now' : 'Busy', c.rating_count ? `rated ${Number(c.rating_avg).toFixed(1)} from ${plural(c.rating_count, 'review')}` : 'new, no ratings yet', c.repeat_families ? returning(c.repeat_families) : null, where, level, rate].filter(Boolean).join(', ');
   return (
     <View>
       <RowPress onPress={() => router.push(`/carer/${c.id}`)} label={label} style={{ flexDirection: 'row', gap: 12, alignItems: 'flex-start', paddingRight: onToggleSave ? 60 : 16 }}>
@@ -249,6 +309,7 @@ export function CarerRow({ c, onToggleSave }: { c: SearchProvider; onToggleSave?
               {where}
             </T>
           </Row>
+          {c.repeat_families ? <T v="small">{returning(c.repeat_families)}</T> : null}
           <Row gap={8} wrap style={{ marginTop: 2 }}>
             {c.available_now ? <Pill text="Available" tone="ok" icon="ellipse" /> : <Pill text="Busy" tone="grey" />}
             {level ? <T v="caption">{level}</T> : null}

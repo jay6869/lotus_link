@@ -8,6 +8,7 @@ import { LanguageSwitch } from '@/components/language';
 import { Banner, Button, Card, ChoiceCard, ErrorText, Field, Row, Screen, Segmented, T, TextLink } from '@/components/ui';
 import { useAuth } from '@/lib/auth';
 import { toE164 } from '@/lib/care';
+import { contactProblem } from '@/lib/contact';
 import { demoSignIn } from '@/lib/demo';
 import { errorText, isDemo, supabase } from '@/lib/supabase';
 import { colors } from '@/theme';
@@ -44,6 +45,7 @@ export default function SignIn() {
     if (mode === 'sign_up' && (!fullName.trim() || !/^0\d{9}$/.test(phone.trim()))) {
       return setErr('Enter your full name and a 10-digit mobile number starting with 0.');
     }
+    if (mode === 'sign_up' && contactProblem(fullName)) return setErr('Write only your name here. Your number has its own box.');
     setBusy(true);
     try {
       if (mode === 'sign_in') {
@@ -94,6 +96,7 @@ export default function SignIn() {
     const e164 = toE164(phone);
     if (!e164) return setErr('Enter your mobile number, for example 0771234567.');
     if (mode === 'sign_up' && !fullName.trim()) return setErr('Enter your full name.');
+    if (mode === 'sign_up' && contactProblem(fullName)) return setErr('Write only your name here. Your number has its own box.');
     setBusy(true);
     const { error } = await supabase.auth.signInWithOtp({
       phone: e164,

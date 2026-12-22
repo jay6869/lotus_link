@@ -1,21 +1,20 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
-import { Stack, useLocalSearchParams } from 'expo-router';
+import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { useHeaderHeight } from 'expo-router/react-navigation';
 import { useEffect, useRef, useState } from 'react';
 import { FlatList, Linking, Platform, Pressable, ScrollView, StyleSheet, TextInput, View, type NativeScrollEvent, type NativeSyntheticEvent } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { EdgeFade, Glass, Wall } from '@/components/glass';
-import { Avatar, Banner, ErrorState, HeaderButton, KeyboardShell, Loading, Row, T, useKeyboardShown } from '@/components/ui';
+import { Avatar, Banner, Button, ErrorState, HeaderButton, KeyboardShell, Loading, Row, T, useKeyboardShown } from '@/components/ui';
 import { useAuth } from '@/lib/auth';
 import { firstName, formatDay, formatTime, type Message } from '@/lib/care';
 import { must } from '@/lib/hooks';
+import { bookingContact, type Contact } from '@/lib/repeat-care';
 import { errorText, supabase } from '@/lib/supabase';
 import { useUnread } from '@/lib/unread';
 import { tr } from '@/lib/i18n';
 import { colors, fonts, maxContentWidth, radius } from '@/theme';
-
-type Other = { id: string; full_name: string; phone: string; avatar_url: string | null };
 
 const QUICK = ['On my way', 'I have reached', 'Please call me', 'Thank you'];
 const LINE = 22;
@@ -34,7 +33,9 @@ export default function Chat() {
   /** The message box floats over the list, so the list leaves this much room at its end. */
   const [composer, setComposer] = useState(140);
   const me = profile?.id ?? '';
-  const [other, setOther] = useState<Other | null>(null);
+  const [other, setOther] = useState<Contact | null>(null);
+  /** The visit is over and I am the family: the next one is a tap away. */
+  const [again, setAgain] = useState(false);
   const [active, setActive] = useState(true);
   const [msgs, setMsgs] = useState<Message[] | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -64,11 +65,12 @@ export default function Chat() {
         };
         const otherId = b.seeker_id === me ? b.provider_id : b.seeker_id;
         const [o, m] = await Promise.all([
-          supabase.from('profiles').select('id, full_name, phone, avatar_url').eq('id', otherId).single(),
+          bookingContact(id, otherId),
           supabase.from('messages').select('*').eq('booking_id', id).order('created_at', { ascending: true }),
         ]);
         if (!alive) return;
-        setOther(must(o) as Other);
+        setOther(o);
+        setAgain(b.status === 'completed' && b.seeker_id === me);
         setActive(['confirmed', 'in_progress', 'completed'].includes(b.status));
         setMsgs((must(m) ?? []) as Message[]);
         await supabase.rpc('mark_messages_read', { p_booking: id });
@@ -173,7 +175,7 @@ export default function Chat() {
                 </T>
               </View>
             ) : null,
-          headerRight: () => (other ? <HeaderButton name="call-outline" label={`Call ${other.full_name}`} onPress={() => Linking.openURL(`tel:${other.phone}`)} /> : null),
+          headerRight: () => (other?.phone ? <HeaderButton name="call-outline" label={`Call ${other.full_name}`} onPress={() => Linking.openURL(`tel:${other.phone}`)} /> : null),
         }}
       />
       <KeyboardShell>
@@ -249,6 +251,14 @@ export default function Chat() {
                 <View style={{ paddingHorizontal: 12, paddingBottom: 8 }}>
                   <Banner tone="danger" icon="alert-circle-outline" title={err} />
                 </View>
+              ) : null}
+              {again ? (
+                <Row gap={12} style={{ paddingLeft: 16, paddingRight: 12, paddingBottom: 10 }}>
+                  <T v="smallStrong" style={{ flex: 1 }}>
+                    {`Need ${name} again?`}
+                  </T>
+                  <Button title="Book again" kind="soft" size="sm" full={false} icon="refresh" onPress={() => router.push(`/book-again/${id}`)} />
+                </Row>
               ) : null}
               <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginHorizontal: 10, marginBottom: 8, borderRadius: radius.pill }} contentContainerStyle={{ gap: 8 }} keyboardShouldPersistTaps="handled">
                 {QUICK.map((q) => (

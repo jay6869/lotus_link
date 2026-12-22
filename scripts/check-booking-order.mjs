@@ -1,7 +1,7 @@
 // Checks the booking order used by the Home and Bookings previews.
 // Run: node --experimental-strip-types scripts/check-booking-order.mjs
 import assert from 'node:assert/strict';
-import { orderActiveBookings, pastBookings } from '../src/lib/order.ts';
+import { carersToBookAgain, nextOfEachPlan, orderActiveBookings, pastBookings, visitsWithoutCarer } from '../src/lib/order.ts';
 
 const now = Date.parse('2026-12-13T10:00:00+05:30');
 const at = (h) => new Date(now + h * 3600e3).toISOString();
@@ -28,5 +28,32 @@ assert.equal(onlyOverdue[0].status, 'confirmed', 'a passed start time is not tre
 
 assert.deepEqual(orderActiveBookings(fromServer, 'family', now).map((x) => x.id), ['family-side'], 'scoped by role');
 assert.deepEqual(pastBookings(fromServer, 'carer').map((x) => x.id), ['done']);
+
+// Weekly visits: one row per series, but never hide a visit that is under way or overdue.
+const weekly = (id, status, startHours, more = {}) => ({ ...b(id, status, startHours, 'family'), plan_id: 'plan', repeat_weekdays: [1], ...more });
+const series = orderActiveBookings([weekly('w3', 'confirmed', 340), weekly('w2', 'confirmed', 172), weekly('w1', 'confirmed', 4), weekly('now', 'in_progress', -1), weekly('missed', 'confirmed', -30), b('single', 'confirmed', 60, 'family')], 'family', now);
+assert.deepEqual(nextOfEachPlan(series, now).map((x) => x.id), ['now', 'w1', 'single', 'missed']);
+
+// Carers to book again: finished with them, not booked now, each once, latest visit first.
+const known = (id, other_id, status, startHours, role = 'family') => ({ ...b(id, status, startHours, role), other_id });
+const again = [known('a-old', 'a', 'completed', -400), known('a-new', 'a', 'completed', -100), known('b-done', 'b', 'completed', -50), known('b-next', 'b', 'confirmed', 20), known('c-left', 'c', 'cancelled', -10), known('d-work', 'd', 'completed', -5, 'carer')];
+assert.deepEqual(carersToBookAgain(again).map((x) => x.id), ['a-new']);
+
+// Visits that lost their carer: only future ones nobody was asked to take over.
+const left = (id, startHours, more = {}) => ({ ...b(id, 'cancelled', startHours, 'family'), carer_cancelled: true, replaced: false, plan_id: null, repeat_weekdays: null, ...more });
+const lost = [
+  left('later', 50),
+  left('soon', 5),
+  left('past', -5),
+  left('asked', 6, { replaced: true }),
+  left('mine', 7, { carer_cancelled: false }),
+  // The carer stopped a whole series: one row for it.
+  left('stopped-2', 200, { plan_id: 'p2', repeat_weekdays: null }),
+  left('stopped-1', 30, { plan_id: 'p2', repeat_weekdays: null }),
+  // The series goes on: each missed visit needs someone.
+  left('skip-1', 31, { plan_id: 'p3', repeat_weekdays: [2] }),
+  left('skip-2', 201, { plan_id: 'p3', repeat_weekdays: [2] }),
+];
+assert.deepEqual(visitsWithoutCarer(lost, now).map((x) => x.id), ['soon', 'stopped-1', 'skip-1', 'later', 'skip-2']);
 
 console.log('booking order: all checks passed');

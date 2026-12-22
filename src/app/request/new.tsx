@@ -23,6 +23,7 @@ import {
   Segmented,
   StepHeader,
   T,
+  Toggle,
   toggleIn,
   useReveal,
   type InputRef,
@@ -39,52 +40,64 @@ import {
   SERVICES,
   START_TIMES,
   URGENCY,
+  WEEKDAY_CHIPS,
   durationText,
   effectiveStatus,
   estimateTotal,
+  everyText,
   firstName,
+  firstVisit,
   formatLkr,
   formatWhen,
   isExactSpot,
   labelOf,
   nextDays,
+  personText,
+  repeatDays,
   serviceLabel,
   startOfDay,
+  toLankaDays,
   typeInfo,
+  whenText,
   type CareRequest,
   type ProviderType,
   type SearchProvider,
 } from '@/lib/care';
+import { CONTACT_MESSAGE, contactProblem } from '@/lib/contact';
 import { must, useData } from '@/lib/hooks';
+import { tr, trf } from '@/lib/i18n';
+import { useRepeatCare } from '@/lib/repeat-care';
 import { errorText, supabase } from '@/lib/supabase';
-import { tr } from '@/lib/i18n';
 import { colors } from '@/theme';
 
 const STEPS = ['What help is needed?', 'Who is it for?', 'Where and when?', 'Anything else?'];
 const HOURS = [2, 4, 6, 8, 10, 12];
-type Key = 'services' | 'patient' | 'hospital' | 'place' | 'time' | 'consent';
+type Key = 'services' | 'patient' | 'condition' | 'hospital' | 'place' | 'time' | 'repeat' | 'notes' | 'consent';
 type Errors = Partial<Record<Key, string>>;
 
-/** New request, or ?edit=<id> to change an open one. */
+/** New request, ?like=<id> to start from an earlier one, or ?edit=<id> to change an open one. */
 export default function NewRequest() {
-  const { edit } = useLocalSearchParams<{ edit?: string }>();
+  const { edit, like } = useLocalSearchParams<{ edit?: string; like?: string }>();
+  const from = edit ?? like;
   const { data, error, reload } = useData<CareRequest | null>(
-    async () => (edit ? (must(await supabase.from('care_requests').select('*').eq('id', edit).single()) as CareRequest) : null),
-    [edit]
+    async () => (from ? (must(await supabase.from('care_requests').select('*').eq('id', from).single()) as CareRequest) : null),
+    [from]
   );
-  if (!edit) return <RequestForm />;
+  if (!from) return <RequestForm />;
   if (!data && error) return <ErrorState message={error} onRetry={reload} />;
   if (!data) return <Loading label="Loading request" />;
+  if (!edit) return <RequestForm initial={data} />;
   if (effectiveStatus(data) !== 'open') {
     return <ErrorState title="This request can't be changed" message="Only an open request can be edited. Post a new request instead." />;
   }
-  return <RequestForm initial={data} />;
+  return <RequestForm initial={data} editing />;
 }
 
-function RequestForm({ initial }: { initial?: CareRequest }) {
+function RequestForm({ initial, editing = false }: { initial?: CareRequest; editing?: boolean }) {
   const { profile } = useAuth();
   const params = useLocalSearchParams<{ type?: ProviderType; carer?: string }>();
-  const carerId = params.carer ?? initial?.target_provider_id ?? undefined;
+  const carerId = params.carer ?? (editing ? initial?.target_provider_id : null) ?? undefined;
+  const repeatCare = useRepeatCare();
   const { data: carer } = useData<SearchProvider | null>(
     async () => (carerId ? ((must(await supabase.rpc('search_providers', { p_id: carerId })) as SearchProvider[])[0] ?? null) : null),
     [carerId]
@@ -94,6 +107,9 @@ function RequestForm({ initial }: { initial?: CareRequest }) {
   const hospitalRef = useRef<InputRef>(null);
 
   const i = initial;
+  const then = i ? new Date(i.start_at) : null;
+  // An earlier request gives everything but the day, unless that day is still to come.
+  const [keepsTime] = useState(() => !!then && (editing || then.getTime() > Date.now()));
   const [step, setStep] = useState(0);
   const [type, setType] = useState<ProviderType>(i?.provider_type ?? params.type ?? 'care_worker');
   const [services, setServices] = useState<string[]>(i?.services ?? []);
@@ -107,12 +123,14 @@ function RequestForm({ initial }: { initial?: CareRequest }) {
   const [ward, setWard] = useState(i?.ward ?? '');
   const [address, setAddress] = useState(i?.address_line ?? '');
   const [place, setPlace] = useState<Place>(i ? { district: i.district, lat: i.lat, lng: i.lng, pinned: isExactSpot(i.lat, i.lng) } : { district: '', lat: null, lng: null });
-  const [urgency, setUrgency] = useState(i?.urgency ?? 'scheduled');
-  const [day, setDay] = useState(i ? startOfDay(new Date(i.start_at)).toISOString() : nextDays()[1].value);
-  const [hour, setHour] = useState(i ? new Date(i.start_at).getHours() : 8);
+  const [urgency, setUrgency] = useState(editing && i ? i.urgency : 'scheduled');
+  const [day, setDay] = useState(then && keepsTime ? startOfDay(then).toISOString() : nextDays()[1].value);
+  const [hour, setHour] = useState(then ? then.getHours() : 8);
   const [pattern, setPattern] = useState(i?.pattern ?? 'one_visit');
   const [hours, setHours] = useState(i?.hours_per_day ?? 4);
   const [days, setDays] = useState(i?.days ?? 1);
+  /** Weekly visits on these days, or null for one booking. */
+  const [weekdays, setWeekdays] = useState<number[] | null>(i ? repeatDays(i) : null);
   const [prefGender, setPrefGender] = useState(i?.pref_gender ?? '');
   const [prefLanguage, setPrefLanguage] = useState(i?.pref_language ?? '');
   const [minQual, setMinQual] = useState(i?.min_qualification ?? 'any');
@@ -120,22 +138,27 @@ function RequestForm({ initial }: { initial?: CareRequest }) {
   const [budgetUnit, setBudgetUnit] = useState(i?.budget_unit ?? 'day');
   const [notes, setNotes] = useState(i?.notes ?? '');
   // Agreed when the request was first posted.
-  const [consent, setConsent] = useState(!!i);
+  const [consent, setConsent] = useState(editing);
   const [busy, setBusy] = useState(false);
   const [errors, setErrors] = useState<Errors>({});
   const [err, setErr] = useState<string | null>(null);
 
   const direct = !!carerId;
-  const editing = !!initial;
   const carerName = carer ? firstName(carer.full_name) : 'carer';
   // The type of help is fixed once posted: carers offered on that type.
-  const types = initial ? PROVIDER_TYPES.filter((t) => t.value === initial.provider_type) : carer ? PROVIDER_TYPES.filter((t) => carer.types.includes(t.value)) : PROVIDER_TYPES;
+  const types = editing ? PROVIDER_TYPES.filter((t) => t.value === type) : carer ? PROVIDER_TYPES.filter((t) => carer.types.includes(t.value)) : PROVIDER_TYPES;
   const offered = carer ? SERVICES[type].filter((s) => carer.services.includes(s.value)) : SERVICES[type];
   const serviceOptions = offered.length ? offered : SERVICES[type];
 
+  // Only single visits and single nights repeat.
+  const canRepeat = repeatCare && urgency === 'scheduled' && (pattern === 'one_visit' || pattern === 'overnight');
+  const weekly = canRepeat ? weekdays : null;
+
   function startAt(): Date {
+    // Weekly visits begin on the first chosen day.
+    if (weekly?.length && !(editing && initial && repeatDays(initial)?.join() === weekly.join() && new Date(initial.start_at).getHours() === hour)) return firstVisit(weekly, hour)!;
     // An urgent request keeps its original start time unless the urgency changes.
-    if (initial && urgency === initial.urgency && urgency !== 'scheduled') return new Date(initial.start_at);
+    if (editing && initial && urgency === initial.urgency && urgency !== 'scheduled') return new Date(initial.start_at);
     if (urgency === 'asap') return new Date(Date.now() + 60 * 60 * 1000);
     if (urgency === 'today') return new Date(Date.now() + 3 * 60 * 60 * 1000);
     const d = new Date(day);
@@ -148,11 +171,15 @@ function RequestForm({ initial }: { initial?: CareRequest }) {
     const e: Errors = {};
     if (s === 0 && services.length === 0) e.services = 'Pick at least one kind of help.';
     if (s === 1 && type !== 'helper' && !patientLabel.trim()) e.patient = 'Add a first name or nickname, for example "Amma".';
+    if (s === 1 && contactProblem(condition)) e.condition = CONTACT_MESSAGE;
     if (s === 2) {
       if (setting === 'hospital' && !hospital.trim()) e.hospital = 'Enter the hospital name.';
+      else if (setting === 'hospital' && contactProblem(hospital)) e.hospital = CONTACT_MESSAGE;
       if (!place.district || place.lat == null) e.place = 'Choose the district or share your location.';
-      if (urgency === 'scheduled' && startAt() < new Date()) e.time = 'That time has passed. Pick a later time.';
+      if (weekly && !weekly.length) e.repeat = 'Pick at least one day.';
+      else if (urgency === 'scheduled' && startAt() < new Date()) e.time = 'That time has passed. Pick a later time.';
     }
+    if (s === 3 && contactProblem(notes)) e.notes = CONTACT_MESSAGE;
     if (s === 3 && !consent) e.consent = 'Tick the box to share these details with carers who match.';
     return e;
   }
@@ -181,6 +208,7 @@ function RequestForm({ initial }: { initial?: CareRequest }) {
 
   async function submit() {
     if (!passes(3)) return;
+    const start = startAt();
     setErr(null);
     setBusy(true);
     const fields = {
@@ -198,19 +226,20 @@ function RequestForm({ initial }: { initial?: CareRequest }) {
       lat: place.lat,
       lng: place.lng,
       urgency,
-      start_at: startAt().toISOString(),
+      start_at: start.toISOString(),
       pattern,
       hours_per_day: pattern === 'daily_hours' || pattern === 'one_visit' ? hours : null,
-      days,
+      days: weekly ? 1 : days,
       pref_gender: direct ? null : prefGender || null,
       pref_language: direct ? null : prefLanguage || null,
       min_qualification: type === 'helper' || direct ? 'any' : minQual,
       budget_amount: budget ? Number(budget) : null,
       budget_unit: budget ? budgetUnit : null,
       notes: notes.trim(),
+      ...(repeatCare ? { repeat_weekdays: weekly ? toLankaDays(weekly, start) : null } : {}),
     };
     try {
-      if (initial) {
+      if (editing && initial) {
         must(await supabase.from('care_requests').update(fields).eq('id', initial.id));
         if (router.canGoBack()) router.back();
         else router.replace(`/request/${initial.id}`);
@@ -231,7 +260,8 @@ function RequestForm({ initial }: { initial?: CareRequest }) {
     }
   }
 
-  const shape = { pattern, hours_per_day: pattern === 'daily_hours' || pattern === 'one_visit' ? hours : null, days };
+  const shape = { pattern, hours_per_day: pattern === 'daily_hours' || pattern === 'one_visit' ? hours : null, days: weekly ? 1 : days };
+  const lasts = weekly?.length ? `${everyText(weekly)} · ${pattern === 'overnight' ? 'Overnight' : `${hours} h`}` : durationText(shape);
   const total = estimateTotal(budget ? Number(budget) : null, budgetUnit, shape);
   const last = step === STEPS.length - 1;
   const submitTitle = editing ? 'Save changes' : direct ? `Send to ${carerName}` : urgency === 'asap' ? 'Send urgent alert' : 'Post request';
@@ -346,13 +376,19 @@ function RequestForm({ initial }: { initial?: CareRequest }) {
                 value={mobility}
                 onChange={setMobility}
               />
-              <Field
-                label="Condition, in plain words (optional)"
-                value={condition}
-                onChangeText={setCondition}
-                multiline
-                placeholder="For example: recovering from hip surgery, diabetic, needs help to walk"
-              />
+              <View onLayout={at('condition')}>
+                <Field
+                  label="Condition, in plain words (optional)"
+                  value={condition}
+                  onChangeText={(v) => {
+                    setCondition(v);
+                    fix('condition');
+                  }}
+                  multiline
+                  error={errors.condition ?? contactProblem(condition)}
+                  placeholder="For example: recovering from hip surgery, diabetic, needs help to walk"
+                />
+              </View>
             </>
           ) : null}
         </>
@@ -424,16 +460,18 @@ function RequestForm({ initial }: { initial?: CareRequest }) {
             />
             {urgency === 'scheduled' ? (
               <>
-                <Chips
-                  label="Day"
-                  scroll
-                  options={nextDays()}
-                  value={day}
-                  onChange={(v) => {
-                    setDay(v);
-                    fix('time');
-                  }}
-                />
+                {weekly ? null : (
+                  <Chips
+                    label="Day"
+                    scroll
+                    options={nextDays()}
+                    value={day}
+                    onChange={(v) => {
+                      setDay(v);
+                      fix('time');
+                    }}
+                  />
+                )}
                 <Chips
                   label="Start time"
                   scroll
@@ -452,7 +490,35 @@ function RequestForm({ initial }: { initial?: CareRequest }) {
           {pattern === 'daily_hours' || pattern === 'one_visit' ? (
             <Chips label={pattern === 'one_visit' ? 'Hours' : 'Hours each day'} options={HOURS.map((h) => ({ value: h, label: `${h} hours` }))} value={hours} onChange={setHours} />
           ) : null}
-          {pattern !== 'one_visit' ? <Stepper label={pattern === 'overnight' ? 'Nights' : 'Days'} value={days} onChange={setDays} /> : null}
+          {pattern !== 'one_visit' && !weekly ? <Stepper label={pattern === 'overnight' ? 'Nights' : 'Days'} value={days} onChange={setDays} /> : null}
+          {canRepeat ? (
+            <View onLayout={at('repeat')}>
+              <Group>
+                <Row gap={12} style={{ paddingHorizontal: 16, paddingVertical: 14 }}>
+                  <View style={{ flex: 1, gap: 2 }}>
+                    <T v="h3">Repeat every week</T>
+                    <T v="small">The same carer comes on the days you pick, until one of you stops it.</T>
+                  </View>
+                  <Toggle value={!!weekly} label="Repeat every week" onChange={(v) => setWeekdays(v ? [new Date(day).getDay()] : null)} />
+                </Row>
+                {weekly ? (
+                  <View style={{ padding: 16, gap: 12 }}>
+                    <Chips
+                      label="On these days"
+                      options={WEEKDAY_CHIPS}
+                      value={weekly}
+                      onChange={(d) => {
+                        setWeekdays(toggleIn(weekly, d));
+                        fix('repeat');
+                      }}
+                      error={errors.repeat}
+                    />
+                    {weekly.length ? <T v="small">{trf('First visit: {0}', whenText(startAt().toISOString()))}</T> : null}
+                  </View>
+                ) : null}
+              </Group>
+            </View>
+          ) : null}
         </>
       ) : null}
 
@@ -466,11 +532,23 @@ function RequestForm({ initial }: { initial?: CareRequest }) {
             </>
           ) : null}
           <View style={{ gap: 10 }}>
-            <Field label="Your budget (optional)" prefix="Rs." value={budget} onChangeText={(v) => setBudget(v.replace(/\D/g, ''))} keyboardType="number-pad" placeholder="Leave empty to ask for offers" />
+            <Field label="Your budget (optional)" prefix="Rs." value={budget} onChangeText={(v) => setBudget(v.replace(/\D/g, ''))} keyboardType="number-pad" maxLength={7} placeholder="Leave empty to ask for offers" />
             <Segmented label="Budget is" options={BUDGET_UNITS} value={budgetUnit} onChange={setBudgetUnit} />
             <T v="caption">Typical in Colombo: care worker Rs. 3,500 to 5,000 a day, nurse Rs. 6,000 to 9,000, helper Rs. 350 to 500 an hour.</T>
           </View>
-          <Field label="Anything else carers should know (optional)" value={notes} onChangeText={setNotes} multiline placeholder="For example: we have a dog, halal food, no stairs" />
+          <View onLayout={at('notes')}>
+            <Field
+              label="Anything else carers should know (optional)"
+              value={notes}
+              onChangeText={(v) => {
+                setNotes(v);
+                fix('notes');
+              }}
+              multiline
+              placeholder="For example: we have a dog, halal food, no stairs"
+              error={errors.notes ?? contactProblem(notes)}
+            />
+          </View>
 
           <View style={{ gap: 8 }}>
             <T v="h2" header>
@@ -479,11 +557,11 @@ function RequestForm({ initial }: { initial?: CareRequest }) {
             <Group>
               {[
                 { icon: typeInfo(type).icon, k: 'Help', v: `${typeInfo(type).title}: ${services.map(serviceLabel).join(', ')}` },
-                { icon: 'person-outline' as const, k: 'For', v: [patientLabel.trim(), age && `${age} years`, labelOf(MOBILITY, mobility)].filter(Boolean).join(', ') },
+                { icon: 'person-outline' as const, k: 'For', v: personText({ name: patientLabel.trim(), age, mobility }) },
                 { icon: 'location-outline' as const, k: 'Where', v: setting === 'hospital' ? `${hospital.trim()}, ${place.district}` : place.district },
                 { icon: 'calendar-outline' as const, k: 'Starts', v: urgency === 'scheduled' ? formatWhen(startAt().toISOString()) : labelOf(URGENCY, urgency) },
-                { icon: 'time-outline' as const, k: 'How long', v: durationText(shape) },
-                ...(total ? [{ icon: 'cash-outline' as const, k: 'Estimated total', v: `${formatLkr(total)}, paid to the carer directly` }] : []),
+                { icon: 'time-outline' as const, k: 'How long', v: lasts },
+                ...(total ? [{ icon: 'cash-outline' as const, k: 'Estimated total', v: weekly ? `${formatLkr(total)} a visit, paid to the carer directly` : `${formatLkr(total)}, paid to the carer directly` }] : []),
               ]
                 .filter((x) => x.v)
                 .map((x) => (

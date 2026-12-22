@@ -22,6 +22,48 @@ export function orderActiveBookings<B extends Active>(list: B[], role: B['role']
     .map((x) => x.b);
 }
 
+/**
+ * Weekly visits are booked two weeks ahead. Lists show the next one of each series;
+ * the booking screen has the rest. Visits under way or overdue always stay.
+ */
+export function nextOfEachPlan<B extends Active & Pick<MyBooking, 'plan_id'>>(list: B[], now: number = Date.now()): B[] {
+  const seen = new Set<string>();
+  return list.filter((b) => {
+    if (!b.plan_id || b.status !== 'confirmed' || new Date(b.start_at).getTime() < now) return true;
+    if (seen.has(b.plan_id)) return false;
+    seen.add(b.plan_id);
+    return true;
+  });
+}
+
+type Known = Active & Pick<MyBooking, 'id' | 'other_id'>;
+
+/** The latest finished visit with each carer who isn't booked at the moment, to book again from. */
+export function carersToBookAgain<B extends Known>(list: B[]): B[] {
+  const busy = new Set(list.filter((b) => b.role === 'family' && (b.status === 'confirmed' || b.status === 'in_progress')).map((b) => b.other_id));
+  const seen = new Set<string>();
+  return pastBookings(list, 'family').filter((b) => {
+    if (b.status !== 'completed' || busy.has(b.other_id) || seen.has(b.other_id)) return false;
+    seen.add(b.other_id);
+    return true;
+  });
+}
+
+/** Visits still to come that the carer cancelled and nobody else has been asked for (one per series). */
+export function visitsWithoutCarer<B extends Active & Pick<MyBooking, 'plan_id' | 'carer_cancelled' | 'replaced' | 'repeat_weekdays'>>(list: B[], now: number = Date.now()): B[] {
+  const seen = new Set<string>();
+  return list
+    .filter((b) => b.role === 'family' && b.status === 'cancelled' && b.carer_cancelled && !b.replaced && new Date(b.start_at).getTime() > now)
+    .sort((x, y) => new Date(x.start_at).getTime() - new Date(y.start_at).getTime())
+    .filter((b) => {
+      // The series goes on: only this visit needs someone.
+      if (!b.plan_id || b.repeat_weekdays?.length) return true;
+      if (seen.has(b.plan_id)) return false;
+      seen.add(b.plan_id);
+      return true;
+    });
+}
+
 /** Finished and cancelled bookings for one role, most recent first. */
 export function pastBookings<B extends Active>(list: B[], role: B['role']): B[] {
   return list

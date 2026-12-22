@@ -4,6 +4,8 @@
 // Data resets every time the app reloads. Only the calls the app makes are supported.
 // It also plays the "other side": carers answer your requests, families reply in chat.
 
+import { CONTACT_MESSAGE, hasContactDetails } from './contact';
+
 type Row = Record<string, any>;
 type Result = { data: any; error: { message: string } | null };
 
@@ -132,6 +134,10 @@ const request = (r: Row): Row => ({
   notes: '',
   status: 'open',
   target_provider_id: null,
+  repeat_weekdays: null,
+  auto_book: false,
+  declined_by: null,
+  replaces_booking_id: null,
   expires_at: hours(40),
   created_at: hours(-2),
   ...r,
@@ -148,6 +154,8 @@ const careRequests: Row[] = [
   request({ id: 'req-mine-open', seeker_id: ME, provider_type: 'care_worker', services: ['elder_care', 'dementia_care'], patient_label: 'Aachchi', patient_age: 86, patient_gender: 'female', mobility: 'needs_help', condition: 'Early dementia, needs company and meals', district: 'Colombo', lat: 6.8868, lng: 79.8737, address_line: '12 Lauries Road, Bambalapitiya', start_at: hours(26), pattern: 'daily_hours', hours_per_day: 8, days: 30, budget_amount: 4500, budget_unit: 'day', created_at: hours(-3) }),
   request({ id: 'req-mine-booked', seeker_id: ME, provider_type: 'attendant', services: ['hospital_bedside', 'night_stay'], patient_label: 'Uncle', patient_age: 72, patient_gender: 'male', mobility: 'bedridden', setting: 'hospital', hospital_name: 'Asiri Central Hospital', ward: 'Room 512', district: 'Colombo', lat: 6.9183, lng: 79.8693, start_at: hours(4), pattern: 'overnight', days: 3, budget_amount: 3500, budget_unit: 'day', status: 'filled', created_at: hours(-30) }),
   request({ id: 'req-mine-done', seeker_id: ME, provider_type: 'helper', services: ['cleaning', 'pharmacy_runs'], district: 'Colombo', lat: 6.8868, lng: 79.8737, address_line: '12 Lauries Road, Bambalapitiya', start_at: hours(-120), days: 1, budget_amount: 2800, budget_unit: 'day', status: 'filled', created_at: hours(-150) }),
+  // A visit whose carer cancelled this morning, to try "Find another carer".
+  request({ id: 'req-mine-left', seeker_id: ME, provider_type: 'helper', services: ['cooking', 'companionship'], patient_label: 'Aachchi', patient_age: 86, patient_gender: 'female', district: 'Colombo', lat: 6.8868, lng: 79.8737, address_line: '12 Lauries Road, Bambalapitiya', start_at: hours(46), hours_per_day: 4, budget_amount: 450, budget_unit: 'hour', status: 'filled', created_at: hours(-60) }),
 ];
 
 const responses: Row[] = [
@@ -157,12 +165,15 @@ const responses: Row[] = [
   { id: newId('resp'), request_id: 'req-mine-done', provider_id: 'p-fathima', message: '', proposed_rate: null, status: 'chosen', created_at: hours(-148) },
 ];
 
-const booking = (b: Row): Row => ({ started_at: null, completed_at: null, cancel_reason: null, cancelled_by: null, ...b });
+const booking = (b: Row): Row => ({ started_at: null, completed_at: null, cancel_reason: null, cancelled_by: null, cancelled_at: null, family_confirmed_at: null, plan_id: null, visit_on: null, ...b });
 
 const bookings: Row[] = [
   booking({ id: 'bk-ruwan', request_id: 'req-mine-booked', seeker_id: ME, provider_id: 'p-ruwan', agreed_rate: 3500, agreed_unit: 'day', status: 'confirmed', created_at: hours(-27) }),
   booking({ id: 'bk-fathima', request_id: 'req-mine-done', seeker_id: ME, provider_id: 'p-fathima', agreed_rate: 2800, agreed_unit: 'day', status: 'completed', started_at: hours(-120), completed_at: hours(-114), created_at: hours(-147) }),
+  booking({ id: 'bk-anoma', request_id: 'req-mine-left', seeker_id: ME, provider_id: 'p-anoma', agreed_rate: 450, agreed_unit: 'hour', status: 'cancelled', cancelled_by: 'p-anoma', cancelled_at: hours(-1), cancel_reason: 'Not well', created_at: hours(-55) }),
 ];
+
+const carePlans: Row[] = [];
 
 const review = (target_id: string, author_id: string, stars: number, comment: string, h: number): Row => ({
   id: newId('rev'),
@@ -249,6 +260,8 @@ const reports: Row[] = [
 // Carers sharing their location: the demo carer Ruwan is on his way to you.
 const visitLocations: Row[] = [{ booking_id: 'bk-ruwan', lat: 6.9365, lng: 79.8815, accuracy_m: 30, updated_at: hours(-0.02) }];
 const pushTokens: Row[] = [];
+// Families who booked these carers more than once, before the demo starts.
+const RETURNING: Record<string, number> = { 'p-nimali': 6, 'p-kumari': 9, 'p-ruwan': 3, 'p-fathima': 2 };
 
 const tables: Record<string, Row[]> = {
   profiles,
@@ -258,6 +271,7 @@ const tables: Record<string, Row[]> = {
   care_requests: careRequests,
   request_responses: responses,
   bookings,
+  care_plans: carePlans,
   reviews,
   reports,
   qualification_types: qualificationTypes,
@@ -291,7 +305,7 @@ const DEFAULTS: Record<string, () => Row> = {
   reports: () => ({ reporter_id: ME, resolved: false }),
   provider_references: () => ({ checked: false }),
   provider_documents: () => ({ status: 'pending', review_note: null }),
-  care_requests: () => ({ seeker_id: ME, status: 'open', target_provider_id: null }),
+  care_requests: () => ({ seeker_id: ME, status: 'open', target_provider_id: null, repeat_weekdays: null, auto_book: false, declined_by: null, replaces_booking_id: null }),
 };
 
 // --- Helpers that mirror the SQL functions -------------------------------------
@@ -335,7 +349,9 @@ function level(pid: string): 'nurse' | 'caregiver' | 'any' {
 function matches(p: Row, r: Row, ignoreAvailability = false): boolean {
   if (p.status !== 'approved' || p.lat == null) return false;
   if (r.status !== 'open' || new Date(r.expires_at) < new Date() || r.seeker_id === p.id) return false;
-  if (r.target_provider_id) return r.target_provider_id === p.id;
+  if (r.declined_by === p.id) return false;
+  if (r.target_provider_id) return r.target_provider_id === p.id && p.types.includes(r.provider_type);
+  if (r.replaces_booking_id && bookings.some((b) => b.id === r.replaces_booking_id && b.provider_id === p.id)) return false;
   if (!ignoreAvailability && !p.available_now) return false;
   if (!p.types.includes(r.provider_type)) return false;
   if (km(p.lat, p.lng, r.lat, r.lng) > p.radius_km) return false;
@@ -352,6 +368,76 @@ const ok = (data: any): Result => ({ data, error: null });
 const clone = <T,>(x: T): T => (x === undefined ? x : JSON.parse(JSON.stringify(x)));
 
 const completedJobs = (pid: string) => bookings.filter((b) => b.provider_id === pid && b.status === 'completed').length;
+
+/** Mirrors provider_track_record(). */
+function trackRecord(pid: string) {
+  const perFamily = new Map<string, number>();
+  bookings.filter((b) => b.provider_id === pid && b.status === 'completed').forEach((b) => perFamily.set(b.seeker_id, (perFamily.get(b.seeker_id) ?? 0) + 1));
+  const late = bookings.filter((b) => {
+    if (b.provider_id !== pid || b.status !== 'cancelled' || b.cancelled_by !== pid || !b.cancelled_at) return false;
+    const start = new Date(careRequests.find((r) => r.id === b.request_id)!.start_at).getTime();
+    return new Date(b.cancelled_at).getTime() > start - 12 * 3600 * 1000;
+  });
+  return { repeat_families: (RETURNING[pid] ?? 0) + [...perFamily.values()].filter((n) => n > 1).length, late_cancels: late.length };
+}
+
+/** Have these two booked before? Mirrors the check in care_request_defaults(). */
+const known = (seeker: string, pid: string | null) => !!pid && bookings.some((b) => b.seeker_id === seeker && b.provider_id === pid && b.status !== 'cancelled');
+
+const DAY = 24 * 3600 * 1000;
+const dayKey = (d: Date) => `${d.getFullYear()}-${d.getMonth()}-${d.getDate()}`;
+
+/** Mirrors top_up_plan(): the visits of the next 14 days. */
+function topUpPlan(planId: string | null) {
+  const plan = carePlans.find((x) => x.id === planId && x.status === 'active');
+  if (!plan || providers.find((p) => p.id === plan.provider_id)?.status !== 'approved') return 0;
+  const first = careRequests.find((r) => r.id === plan.request_id)!;
+  const start = new Date(first.start_at);
+  let added = 0;
+  for (let i = 1; start.getTime() + i * DAY < Date.now() + 14 * DAY; i++) {
+    const at = new Date(start.getTime() + i * DAY);
+    if (at.getTime() < Date.now() || !plan.weekdays.includes(at.getDay())) continue;
+    if (bookings.some((b) => b.plan_id === plan.id && b.visit_on === dayKey(at))) continue;
+    const r = { ...first, id: newId('req'), start_at: at.toISOString(), days: 1, status: 'filled', target_provider_id: plan.provider_id, repeat_weekdays: null, auto_book: false, replaces_booking_id: null, created_at: stamp() };
+    careRequests.push(r);
+    bookings.push(booking({ id: newId('bk'), request_id: r.id, seeker_id: plan.seeker_id, provider_id: plan.provider_id, agreed_rate: plan.agreed_rate, agreed_unit: plan.agreed_unit, status: 'confirmed', plan_id: plan.id, visit_on: dayKey(at), created_at: stamp() }));
+    added++;
+  }
+  return added;
+}
+
+/** Mirrors alert_carers() and the two demo carers who answer after a few seconds. */
+function alertCarers(r: Row) {
+  const me = providers.find((p) => p.id === ME);
+  if (me && matches(me, r)) notify(ME, 'request', r.urgency === 'asap' ? 'Urgent request nearby' : 'New care request nearby', `${r.provider_type} needed in ${r.district}`, `/job/${r.id}`);
+  if (r.seeker_id !== ME) return;
+  const candidates = providers.filter((p) => p.id !== ME && matches(p, r, true)).slice(0, 2);
+  const fallback = providers.filter((p) => p.id !== ME && p.status === 'approved' && p.types.includes(r.provider_type) && !r.target_provider_id && r.declined_by !== p.id);
+  const pool = candidates.length ? candidates : fallback.slice(0, 2);
+  const asked = r.target_provider_id;
+  pool.forEach((p, i) =>
+    later(4000 + i * 4000, () => {
+      if (r.status !== 'open' || r.target_provider_id !== asked || responses.some((x) => x.request_id === r.id && x.provider_id === p.id)) return;
+      const rate = r.budget_amount ?? (r.budget_unit === 'hour' ? p.rate_hour : p.rate_day);
+      if (asked && new Date(r.start_at).getTime() - Date.now() < 12 * 3600e3) {
+        // Asked at short notice, the demo carer says no, to show what the family sees then.
+        r.declined_by = p.id;
+        notify(ME, 'booking', `${firstName(p.id)} can't come this time`, 'Open your request to ask other carers nearby.', `/request/${r.id}`);
+        return;
+      }
+      if (r.auto_book && r.budget_amount) {
+        // Someone who knows the family says yes, and it is booked.
+        const rr = insertRow('request_responses', { request_id: r.id, provider_id: p.id, message: '', proposed_rate: null, status: 'interested' });
+        const b = choose(rr, r);
+        notify(ME, 'booked', `${firstName(p.id)} said yes`, r.repeat_weekdays ? 'Your weekly visits are booked.' : 'The visit is booked.', `/booking/${b.id}`);
+        return;
+      }
+      const msg = [`Hello, I am free then and live in ${p.town}. I can come.`, `I have done this kind of work for ${p.years_experience} years. Happy to help.`][i];
+      insertRow('request_responses', { request_id: r.id, provider_id: p.id, message: msg, proposed_rate: rate, status: 'interested' });
+      notify(ME, 'response', `${firstName(p.id)} can help`, msg, `/request/${r.id}`);
+    })
+  );
+}
 
 function publicCarer(p: Row, lat?: number | null, lng?: number | null): Row {
   const pr = profileOf(p.id)!;
@@ -379,6 +465,8 @@ function publicCarer(p: Row, lat?: number | null, lng?: number | null): Row {
     level: level(p.id),
     distance_km: lat != null && lng != null && p.lat != null ? km(lat, lng, p.lat, p.lng) : null,
     completed_jobs: completedJobs(p.id),
+    ...trackRecord(p.id),
+    my_last_booking: bookings.filter((b) => b.seeker_id === ME && b.provider_id === p.id && b.status === 'completed').sort((a, b) => (a.completed_at < b.completed_at ? 1 : -1))[0]?.id ?? null,
     is_saved: favourites.some((f) => f.user_id === ME && f.provider_id === p.id),
   };
 }
@@ -494,30 +582,12 @@ const REPLIES = [
 const triggers: Record<string, { before?: (row: Row) => string | null; after?: (row: Row) => void }> = {
   care_requests: {
     before(row) {
+      if ([row.notes, row.condition, row.hospital_name].some(hasContactDetails)) return CONTACT_MESSAGE;
       row.expires_at = hours(['asap', 'today'].includes(row.urgency) ? 6 : 48);
+      row.auto_book = !!row.auto_book && !!row.budget_amount && known(row.seeker_id, row.target_provider_id);
       return null;
     },
-    after(r) {
-      // Real carers get an alert; in the demo two of them answer after a few seconds.
-      const me = providers.find((p) => p.id === ME);
-      if (me && matches(me, r)) notify(ME, 'request', r.urgency === 'asap' ? 'Urgent request nearby' : 'New care request nearby', `${r.provider_type} needed in ${r.district}`, `/job/${r.id}`);
-      if (r.seeker_id !== ME) return;
-      const candidates = providers.filter((p) => p.id !== ME && matches(p, r, true)).slice(0, 2);
-      const fallback = providers.filter((p) => p.id !== ME && p.status === 'approved' && p.types.includes(r.provider_type) && !r.target_provider_id);
-      const pool = candidates.length ? candidates : fallback.slice(0, 2);
-      pool.forEach((p, i) =>
-        later(4000 + i * 4000, () => {
-          if (r.status !== 'open') return;
-          const rate = r.budget_amount ?? (r.budget_unit === 'hour' ? p.rate_hour : p.rate_day);
-          const msg = [
-            `Hello, I am free then and live in ${p.town}. I can come.`,
-            `I have done this kind of work for ${p.years_experience} years. Happy to help.`,
-          ][i];
-          insertRow('request_responses', { request_id: r.id, provider_id: p.id, message: msg, proposed_rate: rate, status: 'interested' });
-          notify(ME, 'response', `${firstName(p.id)} can help`, msg, `/request/${r.id}`);
-        })
-      );
-    },
+    after: alertCarers,
   },
   messages: {
     before(row) {
@@ -550,6 +620,7 @@ const triggers: Record<string, { before?: (row: Row) => string | null; after?: (
     before(row) {
       const b = bookings.find((x) => x.id === row.booking_id);
       if (!b || b.status !== 'completed') return 'You can rate after the visit is finished.';
+      if (hasContactDetails(row.comment)) return CONTACT_MESSAGE;
       if (reviews.some((r) => r.booking_id === row.booking_id && r.author_id === ME)) return 'You already rated this booking.';
       return null;
     },
@@ -592,13 +663,14 @@ const rpcs: Record<string, (args: Row) => Result> = {
       .filter((r) => matches(p, r))
       .map((r) => {
         const { address_line, ward, patient_label, lat, lng, seeker_id, target_provider_id, ...safe } = r;
-        void address_line; void ward; void patient_label; void seeker_id;
+        void address_line; void ward; void patient_label;
         const mine = responses.find((x) => x.request_id === r.id && x.provider_id === ME);
         return {
           ...safe,
           distance_km: km(p.lat, p.lng, lat, lng),
           my_response: mine?.status ?? null,
           is_direct: target_provider_id != null,
+          known_family: known(seeker_id, target_provider_id) ? firstName(seeker_id) : null,
           response_count: responses.filter((x) => x.request_id === r.id && x.status === 'interested').length,
         } as Row;
       })
@@ -610,9 +682,15 @@ const rpcs: Record<string, (args: Row) => Result> = {
     const p = providers.find((x) => x.id === ME);
     const r = careRequests.find((x) => x.id === p_request);
     if (!p || !r || !matches(p, r)) return fail('This request is no longer available to you.');
+    if (hasContactDetails(p_message)) return fail(CONTACT_MESSAGE);
     const existing = responses.find((x) => x.request_id === r.id && x.provider_id === ME);
     if (existing) Object.assign(existing, { message: p_message ?? '', proposed_rate: p_rate, status: 'interested' });
     else insertRow('request_responses', { request_id: r.id, provider_id: ME, message: p_message ?? '', proposed_rate: p_rate, status: 'interested' });
+    // A family who knows you asked at a rate: your yes books it.
+    if (r.auto_book && r.budget_amount && (p_rate ?? r.budget_amount) <= r.budget_amount) {
+      choose(responses.find((x) => x.request_id === r.id && x.provider_id === ME)!, r);
+      return ok(null);
+    }
     // The demo family picks you a few seconds later.
     later(6000, () => {
       const mine = responses.find((x) => x.request_id === r.id && x.provider_id === ME);
@@ -626,6 +704,86 @@ const rpcs: Record<string, (args: Row) => Result> = {
     const x = responses.find((r) => r.request_id === p_request && r.provider_id === ME && r.status === 'interested');
     if (x) x.status = 'withdrawn';
     return ok(null);
+  },
+
+  decline_request({ p_request }) {
+    const r = careRequests.find((x) => x.id === p_request && x.target_provider_id === ME && x.status === 'open' && !x.declined_by);
+    if (!r) return fail('This request is no longer available to you.');
+    r.declined_by = ME;
+    return ok(null);
+  },
+
+  open_request_to_all({ p_request }) {
+    const r = careRequests.find((x) => x.id === p_request && x.seeker_id === ME);
+    if (!r) return fail('Request not found.');
+    if (r.status !== 'open') return fail('This request is no longer open.');
+    if (new Date(r.start_at) <= new Date()) return fail('That time has passed. Pick a later time.');
+    Object.assign(r, { target_provider_id: null, auto_book: false, expires_at: hours(48) });
+    alertCarers(r);
+    return ok(null);
+  },
+
+  replace_carer({ p_booking }) {
+    const b = bookings.find((x) => x.id === p_booking && x.seeker_id === ME);
+    if (!b) return fail('Booking not found.');
+    if (!['confirmed', 'cancelled'].includes(b.status)) return fail('This visit has already started.');
+    const old = careRequests.find((x) => x.id === b.request_id)!;
+    const plan = carePlans.find((x) => x.id === b.plan_id && x.status === 'ended' && x.ended_by !== ME);
+    const made = careRequests.find((x) => x.replaces_booking_id === b.id && ['open', 'filled'].includes(x.status));
+    if (made) return ok(made.id);
+    if (b.status === 'confirmed') Object.assign(b, { status: 'cancelled', cancelled_by: ME, cancelled_at: stamp(), cancel_reason: 'Carer did not come' });
+    const start = Math.max(new Date(old.start_at).getTime(), Date.now() + 3600 * 1000);
+    const wait = (start - Date.now()) / 3600000;
+    const r = insertRow('care_requests', {
+      ...old,
+      id: newId('req'),
+      created_at: stamp(),
+      status: 'open',
+      target_provider_id: null,
+      auto_book: false,
+      declined_by: null,
+      urgency: wait < 3 ? 'asap' : wait < 12 ? 'today' : 'scheduled',
+      start_at: new Date(start).toISOString(),
+      expires_at: new Date(Date.now() + (wait < 12 ? 6 : 48) * 3600 * 1000).toISOString(),
+      budget_amount: b.agreed_rate ?? old.budget_amount,
+      budget_unit: b.agreed_unit ?? old.budget_unit,
+      repeat_weekdays: plan?.weekdays ?? null,
+      replaces_booking_id: b.id,
+    });
+    alertCarers(r);
+    return ok(r.id);
+  },
+
+  top_up_my_plans() {
+    return ok(carePlans.reduce((n, x) => n + topUpPlan(x.id), 0));
+  },
+
+  end_care_plan({ p_plan }) {
+    const plan = carePlans.find((x) => x.id === p_plan && [x.seeker_id, x.provider_id].includes(ME));
+    if (!plan) return fail('Booking not found.');
+    if (plan.status !== 'active') return fail('These weekly visits have already stopped.');
+    Object.assign(plan, { status: 'ended', ended_by: ME, ended_at: stamp() });
+    const left = bookings.filter((b) => b.plan_id === plan.id && b.status === 'confirmed' && new Date(careRequests.find((r) => r.id === b.request_id)!.start_at) > new Date());
+    left.forEach((b) => Object.assign(b, { status: 'cancelled', cancelled_by: ME, cancelled_at: stamp(), cancel_reason: 'Weekly visits stopped' }));
+    changeListeners.forEach((fn) => fn());
+    return ok(left.length);
+  },
+
+  booking_contact({ p_booking }) {
+    const b = bookings.find((x) => x.id === p_booking && [x.seeker_id, x.provider_id].includes(ME));
+    if (!b) return ok([]);
+    const o = profileOf(b.provider_id === ME ? b.seeker_id : b.provider_id)!;
+    const current = ['confirmed', 'in_progress'].includes(b.status) || (b.status === 'completed' && Date.now() - new Date(b.completed_at).getTime() < DAY);
+    return ok([
+      {
+        id: o.id,
+        full_name: o.full_name,
+        avatar_url: o.avatar_url,
+        phone: current ? o.phone : null,
+        emergency_name: current ? o.emergency_name : null,
+        emergency_phone: current ? o.emergency_phone : null,
+      },
+    ]);
   },
 
   request_responders({ p_request }) {
@@ -693,11 +851,12 @@ const rpcs: Record<string, (args: Row) => Result> = {
       b.family_confirmed_at = stamp();
     } else if (p_action === 'cancel' && ['confirmed', 'in_progress'].includes(b.status)) {
       if (!p_reason?.trim()) return fail('Please give a reason.');
-      Object.assign(b, { status: 'cancelled', cancel_reason: p_reason, cancelled_by: ME });
+      Object.assign(b, { status: 'cancelled', cancel_reason: p_reason, cancelled_by: ME, cancelled_at: stamp() });
     } else return fail(`You cannot ${p_action} this booking now.`);
     if (['completed', 'cancelled'].includes(b.status)) {
       const i = visitLocations.findIndex((v) => v.booking_id === b.id);
       if (i >= 0) visitLocations.splice(i, 1);
+      topUpPlan(b.plan_id);
     }
     emit('bookings', 'UPDATE', b);
     return ok(b.status);
@@ -821,6 +980,11 @@ const rpcs: Record<string, (args: Row) => Result> = {
           last_message: last?.body ?? null,
           last_message_at: last?.created_at ?? null,
           created_at: b.created_at,
+          hours_per_day: r.hours_per_day,
+          plan_id: b.plan_id,
+          repeat_weekdays: carePlans.find((x) => x.id === b.plan_id && x.status === 'active')?.weekdays ?? null,
+          carer_cancelled: b.status === 'cancelled' && b.cancelled_by === b.provider_id,
+          replaced: careRequests.some((x) => x.replaces_booking_id === b.id && ['open', 'filled'].includes(x.status)),
         };
       })
       .sort((a, b) => (order[a.status] ?? 2) - (order[b.status] ?? 2) || (a.start_at < b.start_at ? 1 : -1));
@@ -913,7 +1077,13 @@ function choose(rr: Row, r: Row): Row {
     status: 'confirmed',
     created_at: stamp(),
   });
+  if (r.repeat_weekdays?.length) {
+    const plan = { id: newId('plan'), seeker_id: r.seeker_id, provider_id: rr.provider_id, request_id: r.id, weekdays: r.repeat_weekdays, start_time: '', agreed_rate: b.agreed_rate, agreed_unit: b.agreed_unit, status: 'active', ended_by: null, ended_at: null };
+    carePlans.push(plan);
+    Object.assign(b, { plan_id: plan.id, visit_on: dayKey(new Date(r.start_at)) });
+  }
   bookings.unshift(b);
+  topUpPlan(b.plan_id);
   if (rr.provider_id === ME) {
     notify(ME, 'booked', 'You have a new booking', `${firstName(r.seeker_id)} chose you. Open it to see the address.`, `/booking/${b.id}`);
     later(2000, () => {
@@ -1116,7 +1286,11 @@ function seedCarer() {
   );
   const upcoming = request({ id: 'req-for-me', seeker_id: 's-nazeer', provider_type: 'care_worker', services: ['elder_care', 'medication'], patient_label: 'Umma', patient_age: 79, patient_gender: 'female', mobility: 'needs_help', condition: 'High blood pressure, needs help to bathe', district: 'Colombo', lat: 6.9094, lng: 79.8946, address_line: '22 Lake Drive, Rajagiriya', start_at: hours(3), pattern: 'daily_hours', hours_per_day: 6, days: 5, budget_amount: 4000, budget_unit: 'day', status: 'filled', created_at: hours(-26) });
   const past = request({ id: 'req-for-me-done', seeker_id: 's-dilani', provider_type: 'attendant', services: ['hospital_bedside', 'night_stay'], patient_label: 'Thaththa', patient_age: 70, patient_gender: 'male', mobility: 'bedridden', setting: 'hospital', hospital_name: 'Lanka Hospitals', ward: 'Room 304', district: 'Colombo', lat: 6.8935, lng: 79.8788, start_at: hours(-96), pattern: 'overnight', days: 2, budget_amount: 3500, budget_unit: 'day', status: 'filled', created_at: hours(-120) });
-  careRequests.push(upcoming, past);
+  // The same family asks for this carer again, every week.
+  const next = new Date(now + 2 * DAY);
+  next.setHours(8, 0, 0, 0);
+  const again = request({ id: 'req-for-me-again', seeker_id: 's-dilani', provider_type: 'care_worker', services: ['elder_care', 'medication'], patient_label: 'Thaththa', patient_age: 70, patient_gender: 'male', mobility: 'needs_help', condition: 'Home from hospital, needs help to bathe and walk', district: 'Colombo', lat: 6.8868, lng: 79.8937, address_line: '7 Park Lane, Colombo 5', start_at: next.toISOString(), hours_per_day: 4, budget_amount: 3000, budget_unit: 'day', target_provider_id: ME, auto_book: true, repeat_weekdays: [next.getDay(), (next.getDay() + 3) % 7], created_at: hours(-0.7) });
+  careRequests.push(upcoming, past, again);
   responses.push(
     { id: newId('resp'), request_id: upcoming.id, provider_id: ME, message: 'I can help.', proposed_rate: 4000, status: 'chosen', created_at: hours(-25) },
     { id: newId('resp'), request_id: past.id, provider_id: ME, message: '', proposed_rate: 3500, status: 'chosen', created_at: hours(-118) }

@@ -4,6 +4,7 @@ import { Linking, Pressable, View } from 'react-native';
 
 import { Card, Group, Row, Screen, Section, T } from '@/components/ui';
 import { HELPLINES } from '@/lib/care';
+import { useRepeatCare } from '@/lib/repeat-care';
 import { colors } from '@/theme';
 
 const FAQ = [
@@ -21,7 +22,20 @@ const FAQ = [
   },
   {
     q: 'What if the carer does not come?',
-    a: 'Call them from the booking. If you cannot reach them, cancel the booking and post again: carers nearby get a new alert. Report the no-show from the booking so our team can follow up.',
+    a: 'Call them from the booking. If you cannot reach them 20 minutes after the start time, the booking shows "Find another carer": other carers near you get an urgent alert with the same details. We can’t promise that someone is free. Report the no-show from the booking so our team can follow up.',
+  },
+  {
+    q: 'What if my carer cancels?',
+    a: 'You get an alert. Open the booking and tap "Ask other carers", and the same request goes to other checked carers near you. You choose from their offers as before.',
+  },
+  {
+    q: 'Can the same carer come again?',
+    a: 'Yes. Open the finished booking, or "Carers you know" on Home, and tap "Book again". The details are kept, so you only pick the day.',
+  },
+  {
+    q: 'Can I book visits for every week?',
+    a: 'Yes. When you post a request or book a carer again, choose "Every week" and the days. Visits are added two weeks ahead. You can skip a single visit, and you or the carer can stop them any time from the booking.',
+    needs: 'repeat' as const,
   },
   {
     q: 'Can I see where the carer is?',
@@ -38,6 +52,15 @@ const FAQ = [
   {
     q: 'Who sees my address and phone number?',
     a: 'Only the carer you choose, and only after you choose them. Carers who offer to help see the area, age, mobility and condition, never the name, address or phone number.',
+  },
+  {
+    q: 'Why can’t I write a phone number in an offer or request?',
+    a: 'Numbers, emails and chat apps are left out until a visit is booked, so nobody contacts you before you choose them. Once it is booked you can call and chat in the booking.',
+  },
+  {
+    q: 'How long can the other person see my number?',
+    a: 'Until a day after the visit. The chat stays open after that, and the number is shared again when you book again.',
+    needs: 'repeat' as const,
   },
   {
     q: 'Can carers give medicines or injections?',
@@ -59,6 +82,8 @@ const TIPS = [
 
 export default function Help() {
   const [open, setOpen] = useState<number | null>(0);
+  const repeatCare = useRepeatCare();
+  const questions = FAQ.filter((f) => !('needs' in f) || repeatCare);
   return (
     <Screen>
       <Section title="Emergency numbers">
@@ -99,7 +124,7 @@ export default function Help() {
 
       <Section title="Questions">
         <Group>
-          {FAQ.map((f, i) => {
+          {questions.map((f, i) => {
             const isOpen = open === i;
             return (
               <View key={f.q}>

@@ -1,15 +1,17 @@
 import { router } from 'expo-router';
+import { useEffect } from 'react';
 import { View } from 'react-native';
 
 import { AlertsPrompt } from '@/components/alerts';
 import { ApplicationStatusPanel } from '@/components/application-status';
 import { AvailabilityRow, BellButton, BookingRow, JobRow, TabHeader } from '@/components/care-cards';
-import { ErrorState, Figures, Group, Loading, Screen, Section, T, TextLink } from '@/components/ui';
+import { ErrorState, Figures, Group, ListRow, Loading, Screen, Section, T, TextLink } from '@/components/ui';
 import { useAuth } from '@/lib/auth';
 import { useAvailability } from '@/lib/availability';
 import { firstName, formatLkr, greeting, plural, type MyBooking, type NearbyRequest, type Provider, type ProviderDashboard } from '@/lib/care';
 import { must, useData } from '@/lib/hooks';
 import { orderActiveBookings } from '@/lib/order';
+import { topUpPlans, useRepeatCare } from '@/lib/repeat-care';
 import { supabase } from '@/lib/supabase';
 import { useUnread } from '@/lib/unread';
 
@@ -45,6 +47,11 @@ export function CarerHome() {
   );
   const p = data?.provider ?? null;
   const availability = useAvailability(p?.id ?? null, p?.available_now, reload);
+
+  const repeatCare = useRepeatCare();
+  useEffect(() => {
+    if (repeatCare) topUpPlans();
+  }, [repeatCare]);
 
   if (!data) return error ? <ErrorState message={error} onRetry={reload} /> : <Loading />;
 
@@ -138,6 +145,7 @@ export function CarerHome() {
               transfer; Lotus Link does not hold your money.
             </T>
           </View>
+          <ListRow icon="document-text-outline" title="My work record" subtitle="Visits and earnings by month, to keep or share" onPress={() => router.push('/record')} />
         </Group>
         {switchToFamily}
       </Section>

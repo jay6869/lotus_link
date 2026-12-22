@@ -975,7 +975,8 @@ export function Field({
             setFocused(false);
             props.onBlur?.(e);
           }}
-          style={[s.input, props.multiline && { minHeight: 96, textAlignVertical: 'top', paddingTop: 12 }, off && { color: colors.inkSoft }, props.style]}
+          // The box around it shows the focus, so the browser's own square outline isn't needed.
+          style={[s.input, WEB && { outlineWidth: 0 }, props.multiline && { minHeight: 96, textAlignVertical: 'top', paddingTop: 12 }, off && { color: colors.inkSoft }, props.style]}
         />
       </View>
       {error ? (
@@ -1010,11 +1011,23 @@ export function Chips<V extends string | number>({
   const side = useSide();
   const multi = Array.isArray(value);
   const on = (v: V) => (Array.isArray(value) ? value.includes(v) : value === v);
+  // A row that scrolls opens with the chosen chip in view.
+  const strip = useRef<ComponentRef<typeof ScrollView>>(null);
+  const placed = useRef(false);
   const chips = options.map((o) => {
     const sel = on(o.value);
     return (
       <Pressable
         key={String(o.value)}
+        onLayout={
+          scroll && sel
+            ? (e) => {
+                const { x } = e.nativeEvent.layout;
+                if (!placed.current && x > 160) strip.current?.scrollTo({ x: x - 120, animated: false });
+                placed.current = true;
+              }
+            : undefined
+        }
         onPress={() => onChange(o.value)}
         accessibilityRole={multi ? 'checkbox' : 'radio'}
         accessibilityState={multi ? { checked: sel } : { selected: sel, checked: sel }}
@@ -1031,6 +1044,7 @@ export function Chips<V extends string | number>({
       {label ? <T v="label">{label}</T> : null}
       {scroll ? (
         <ScrollView
+          ref={strip}
           horizontal
           showsHorizontalScrollIndicator={false}
           style={{ marginHorizontal: -side }}

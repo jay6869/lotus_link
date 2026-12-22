@@ -95,6 +95,7 @@ export default function Account() {
           />
         ) : null}
         {providerStatus === 'approved' ? <ListRow icon="eye-outline" title="My public carer profile" subtitle="What families see" onPress={() => router.push(`/carer/${profile.id}`)} /> : null}
+        {carer && providerStatus === 'approved' ? <ListRow icon="stats-chart-outline" title="My work record" subtitle="Visits and earnings by month" onPress={() => router.push('/record')} /> : null}
         {!carer ? <ListRow icon="heart-outline" title="Saved carers" onPress={() => router.push('/saved')} /> : null}
         <ListRow
           icon="alert-circle-outline"

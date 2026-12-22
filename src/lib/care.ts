@@ -245,8 +245,7 @@ const pad = (n: number) => String(n).padStart(2, '0');
 /** "Sat 13 Dec, 9:30 AM". Built by hand so it reads the same on Android, iOS and web. */
 export const formatWhen = (iso: string) => {
   const d = new Date(iso);
-  const h = d.getHours();
-  return `${WEEKDAYS[d.getDay()]} ${d.getDate()} ${MONTHS[d.getMonth()]}, ${h % 12 || 12}:${pad(d.getMinutes())} ${h < 12 ? 'AM' : 'PM'}`;
+  return `${tr(WEEKDAYS[d.getDay()])} ${d.getDate()} ${tr(MONTHS[d.getMonth()])}, ${formatTime(iso)}`;
 };
 
 export const formatTime = (iso: string) => {
@@ -316,8 +315,43 @@ export const START_TIMES = [
   { value: 20, label: '8 PM' },
 ];
 
+// --- Weekly visits ----------------------------------------------------------
+
+/** Weekdays as chips, Monday first. The value is the one getDay() gives (0 is Sunday). */
+export const WEEKDAY_CHIPS = [1, 2, 3, 4, 5, 6, 0].map((d) => ({ value: d, label: WEEKDAYS[d] }));
+
+/** "Every Mon, Wed", already in the chosen language. */
+export const everyText = (days: number[]) => {
+  const list = WEEKDAY_CHIPS.filter((c) => days.includes(c.value));
+  return list.length === 7 ? tr('Every day') : trf('Every {0}', list.map((c) => tr(c.label)).join(', '));
+};
+
+/**
+ * The database keeps the days in Sri Lanka time, which is where the visits happen. On a
+ * phone abroad an early or late visit can fall on the day before or after.
+ */
+const dayShift = (start: Date) => (new Date(start.getTime() + 330 * 60000).getUTCDay() - start.getDay() + 7) % 7;
+export const toLankaDays = (days: number[], start: Date) => days.map((d) => (d + dayShift(start)) % 7).sort();
+export const fromLankaDays = (days: number[], start: Date) => days.map((d) => (d - dayShift(start) + 7) % 7);
+
+/** The first visit of a weekly booking: the next chosen day, from tomorrow. */
+export const firstVisit = (days: number[], hour: number, minute = 0) => {
+  const today = startOfDay(new Date());
+  for (let i = 1; i <= 7; i++) {
+    const d = new Date(today.getFullYear(), today.getMonth(), today.getDate() + i, hour, minute);
+    if (days.includes(d.getDay())) return d;
+  }
+  return null;
+};
+
+type Repeats = { repeat_weekdays?: number[] | null; start_at?: string };
+/** The repeat days as this phone sees them, or null for a single booking. */
+export const repeatDays = (r: Repeats) => (r.repeat_weekdays?.length ? fromLankaDays(r.repeat_weekdays, r.start_at ? new Date(r.start_at) : new Date()) : null);
+
 /** Short text for how long the job lasts. */
-export const durationText = (r: { pattern: string; hours_per_day: number | null; days: number }) => {
+export const durationText = (r: { pattern: string; hours_per_day: number | null; days: number } & Repeats) => {
+  const every = repeatDays(r);
+  if (every) return `${everyText(every)} · ${r.pattern === 'overnight' ? 'Overnight' : r.hours_per_day ? `${r.hours_per_day} h` : 'One visit'}`;
   const days = r.days > 1 ? `${r.days} days` : '1 day';
   if (r.pattern === 'daily_hours') return `${r.hours_per_day ? `${r.hours_per_day} h a day` : 'Daily'} · ${days}`;
   if (r.pattern === 'overnight') return `Overnight · ${r.days > 1 ? `${r.days} nights` : '1 night'}`;
@@ -334,7 +368,14 @@ export const estimateTotal = (rate: number | null | undefined, unit: string | nu
 };
 
 export const rateText = (amount?: number | null, unit?: string | null) =>
-  amount ? `${formatLkr(amount)}${unit === 'hour' ? ' / h' : unit === 'day' ? ' / day' : ''}` : 'Rate to agree';
+  amount ? `${formatLkr(amount)}${unit === 'hour' ? tr(' / h') : unit === 'day' ? tr(' / day') : ''}` : 'Rate to agree';
+
+/** "Rs. 3,000 per day", already in the chosen language. */
+export const perText = (amount: number | null | undefined, unit?: string | null) => (amount ? `${formatLkr(amount)} ${tr(labelOf(BUDGET_UNITS, unit))}` : '');
+
+/** "Aachchi, 86 years, Female", already in the chosen language. The name is the family's own word. */
+export const personText = (p: { name?: string | null; age?: number | string | null; gender?: string | null; mobility?: string | null }) =>
+  [p.name, p.age ? trf('{0} years', p.age) : '', tr(labelOf(GENDERS, p.gender)), tr(labelOf(MOBILITY, p.mobility))].filter(Boolean).join(', ');
 
 export const firstName = (name: string) => name.split(' ')[0] ?? name;
 
@@ -454,6 +495,13 @@ export type CareRequest = {
   target_provider_id: string | null;
   expires_at: string;
   created_at: string;
+  // Migration 5. Missing until it has run.
+  /** Weekly visits on these days (Sri Lanka time, 0 is Sunday). */
+  repeat_weekdays?: number[] | null;
+  /** Asked of a carer who knows the family: their yes at this rate books it. */
+  auto_book?: boolean;
+  /** The carer who was asked and said no. */
+  declined_by?: string | null;
 };
 
 export type NearbyRequest = Pick<
@@ -479,7 +527,16 @@ export type NearbyRequest = Pick<
   | 'notes'
   | 'expires_at'
   | 'created_at'
-> & { distance_km: number; my_response: ResponseStatus | null; is_direct: boolean; response_count: number };
+> & {
+  distance_km: number;
+  my_response: ResponseStatus | null;
+  is_direct: boolean;
+  response_count: number;
+  repeat_weekdays?: number[] | null;
+  auto_book?: boolean;
+  /** First name of a family I worked for before who asked for me. */
+  known_family?: string | null;
+};
 
 export type Responder = {
   response_id: string;
@@ -520,7 +577,20 @@ export type Booking = {
   /** The family confirmed the visit finished (after the carer tapped Finish). */
   family_confirmed_at?: string | null;
   cancel_reason: string | null;
+  cancelled_by?: string | null;
   created_at: string;
+  /** Set when this is one of a series of weekly visits. */
+  plan_id?: string | null;
+};
+
+export type CarePlan = {
+  id: string;
+  seeker_id: string;
+  provider_id: string;
+  weekdays: number[];
+  start_time: string;
+  status: 'active' | 'ended';
+  ended_by: string | null;
 };
 
 /** Where the carer was last seen while sharing their location for a booking. */
@@ -621,6 +691,13 @@ export type SearchProvider = {
   distance_km: number | null;
   completed_jobs: number;
   is_saved: boolean;
+  // Migration 5. Missing until it has run.
+  /** Families with two or more finished visits. */
+  repeat_families?: number;
+  /** Cancelled less than 12 hours before a visit, in the last 90 days. */
+  late_cancels?: number;
+  /** My latest finished visit with this carer. */
+  my_last_booking?: string | null;
 };
 
 export type ProviderReview = { stars: number; comment: string | null; author: string; created_at: string };
@@ -648,6 +725,14 @@ export type MyBooking = {
   last_message: string | null;
   last_message_at: string | null;
   created_at: string;
+  // Migration 5. Missing until it has run.
+  hours_per_day?: number | null;
+  plan_id?: string | null;
+  /** While the weekly visits go on. */
+  repeat_weekdays?: number[] | null;
+  carer_cancelled?: boolean;
+  /** Another carer has been asked or booked for this visit. */
+  replaced?: boolean;
 };
 
 export type AppNotification = {

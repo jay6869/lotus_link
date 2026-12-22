@@ -18,6 +18,7 @@ import {
   Field,
   Group,
   KeyValue,
+  ListRow,
   Loading,
   notify,
   Pill,
@@ -35,9 +36,7 @@ import {
   ARRIVED_KM,
   BOOKING_TEXT,
   BOOKING_TONE,
-  BUDGET_UNITS,
   CARE_LOG_KINDS,
-  MOBILITY,
   REPORT_REASONS,
   awayText,
   directionsUrl,
@@ -49,25 +48,48 @@ import {
   formatWhen,
   isExactSpot,
   kmBetween,
-  labelOf,
   mapsUrl,
+  personText,
+  perText,
   timeAgo,
   typeInfo,
   whenText,
+  everyText,
+  fromLankaDays,
   type Booking,
   type CareLog,
   type CareLogKind,
+  type CarePlan,
   type CareRequest,
+  type MyBooking,
   type VisitLocation,
 } from '@/lib/care';
+import { contactProblem } from '@/lib/contact';
 import { currentPosition } from '@/lib/here';
 import { must, useData } from '@/lib/hooks';
+import { trf } from '@/lib/i18n';
 import { startSharing, stopSharing, useLocationShare } from '@/lib/location-share';
+import { bookingContact, findAnotherCarer, useRepeatCare, type Contact } from '@/lib/repeat-care';
 import { errorText, supabase } from '@/lib/supabase';
 import { colors, radius } from '@/theme';
 
-type Person = { id: string; full_name: string; phone: string; avatar_url: string | null; emergency_name: string | null; emergency_phone: string | null };
-type Data = { booking: Booking & { cancelled_by?: string | null }; req: CareRequest; other: Person; logs: CareLog[]; reviewed: boolean; unread: number };
+type Upcoming = { id: string; start_at: string };
+type Data = {
+  booking: Booking;
+  req: CareRequest;
+  other: Contact;
+  logs: CareLog[];
+  reviewed: boolean;
+  unread: number;
+  replaced: boolean;
+  plan: CarePlan | null;
+  /** The next visits of the series, this one left out. */
+  upcoming: Upcoming[];
+  loadedAt: number;
+};
+
+/** The family can ask for someone else this long after a visit should have started. */
+const NO_SHOW_AFTER = 20 * 60 * 1000;
 
 const CANCEL_REASONS = ['Plans changed', 'Patient is better', 'Found someone else', 'Carer or family not reachable', 'Other'];
 
@@ -75,6 +97,7 @@ export default function BookingDetail() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const { profile } = useAuth();
   const me = profile?.id ?? '';
+  const repeatCare = useRepeatCare();
   const [busy, setBusy] = useState<string | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const [logKind, setLogKind] = useState<CareLogKind>('note');
@@ -89,15 +112,33 @@ export default function BookingDetail() {
     async () => {
       const booking = must(await supabase.from('bookings').select('*').eq('id', id).single()) as Data['booking'];
       const otherId = booking.provider_id === me ? booking.seeker_id : booking.provider_id;
-      const [r, o, l, rv, mb] = await Promise.all([
+      const [r, other, l, rv, mb, pl] = await Promise.all([
         supabase.from('care_requests').select('*').eq('id', booking.request_id).single(),
-        supabase.from('profiles').select('id, full_name, phone, avatar_url, emergency_name, emergency_phone').eq('id', otherId).single(),
+        bookingContact(id, otherId),
         supabase.from('care_logs').select('*').eq('booking_id', id).order('created_at', { ascending: false }),
         supabase.from('reviews').select('id').eq('booking_id', id).eq('author_id', me).maybeSingle(),
         supabase.rpc('my_bookings'),
+        booking.plan_id ? supabase.from('care_plans').select('*').eq('id', booking.plan_id).maybeSingle() : null,
       ]);
-      const unread = ((mb.data ?? []) as { id: string; unread: number }[]).find((x) => x.id === id)?.unread ?? 0;
-      return { booking, req: must(r) as CareRequest, other: must(o) as Person, logs: (must(l) ?? []) as CareLog[], reviewed: !!rv.data, unread };
+      const all = (mb.data ?? []) as MyBooking[];
+      const row = all.find((x) => x.id === id);
+      const now = Date.now();
+      return {
+        booking,
+        req: must(r) as CareRequest,
+        other,
+        logs: (must(l) ?? []) as CareLog[],
+        reviewed: !!rv.data,
+        unread: row?.unread ?? 0,
+        replaced: !!row?.replaced,
+        plan: (pl?.data as CarePlan | null) ?? null,
+        upcoming: booking.plan_id
+          ? all
+              .filter((x) => x.plan_id === booking.plan_id && x.id !== id && x.status === 'confirmed' && new Date(x.start_at).getTime() > now)
+              .sort((a, b) => (a.start_at < b.start_at ? -1 : 1))
+          : [],
+        loadedAt: now,
+      };
     },
     [id, me],
     { live: me || null }
@@ -105,12 +146,40 @@ export default function BookingDetail() {
 
   if (!data && error) return <ErrorState message={error} onRetry={reload} />;
   if (!data) return <Loading label="Loading booking" />;
-  const { booking, req, other, logs, reviewed, unread } = data;
+  const { booking, req, other, logs, reviewed, unread, plan, upcoming } = data;
   const carer = booking.provider_id === me;
   const active = booking.status === 'confirmed' || booking.status === 'in_progress';
   const t = typeInfo(req.provider_type);
   const first = firstName(other.full_name);
   const total = estimateTotal(booking.agreed_rate, booking.agreed_unit, req);
+  // One visit of a series: the days it repeats on have their own section.
+  const duration = durationText({ ...req, repeat_weekdays: null });
+  const startsAt = new Date(req.start_at).getTime();
+  const weekly = plan?.status === 'active';
+  const family = !carer;
+  const carerLeft = family && booking.status === 'cancelled' && booking.cancelled_by === booking.provider_id && startsAt > data.loadedAt;
+  const noShow = family && booking.status === 'confirmed' && data.loadedAt - startsAt > NO_SHOW_AFTER;
+
+  async function another() {
+    if (busy) return;
+    if (noShow && !(await confirm(`Stop waiting for ${first}?`, 'This booking is cancelled, and other carers near you get an urgent alert with the same details.', 'Ask other carers'))) return;
+    setErr(null);
+    setBusy('another');
+    const problem = await findAnotherCarer(booking);
+    setBusy(null);
+    if (problem) setErr(problem);
+  }
+
+  async function stopWeekly() {
+    if (busy || !plan) return;
+    if (!(await confirm('Stop the weekly visits?', trf('Every visit still to come is cancelled, and {0} is told.', first), 'Stop visits', true))) return;
+    setErr(null);
+    setBusy('stop');
+    const { error: e } = await supabase.rpc('end_care_plan', { p_plan: plan.id });
+    setBusy(null);
+    if (e) return setErr(errorText(e));
+    reload();
+  }
 
   async function act(action: 'start' | 'finish' | 'cancel' | 'confirm') {
     if (busy) return;
@@ -154,6 +223,7 @@ export default function BookingDetail() {
   async function review() {
     if (busy) return;
     if (!stars) return setErr('Tap the stars to rate.');
+    if (contactProblem(comment)) return setErr(contactProblem(comment));
     setErr(null);
     setBusy('review');
     const { error: e } = await supabase.from('reviews').insert({ booking_id: id, target_id: other.id, stars, comment: comment.trim() });
@@ -213,7 +283,7 @@ export default function BookingDetail() {
           {booking.status === 'in_progress' ? 'Visit in progress' : whenText(req.start_at)}
         </T>
         <T v="small" num>
-          {t.title} · {durationText(req)}
+          {t.title} · {duration}
         </T>
       </View>
 
@@ -235,7 +305,7 @@ export default function BookingDetail() {
                   kind="secondary"
                   size="md"
                   onPress={() => Linking.openURL(`tel:${other.phone}`)}
-                  disabled={!active}
+                  disabled={!active || !other.phone}
                   accessibilityLabel={active ? `Call ${first}` : `Call ${first}, available only during the booking`}
                 />
               </View>
@@ -255,7 +325,22 @@ export default function BookingDetail() {
       </Group>
 
       {booking.status === 'cancelled' ? (
-        <Banner tone="grey" icon="close-circle-outline" title={booking.cancelled_by === me ? 'You cancelled this booking' : 'This booking was cancelled'} body={booking.cancel_reason ?? undefined} />
+        <>
+          <Banner tone="grey" icon="close-circle-outline" title={booking.cancelled_by === me ? 'You cancelled this booking' : 'This booking was cancelled'} body={booking.cancel_reason ?? undefined} />
+          {carerLeft ? (
+            <Card tone="sage" style={{ gap: 12 }}>
+              <T v="h2" header>
+                {data.replaced ? 'Other carers have been asked' : 'Find another carer'}
+              </T>
+              <T v="small" color={colors.ink}>
+                {data.replaced
+                  ? 'You get an alert when someone offers to help.'
+                  : 'The same request goes to other checked carers near you. You compare their offers and choose, as before. We can’t promise that someone is free.'}
+              </T>
+              <Button title={data.replaced ? 'See the request' : 'Ask other carers'} icon={data.replaced ? 'arrow-forward' : 'people-outline'} onPress={another} loading={busy === 'another'} />
+            </Card>
+          ) : null}
+        </>
       ) : (
         <Group>
           {steps.map((s) => (
@@ -274,6 +359,18 @@ export default function BookingDetail() {
 
       {carer && booking.status === 'confirmed' ? (
         <Banner tone="info" icon="information-circle-outline" title="When you reach, tap Start" body="The family gets a message that you have arrived. Add care notes during the visit." />
+      ) : null}
+
+      {noShow ? (
+        <Card tone="sage" style={{ gap: 12 }}>
+          <T v="h2" header>
+            {trf('Is {0} not there yet?', first)}
+          </T>
+          <T v="small" color={colors.ink}>
+            Call or message first, they may be close. If you can’t reach them, other carers near you can be asked right away.
+          </T>
+          <Button title="Find another carer" icon="people-outline" kind="secondary" onPress={another} loading={busy === 'another'} />
+        </Card>
       ) : null}
 
       {carer && active ? <GettingThere req={req} family={first} /> : null}
@@ -300,21 +397,44 @@ export default function BookingDetail() {
 
       {panel === 'none' ? <ErrorText text={err} /> : null}
 
+      {plan ? (
+        <Section title="Weekly visits">
+          <Group>
+            <View style={{ padding: 16, gap: 2 }}>
+              <T v="h3">{`${everyText(fromLankaDays(plan.weekdays, new Date(req.start_at)))} · ${formatTime(req.start_at)}`}</T>
+              <T v="small">
+                {weekly
+                  ? 'New visits are added two weeks ahead. To skip one, open it and tap Skip this visit.'
+                  : plan.ended_by === me
+                    ? 'You stopped these visits.'
+                    : `${first} stopped these visits.`}
+              </T>
+            </View>
+            {weekly
+              ? upcoming.slice(0, 4).map((u) => (
+                  <ListRow key={u.id} icon="calendar-outline" title={whenText(u.start_at)} onPress={() => router.push(`/booking/${u.id}`)} />
+                ))
+              : null}
+            {weekly ? <ListRow icon="stop-circle-outline" title="Stop the weekly visits" onPress={stopWeekly} right={<View />} danger /> : null}
+          </Group>
+        </Section>
+      ) : null}
+
       <Section title="Visit details">
         <ServiceTags services={req.services} max={req.services.length} />
         <Group>
           {[
             { icon: 'calendar-outline' as const, k: 'Starts', v: formatWhen(req.start_at) },
-            { icon: 'time-outline' as const, k: 'How long', v: durationText(req) },
+            { icon: 'time-outline' as const, k: 'How long', v: duration },
             { icon: 'location-outline' as const, k: 'Where', v: where },
-            { icon: 'person-outline' as const, k: 'Person', v: [req.patient_label, req.patient_age ? `${req.patient_age} years` : '', labelOf(MOBILITY, req.mobility)].filter(Boolean).join(', ') },
+            { icon: 'person-outline' as const, k: 'Person', v: personText({ name: req.patient_label, age: req.patient_age, mobility: req.mobility }) },
             { icon: 'medical-outline' as const, k: 'Condition', v: req.condition },
             { icon: 'document-text-outline' as const, k: 'Notes', v: req.notes },
             {
               icon: 'cash-outline' as const,
               k: 'Agreed rate',
               v: booking.agreed_rate
-                ? `${formatLkr(booking.agreed_rate)} ${labelOf(BUDGET_UNITS, booking.agreed_unit)}${total && booking.agreed_unit !== 'total' ? ` · about ${formatLkr(total)} in all` : ''}`
+                ? `${perText(booking.agreed_rate, booking.agreed_unit)}${total && booking.agreed_unit !== 'total' ? trf(' · about {0} in all', formatLkr(total)) : ''}`
                 : 'Agree with each other',
             },
             { icon: 'wallet-outline' as const, k: 'Payment', v: carer ? 'The family pays you in cash or bank transfer' : `Pay ${first} directly, in cash or bank transfer` },
@@ -391,6 +511,16 @@ export default function BookingDetail() {
       ) : null}
       {booking.status === 'completed' && reviewed ? <Banner tone="ok" icon="star-outline" title="You rated this visit" body="Thank you for helping others choose." /> : null}
 
+      {family && booking.status === 'completed' && confirmed && !weekly ? (
+        <Card style={{ gap: 12 }}>
+          <T v="h2" header>
+            {`Need ${first} again?`}
+          </T>
+          <T v="small">{repeatCare ? 'Pick a day and send. One time or every week, with the same details as this visit.' : 'Pick a day and send, with the same details as this visit.'}</T>
+          <Button title={`Book ${first} again`} icon="refresh" kind={reviewed ? 'primary' : 'secondary'} onPress={() => router.push(`/book-again/${id}`)} />
+        </Card>
+      ) : null}
+
       {active && req.provider_type !== 'helper' ? (
         <Pressable
           onPress={() => Linking.openURL('tel:1990')}
@@ -414,10 +544,10 @@ export default function BookingDetail() {
       {panel === 'none' ? (
         <Group>
           {active ? (
-            <Pressable onPress={() => setPanel('cancel')} accessibilityRole="button" accessibilityLabel="Cancel booking" style={({ pressed }) => [{ flexDirection: 'row', alignItems: 'center', gap: 14, minHeight: 52, paddingHorizontal: 16 }, pressed && { backgroundColor: colors.pressed }]}>
+            <Pressable onPress={() => setPanel('cancel')} accessibilityRole="button" accessibilityLabel={weekly ? 'Skip this visit' : 'Cancel booking'} style={({ pressed }) => [{ flexDirection: 'row', alignItems: 'center', gap: 14, minHeight: 52, paddingHorizontal: 16 }, pressed && { backgroundColor: colors.pressed }]}>
               <Ionicons name="close-circle-outline" size={22} color={colors.danger} />
               <T v="body" color={colors.danger} style={{ flex: 1 }}>
-                Cancel booking
+                {weekly ? 'Skip this visit' : 'Cancel booking'}
               </T>
             </Pressable>
           ) : null}
@@ -433,7 +563,7 @@ export default function BookingDetail() {
         <Group>
           <View style={{ padding: 16, gap: 14 }}>
             <T v="h3" header>
-              {panel === 'cancel' ? 'Why are you cancelling?' : 'What happened?'}
+              {panel === 'cancel' ? (weekly ? 'Why are you skipping this visit?' : 'Why are you cancelling?') : 'What happened?'}
             </T>
             <Chips
               options={panel === 'cancel' ? CANCEL_REASONS.map((r) => ({ value: r, label: r })) : REPORT_REASONS.map((r) => ({ value: r.label, label: r.label }))}
@@ -450,7 +580,10 @@ export default function BookingDetail() {
               multiline
             />
             {panel === 'cancel' ? (
-              <T v="caption">Please cancel at least 12 hours before. Late cancellations show on your profile.</T>
+              <T v="caption">
+                {weekly ? 'Only this visit is cancelled. The other weekly visits go on. ' : ''}
+                {carer ? 'Please cancel at least 12 hours before. Later cancellations show on your profile.' : 'Please cancel at least 12 hours before, so the carer can take other work.'}
+              </T>
             ) : (
               <T v="caption">Only the Lotus Link team sees reports. If you are in danger, call 119 now.</T>
             )}
@@ -461,7 +594,7 @@ export default function BookingDetail() {
               </View>
               <View style={{ flex: 1 }}>
                 {panel === 'cancel' ? (
-                  <Button title="Cancel booking" kind="dangerSolid" size="md" onPress={() => (reason ? act('cancel') : setErr('Choose a reason.'))} loading={busy === 'cancel'} />
+                  <Button title={weekly ? 'Skip this visit' : 'Cancel booking'} kind="dangerSolid" size="md" onPress={() => (reason ? act('cancel') : setErr('Choose a reason.'))} loading={busy === 'cancel'} />
                 ) : (
                   <Button title="Send report" kind="dangerSolid" size="md" onPress={report} loading={busy === 'report'} />
                 )}

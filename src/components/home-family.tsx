@@ -1,21 +1,23 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { router } from 'expo-router';
+import { useEffect, useState } from 'react';
 import { Linking, View } from 'react-native';
 
 import { AlertsPrompt } from '@/components/alerts';
-import { BellButton, BookingRow, CarerRow, RequestRow, TabHeader, TypeTile } from '@/components/care-cards';
+import { BellButton, BookAgainRow, BookingRow, CarerRow, NoCarerRow, RequestRow, TabHeader, TypeTile } from '@/components/care-cards';
 import { Button, ErrorState, Group, ListRow, Loading, notify, Row, Screen, Section, T, TextLink } from '@/components/ui';
 import { useAuth } from '@/lib/auth';
 import { PROVIDER_TYPES, effectiveStatus, firstName, greeting, type CareRequest, type MyBooking, type SearchProvider } from '@/lib/care';
 import { setSaved } from '@/lib/favourites';
 import { must, useData } from '@/lib/hooks';
-import { orderActiveBookings } from '@/lib/order';
+import { carersToBookAgain, orderActiveBookings, visitsWithoutCarer } from '@/lib/order';
+import { findAnotherCarer, topUpPlans, useRepeatCare } from '@/lib/repeat-care';
 import { supabase } from '@/lib/supabase';
 import { useUnread } from '@/lib/unread';
 import { colors } from '@/theme';
 
 type Req = CareRequest & { responses: { count: number }[] };
-type HomeData = { visits: MyBooking[]; requests: Req[]; carers: SearchProvider[] };
+type HomeData = { visits: MyBooking[]; again: MyBooking[]; left: MyBooking[]; requests: Req[]; carers: SearchProvider[] };
 
 const offersOf = (r: Req) => r.responses?.[0]?.count ?? 0;
 
@@ -36,8 +38,11 @@ export function FamilyHome() {
           .order('created_at', { ascending: false }),
         supabase.rpc('search_providers', {}),
       ]);
+      const mine = must(b) as MyBooking[];
       return {
-        visits: orderActiveBookings(must(b) as MyBooking[], 'family'),
+        visits: orderActiveBookings(mine, 'family'),
+        again: carersToBookAgain(mine).slice(0, 3),
+        left: visitsWithoutCarer(mine),
         requests: (must(r) as Req[]).filter((x) => effectiveStatus(x) === 'open'),
         carers: (must(c) as SearchProvider[]).slice(0, 3),
       };
@@ -46,6 +51,12 @@ export function FamilyHome() {
     { live: uid, wait: !uid }
   );
 
+  const [finding, setFinding] = useState<string | null>(null);
+  const repeatCare = useRepeatCare();
+  useEffect(() => {
+    if (repeatCare) topUpPlans();
+  }, [repeatCare]);
+
   if (!data) return error ? <ErrorState message={error} onRetry={reload} /> : <Loading />;
 
   const live = data.visits.filter((v) => v.status === 'in_progress');
@@ -53,6 +64,14 @@ export function FamilyHome() {
   const withOffers = data.requests.filter((r) => offersOf(r) > 0);
   const waiting = data.requests.filter((r) => offersOf(r) === 0);
   const quiet = !data.visits.length && !data.requests.length;
+
+  async function findAnother(b: MyBooking) {
+    if (finding) return;
+    setFinding(b.id);
+    const problem = await findAnotherCarer(b);
+    setFinding(null);
+    if (problem) notify('Not sent', problem);
+  }
 
   async function toggleSave(c: SearchProvider) {
     const save = !c.is_saved;
@@ -78,9 +97,12 @@ export function FamilyHome() {
         </Section>
       ) : null}
 
-      {withOffers.length ? (
+      {withOffers.length || data.left.length ? (
         <Section title="Needs your decision">
           <Group>
+            {data.left.map((b) => (
+              <NoCarerRow key={b.id} b={b} onFind={() => findAnother(b)} busy={finding === b.id} />
+            ))}
             {withOffers.map((r) => (
               <RequestRow key={r.id} r={r} responses={offersOf(r)} />
             ))}
@@ -114,6 +136,16 @@ export function FamilyHome() {
           <Group>
             {waiting.map((r) => (
               <RequestRow key={r.id} r={r} responses={0} />
+            ))}
+          </Group>
+        </Section>
+      ) : null}
+
+      {data.again.length ? (
+        <Section title="Carers you know">
+          <Group inset={72}>
+            {data.again.map((b) => (
+              <BookAgainRow key={b.other_id} b={b} />
             ))}
           </Group>
         </Section>

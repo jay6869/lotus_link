@@ -28,6 +28,7 @@ import {
   type ProviderType,
   type QualificationType,
 } from '@/lib/care';
+import { CONTACT_MESSAGE, contactProblem } from '@/lib/contact';
 import { errorText, supabase } from '@/lib/supabase';
 import { pickPhoto, signedUrl, uploadProviderFile } from '@/lib/upload';
 
@@ -145,6 +146,10 @@ export default function Apply() {
       if (form.services.length === 0) problems.push('at least one service');
       if (problems.length) {
         setErr('Please add ' + problems.join(', ') + '.');
+        return false;
+      }
+      if (contactProblem(form.bio) || contactProblem(form.town)) {
+        setErr(CONTACT_MESSAGE);
         return false;
       }
     }
@@ -290,7 +295,7 @@ export default function Apply() {
           <Chips label="Gender" options={GENDERS} value={form.gender} onChange={(v) => !locked && set('gender', v)} />
           <Chips label="Languages you speak" options={LANGUAGES} value={form.languages} onChange={(v) => !locked && set('languages', toggleIn(form.languages, v))} />
           <LocationPicker label="Where you live" value={form.place} onChange={(p) => !locked && set('place', p)} />
-          <Field label="Home town" icon="home-outline" value={form.town} onChangeText={(v) => set('town', v)} editable={!locked} placeholder="For example Nugegoda" />
+          <Field label="Home town" icon="home-outline" value={form.town} onChangeText={(v) => set('town', v)} editable={!locked} placeholder="For example Nugegoda" error={locked ? null : contactProblem(form.town)} />
           <Chips label="How far will you travel?" options={RADII.map((r) => ({ value: r, label: `${r} km` }))} value={form.radius_km} onChange={(v) => !locked && set('radius_km', v)} />
           {form.types.map((t) => (
             <Chips
@@ -309,13 +314,13 @@ export default function Apply() {
             value={form.years_experience}
             onChange={(v) => !locked && set('years_experience', v)}
           />
-          <Field label="About you" value={form.bio} onChangeText={(v) => set('bio', v)} multiline placeholder="Where you have worked and who you have cared for. Families read this first." editable={!locked} />
+          <Field label="About you" value={form.bio} onChangeText={(v) => set('bio', v)} multiline placeholder="Where you have worked and who you have cared for. Families read this first." editable={!locked} error={locked ? null : contactProblem(form.bio)} />
           <Row wrap gap={12} style={{ alignItems: 'flex-start' }}>
             <View style={{ flexGrow: 1, flexBasis: 140 }}>
-              <Field label="Rate per hour" prefix="Rs." value={form.rate_hour} onChangeText={(v) => set('rate_hour', v.replace(/\D/g, ''))} keyboardType="number-pad" editable={!locked} />
+              <Field label="Rate per hour" prefix="Rs." maxLength={7} value={form.rate_hour} onChangeText={(v) => set('rate_hour', v.replace(/\D/g, ''))} keyboardType="number-pad" editable={!locked} />
             </View>
             <View style={{ flexGrow: 1, flexBasis: 140 }}>
-              <Field label="Rate per day" prefix="Rs." value={form.rate_day} onChangeText={(v) => set('rate_day', v.replace(/\D/g, ''))} keyboardType="number-pad" editable={!locked} />
+              <Field label="Rate per day" prefix="Rs." maxLength={7} value={form.rate_day} onChangeText={(v) => set('rate_day', v.replace(/\D/g, ''))} keyboardType="number-pad" editable={!locked} />
             </View>
           </Row>
           <Group>

@@ -6,7 +6,7 @@ Spec: [Lotus Link Care: care workers module spec](https://claude.ai/artifact/UHq
 
 The pharmacy stock finder is on hold and is not in this code yet.
 
-## What's in the app (version 0.3.0)
+## What's in the app (version 0.5.0)
 
 **For families**
 - Home with quick "Find a care worker / attendant / helper" tiles, upcoming visits, open requests and top-rated carers nearby.
@@ -15,13 +15,23 @@ The pharmacy stock finder is on hold and is not in this code yet.
 - Post a request in 4 short steps (who needs care, where, when, budget). Urgent requests go out as an alert. Offers arrive live; compare and **Choose**. **Edit** a request while it is still open (carers who offered get an alert).
 - Bookings: status timeline, call or chat with the carer, care notes the carer writes during the visit, cancel with a reason, report a problem, 1990 Suwa Seriya strip on every booking.
 - When the carer finishes, the family **confirms the visit finished** (or reports a problem), then rates.
+- **Book again**: one screen, same details as last time, for a carer who has been before. If the carer says yes at your rate, it is booked; if they ask for more, you decide.
+- **Weekly visits**: pick the days and the same carer keeps coming. Visits are added two weeks ahead. Skip one visit, or stop them all, from the booking.
+- **Find another carer**: when a carer cancels, says no, or is 20 minutes late, the same request goes to other carers nearby in one tap.
 - **See how far away the carer is** while they share their location during the visit, with "Open in Google Maps".
 
 **For carers**
 - Sign up as a carer and apply in 5 steps: type, profile (NIC fills date of birth and gender), Sri Lankan qualifications (NVQ, nursing diploma, SLMC/SLNC etc.), ID photos and 2 references, then send. Status shows on the home screen.
 - Once approved: availability switch, earnings and rating stats, nearby jobs with sort and type filters, send an offer with a message and your rate, withdraw an offer.
 - During a booking: Start and Finish visit, add care notes (meals, medicine, vitals, mood), chat with the family, **share location while the app is open** (stops when the visit ends, no background tracking), rate the family.
+- Direct requests can be answered with **Accept** or **I can't come**, so the family is not left waiting.
+- **My work record**: finished visits, families, families who came back and earnings by month, to keep or share.
 - A carer is **paused automatically** for review after any safety report about them, or after 3 ratings of 2 stars or less. Reviewers get an alert.
+
+**Keeping bookings in the app** (the reasons to stay, and the rules that protect both sides)
+- Phone numbers, emails and chat apps are refused in offers, requests, carer profiles, reviews and names (`src/lib/contact.ts` in the app, `has_contact_details()` in the database). The examples in `scripts/contact-cases.json` test both.
+- The phone number is shared from booking until a day after the visit. The chat stays open.
+- "3 families came back" and late cancellations (less than 12 hours before) show on the carer's profile, and both count in the order of the carers list.
 
 **For everyone**
 - Sign in with **email and password** or with a **mobile number and SMS code**. Forgot password opens a **set-new-password** screen from the email link.
@@ -56,6 +66,7 @@ As soon as you add `.env.local` with real Supabase settings, the app uses Supaba
    2. `supabase/migrations/20261213000000_care_v2.sql` (chat, alerts, care notes, saved carers, photos, search)
    3. `supabase/migrations/20261218000000_care_v3.sql` (edit requests, family confirms visits, auto-pause, location sharing, push alerts, phone sign-in)
    4. `supabase/migrations/20261218120000_care_v4_api_access.sql` (lets the app reach its tables; new Supabase projects need this, or every screen shows "permission denied")
+   5. `supabase/migrations/20261222000000_care_v5_repeat_care.sql` (Book again, weekly visits, find another carer, contact details filter). Until this one is run, the app hides weekly visits and the rest works as before.
 
    (Or with the Supabase CLI: `npx supabase link` then `npx supabase db push`.)
 5. Copy `.env.example` to `.env.local` and fill in the two values from **Project Settings > API** (Project URL and publishable key).
@@ -173,4 +184,6 @@ For the Play Store, use `--profile production`. That makes an `.aab` signed with
 npx tsc --noEmit      # types
 npx expo export --platform android   # makes sure the Android bundle builds
 node scripts/i18n.mjs # text that still needs Sinhala or Tamil
+node --experimental-strip-types scripts/check-booking-order.mjs   # which visits Home and Bookings show first
+node --experimental-strip-types scripts/check-contact-filter.mjs  # phone numbers, emails and chat apps that must be caught, and text that must not
 ```

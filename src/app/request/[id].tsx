@@ -4,20 +4,18 @@ import { useState } from 'react';
 import { ActivityIndicator, Pressable, View } from 'react-native';
 
 import { ServiceTags } from '@/components/care-cards';
-import { Avatar, Banner, Button, confirm, ErrorState, ErrorText, Group, KeyValue, Loading, Pill, Row, Screen, Section, Stars, T } from '@/components/ui';
+import { Avatar, Banner, Button, Card, confirm, ErrorState, ErrorText, Group, KeyValue, Loading, Pill, Row, Screen, Section, Stars, T } from '@/components/ui';
 import { useAuth } from '@/lib/auth';
 import {
-  BUDGET_UNITS,
   LEVEL_TEXT,
-  MOBILITY,
   REQUEST_TEXT,
   REQUEST_TONE,
   durationText,
   effectiveStatus,
   firstName,
-  formatLkr,
   formatWhen,
-  labelOf,
+  personText,
+  perText,
   plural,
   rateText,
   timeAgo,
@@ -29,6 +27,7 @@ import {
 import { must, useData } from '@/lib/hooks';
 import { errorText, supabase } from '@/lib/supabase';
 import { tr, trf } from '@/lib/i18n';
+import { useRepeatCare } from '@/lib/repeat-care';
 import { colors } from '@/theme';
 
 type Data = { req: CareRequest; responders: Responder[]; bookingId: string | null; target: string | null };
@@ -38,6 +37,8 @@ export default function RequestDetail() {
   const { profile } = useAuth();
   const [busy, setBusy] = useState<string | null>(null);
   const [cancelling, setCancelling] = useState(false);
+  const [opening, setOpening] = useState(false);
+  const repeatCare = useRepeatCare();
   const [err, setErr] = useState<string | null>(null);
 
   const { data, refreshing, refresh, reload, error } = useData<Data>(
@@ -65,6 +66,8 @@ export default function RequestDetail() {
   const st = effectiveStatus(req);
   const t = typeInfo(req.provider_type);
   const waiting = responders.filter((r) => r.status === 'interested');
+  const asked = target ? firstName(target) : null;
+  const declined = !!req.declined_by && req.declined_by === req.target_provider_id;
 
   async function choose(r: Responder) {
     if (busy) return;
@@ -88,6 +91,18 @@ export default function RequestDetail() {
     reload();
   }
 
+  /** Turns a request to one carer into one for everybody nearby. */
+  async function askOthers() {
+    if (opening) return;
+    if (!declined && !(await confirm('Ask other carers too?', trf('Your request goes to every checked carer near you, not only {0}. You choose from the offers.', asked ?? tr('this carer')), 'Ask others'))) return;
+    setErr(null);
+    setOpening(true);
+    const { error: e } = await supabase.rpc('open_request_to_all', { p_request: id });
+    setOpening(false);
+    if (e) return setErr(errorText(e));
+    reload();
+  }
+
   const where =
     req.setting === 'hospital' ? `${req.hospital_name}${req.ward ? `, ${req.ward}` : ''}, ${req.district}` : `${req.address_line ? `${req.address_line}, ` : ''}${req.district}`;
 
@@ -103,7 +118,7 @@ export default function RequestDetail() {
         </T>
         <T v="small">
           Posted {timeAgo(req.created_at)}
-          {target ? ` · Sent only to ${target}` : ''}
+          {asked ? trf(' · Sent only to {0}', asked) : ''}
         </T>
       </View>
 
@@ -136,18 +151,31 @@ export default function RequestDetail() {
               ))}
             </Group>
           </Section>
+        ) : declined ? (
+          <Card tone="sage" style={{ gap: 12 }}>
+            <T v="h2" header>
+              {trf('{0} can’t come this time', asked ?? tr('The carer'))}
+            </T>
+            <T v="small" color={colors.ink}>
+              Send the same request to other checked carers near you. You compare their offers and choose.
+            </T>
+            <Button title="Ask other carers" icon="people-outline" onPress={askOthers} loading={opening} />
+          </Card>
         ) : (
           <Group>
             <View style={{ alignItems: 'center', paddingVertical: 24, paddingHorizontal: 16, gap: 8 }} accessibilityLiveRegion="polite">
               <ActivityIndicator color={colors.primary} />
               <T v="h3" center>
-                {target ? `Waiting for ${firstName(target)} to answer` : 'Your alert is out'}
+                {asked ? `Waiting for ${asked} to answer` : 'Your alert is out'}
               </T>
               <T v="small" center style={{ maxWidth: 420 }}>
-                {target
-                  ? 'We sent your request only to them. You will get a notification when they reply.'
+                {asked
+                  ? req.auto_book
+                    ? `If they say yes at ${rateText(req.budget_amount, req.budget_unit)}, it is booked and you get an alert.`
+                    : 'We sent your request only to them. You will get a notification when they reply.'
                   : 'Verified carers near you got a notification. You will see them here as soon as they offer to help.'}
               </T>
+              {asked && repeatCare ? <Button title="Ask other carers too" kind="soft" size="sm" full={false} icon="people-outline" onPress={askOthers} loading={opening} /> : null}
             </View>
           </Group>
         )
@@ -155,8 +183,8 @@ export default function RequestDetail() {
 
       {st === 'expired' || st === 'cancelled' ? (
         <View style={{ gap: 12 }}>
-          <Banner tone="grey" icon="time-outline" title={st === 'expired' ? 'This request expired' : 'You cancelled this request'} body="Post it again to send a fresh alert to carers nearby." />
-          <Button title="Post a new request" icon="refresh" onPress={() => router.replace(`/request/new?type=${req.provider_type}`)} />
+          <Banner tone="grey" icon="time-outline" title={st === 'expired' ? 'This request expired' : 'You cancelled this request'} body="Post it again with the same details. You only pick a new time." />
+          <Button title="Post it again" icon="refresh" onPress={() => router.replace(`/request/new?like=${id}`)} />
         </View>
       ) : null}
 
@@ -178,9 +206,9 @@ export default function RequestDetail() {
         <ServiceTags services={req.services} max={req.services.length} />
         <Group>
           {[
-            { icon: 'person-outline' as const, k: 'Person', v: [req.patient_label, req.patient_age ? `${req.patient_age} years` : '', req.patient_gender, labelOf(MOBILITY, req.mobility)].filter(Boolean).join(', ') },
+            { icon: 'person-outline' as const, k: 'Person', v: personText({ name: req.patient_label, age: req.patient_age, gender: req.patient_gender, mobility: req.mobility }) },
             { icon: 'medical-outline' as const, k: 'Condition', v: req.condition },
-            { icon: 'cash-outline' as const, k: 'Budget', v: req.budget_amount ? `${formatLkr(req.budget_amount)} ${labelOf(BUDGET_UNITS, req.budget_unit)}` : 'Not given' },
+            { icon: 'cash-outline' as const, k: 'Budget', v: perText(req.budget_amount, req.budget_unit) || 'Not given' },
             { icon: 'document-text-outline' as const, k: 'Notes', v: req.notes },
           ]
             .filter((x) => x.v)

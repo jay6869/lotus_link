@@ -130,7 +130,8 @@ function fromPattern(text: string, depth: number, dottedOnly: boolean): string |
     // paragraph, and text with almost no fixed words ("{0} for {1}") only
     // matches when the holes are numbers.
     const holes = m.slice(1);
-    if (holes.some((h) => h.length > 80 || SENTENCE.test(h))) continue;
+    // The full stop in "Rs. 2,800" doesn't end a sentence.
+    if (holes.some((h) => h.length > 80 || SENTENCE.test(h.replace(/\bRs\. /g, '')))) continue;
     if (p.letters < 4 && !holes.every((h) => NUMERIC.test(h))) continue;
     const order = (p.re as RegExp & { order?: number[] }).order ?? [];
     const values: string[] = [];

@@ -20,7 +20,7 @@ const SKIP_ATTRS = new Set(['name', 'icon', 'kind', 'v', 'tone', 'size', 'testID
 const SKIP_PROPS = new Set(['icon', 'kind', 'tone', 'value', 'href', 'route', 'path', 'link', 'table', 'column', 'id', 'key', 'type', 'status', 'urgency', 'provider_type', 'mode', 'fontFamily', 'color', 'backgroundColor', 'borderColor', 'name']);
 
 // Found by the search but never shown as text.
-const NOT_TEXT = /-outline$|=eq\.|^INSERT$|^https?:|PushToken|avatar-|^Lotus Link$|^Rs\.$|^AM$|^PM$|^(approved carer|unread alert|unread message|finished job)$|^Lotus Link \{0\}\{1\}$|^Lotus Link uses|^<svg |^width:\d|^M-?\d[\d\s.,A-Za-z-]*$|rgba\(|\dpx/;
+const NOT_TEXT = /-outline$|=eq\.|^INSERT$|^https?:|PushToken|avatar-|^Lotus Link$|^Rs\.$|^AM$|^PM$|^(approved carer|unread alert|unread message|finished job|finished visit)$|^\(prefers-|^bottom left$|deg$|^NFKC$|^Lotus Link \{0\}\{1\}$|^Lotus Link uses|^<svg |^width:\d|^M-?\d[\d\s.,A-Za-z-]*$|rgba\(|\dpx/;
 const letters = (s) => (s.match(/\p{L}/gu) ?? []).length;
 function looksLikeText(s) {
   const t = s.trim();
@@ -164,6 +164,10 @@ export function extract() {
   }
   // Server text the search above cannot see: initcap() of the care type, a
   // case inside notify(), and the push body for private alerts.
+  keys.delete('{0}{1}{2}, {3} km away');
+  for (const k of ['{0} wants to book you again', 'Weekly visits in {0}, {1} km away', '{0} stopped the weekly visits', 'Open Bookings to find another carer.', 'The visits that were still to come are cancelled.', 'Your weekly visits are booked.', 'The visit is booked.', 'Weekly visits stopped', 'Review {0} offer', 'Review {0} offers', 'ID verified', 'Police cleared', 'First aid', 'Driver']) add(k, 'supabase/migrations');
+  add('{0} in the last 3 months, less than 12 hours before', 'src/app/carer/[id].tsx');
+  for (const k of ['{0} h', ' / h']) keys.set(k, 'src/lib/care.ts'); // too short for the search
   for (const k of ['Care Worker', 'Patient Attendant', 'Incident reported', 'Care update', 'Open Lotus Link to read it.', 'expired']) add(k, 'supabase/migrations');
   return keys;
 }

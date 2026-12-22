@@ -2,14 +2,14 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { View } from 'react-native';
 
-import { ServiceTags } from '@/components/care-cards';
+import { ServiceTags, returning } from '@/components/care-cards';
 import { Avatar, Banner, Button, EmptyState, ErrorState, Figures, Group, IconButton, KeyValue, Loading, notify, Pill, Row, Screen, Section, Stars, T } from '@/components/ui';
 import { useAuth } from '@/lib/auth';
 import { LANGUAGES, LEVEL_TEXT, firstName, labelOf, plural, rateText, timeAgo, typeInfo, type ProviderReview, type SearchProvider } from '@/lib/care';
 import { setSaved } from '@/lib/favourites';
 import { must, useData } from '@/lib/hooks';
 import { supabase } from '@/lib/supabase';
-import { tr } from '@/lib/i18n';
+import { tr, trf } from '@/lib/i18n';
 import { colors } from '@/theme';
 
 const BADGE_ICONS: Record<string, React.ComponentProps<typeof Ionicons>['name']> = {
@@ -58,8 +58,8 @@ export default function CarerProfile() {
   const stars = [5, 4, 3, 2, 1].map((n) => ({ n, count: reviews.filter((r) => r.stars === n).length }));
   const details = [
     { icon: 'location-outline' as const, k: 'Area', v: `${c.town ? `${c.town}, ` : ''}${c.district}${c.distance_km != null ? ` · ${c.distance_km} km away` : ''}` },
-    { icon: 'chatbubbles-outline' as const, k: 'Speaks', v: c.languages.map((l) => labelOf(LANGUAGES, l)).join(', ') },
-    { icon: 'person-outline' as const, k: 'About', v: [c.gender === 'female' ? 'Female' : c.gender === 'male' ? 'Male' : null, c.age ? `${c.age} years old` : null].filter(Boolean).join(', ') },
+    { icon: 'chatbubbles-outline' as const, k: 'Speaks', v: c.languages.map((l) => tr(labelOf(LANGUAGES, l))).join(', ') },
+    { icon: 'person-outline' as const, k: 'About', v: [c.gender === 'female' ? tr('Female') : c.gender === 'male' ? tr('Male') : null, c.age ? trf('{0} years old', c.age) : null].filter(Boolean).join(', ') },
     { icon: 'cash-outline' as const, k: 'Usual rates', v: [c.rate_hour ? rateText(c.rate_hour, 'hour') : null, c.rate_day ? rateText(c.rate_day, 'day') : null].filter(Boolean).join('  ·  ') || 'Agree with the carer' },
     { icon: 'moon-outline' as const, k: 'Can do', v: [c.overnight ? 'Overnight stays' : null, c.live_in ? 'Live-in' : null].filter(Boolean).join(', ') || 'Day visits' },
   ].filter((x) => x.v);
@@ -78,7 +78,11 @@ export default function CarerProfile() {
               size={52}
             />
             <View style={{ flex: 1 }}>
-              <Button title={`Request ${name}`} icon="paper-plane-outline" onPress={() => router.push(`/request/new?carer=${c.id}&type=${c.types[0]}`)} />
+              {c.my_last_booking ? (
+                <Button title={`Book ${name} again`} icon="refresh" onPress={() => router.push(`/book-again/${c.my_last_booking}`)} />
+              ) : (
+                <Button title={`Request ${name}`} icon="paper-plane-outline" onPress={() => router.push(`/request/new?carer=${c.id}&type=${c.types[0]}`)} />
+              )}
             </View>
           </Row>
         )
@@ -132,6 +136,20 @@ export default function CarerProfile() {
             </View>
           )}
         </Group>
+        {c.repeat_families || c.late_cancels ? (
+          <Group>
+            {c.repeat_families ? (
+              <View style={{ padding: 16 }}>
+                <KeyValue icon="repeat-outline" k="Booked again" v={returning(c.repeat_families)} />
+              </View>
+            ) : null}
+            {c.late_cancels ? (
+              <View style={{ padding: 16 }}>
+                <KeyValue icon="alert-circle-outline" k="Cancelled late" v={`${plural(c.late_cancels, 'time')} in the last 3 months, less than 12 hours before`} />
+              </View>
+            ) : null}
+          </Group>
+        ) : null}
         <T v="caption">Badges are added by the Lotus Link team after reviewing the carer’s documents.</T>
       </Section>
 

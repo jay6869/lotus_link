@@ -80,7 +80,9 @@ export default function RootLayout() {
           <Stack.Screen name="carer/[id]" options={{ title: '' }} />
           <Stack.Screen name="job/[id]" options={{ title: tr('Care request') }} />
           <Stack.Screen name="booking/[id]" options={{ title: tr('Booking') }} />
+          <Stack.Screen name="book-again/[id]" options={{ title: '' }} />
           <Stack.Screen name="chat/[id]" options={{ title: '' }} />
+          <Stack.Screen name="record" options={{ title: tr('My work record') }} />
           <Stack.Screen name="provider/apply" options={{ title: tr('Become a carer') }} />
           <Stack.Screen name="profile/edit" options={{ title: tr('Edit profile') }} />
           <Stack.Screen name="saved" options={{ title: tr('Saved carers') }} />

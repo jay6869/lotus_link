@@ -8,6 +8,7 @@ import { Avatar, EmptyState, ErrorState, Group, Loading, Row, ScreenList, Segmen
 import { useAuth } from '@/lib/auth';
 import { NOTIFICATION_ICONS, plural, timeAgo, typeInfo, type AppNotification, type MyBooking } from '@/lib/care';
 import { must, useData } from '@/lib/hooks';
+import { nextOfEachPlan } from '@/lib/order';
 import { supabase } from '@/lib/supabase';
 import { useUnread } from '@/lib/unread';
 import { colors, fonts, tabular } from '@/theme';
@@ -29,7 +30,8 @@ export default function Inbox() {
         supabase.from('notifications').select('*').eq('user_id', uid).order('created_at', { ascending: false }).limit(100),
         supabase.rpc('my_bookings'),
       ]);
-      const threads = (must(b) as MyBooking[])
+      // Weekly visits are booked ahead: only the next one gets an empty chat.
+      const threads = nextOfEachPlan([...(must(b) as MyBooking[])].sort((x, y) => (x.last_message ? 0 : 1) - (y.last_message ? 0 : 1) || (x.start_at < y.start_at ? -1 : 1)))
         .filter((x) => x.last_message || ['confirmed', 'in_progress'].includes(x.status))
         .sort((x, y) => ((x.last_message_at ?? x.created_at) < (y.last_message_at ?? y.created_at) ? 1 : -1));
       return { items: ((must(n) ?? []) as AppNotification[]).filter((x) => x.kind !== 'message'), threads };
