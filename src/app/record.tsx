@@ -74,15 +74,16 @@ export default function Record() {
     ];
     const text = lines.join('\n');
     setBusy(true);
-    try {
-      // Desktop browsers have no share sheet.
-      if (Platform.OS === 'web' && !navigator.share) {
+    // Many desktop browsers have no share sheet.
+    if (Platform.OS === 'web' && !navigator.share) {
+      try {
         await navigator.clipboard.writeText(text);
         notify('Copied', 'Your record is copied. Paste it into an email or a message.');
-      } else await Share.share({ message: text });
-    } catch {
-      // Closing the share sheet lands here too, and needs no message.
-    }
+      } catch {
+        notify('Not copied', 'Your browser did not allow it. Take a screenshot of this page instead.');
+      }
+      // Closing the share sheet without sending is not a problem to report.
+    } else await Share.share({ message: text }).catch(() => {});
     setBusy(false);
   }
 

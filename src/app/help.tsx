@@ -2,7 +2,8 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import { useState } from 'react';
 import { Linking, Pressable, View } from 'react-native';
 
-import { Card, Group, Row, Screen, Section, T } from '@/components/ui';
+import { Button, Card, Group, Row, Screen, Section, T } from '@/components/ui';
+import { stateProps } from '@/lib/a11y';
 import { HELPLINES } from '@/lib/care';
 import { useRepeatCare } from '@/lib/repeat-care';
 import { colors } from '@/theme';
@@ -132,7 +133,7 @@ export default function Help() {
                   onPress={() => setOpen(isOpen ? null : i)}
                   accessibilityLabel={f.q}
                   accessibilityRole="button"
-                  accessibilityState={{ expanded: isOpen }}
+                  {...stateProps({ expanded: isOpen })}
                   style={({ pressed }) => [{ flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 16, paddingVertical: 14, minHeight: 52 }, pressed && { backgroundColor: colors.pressed }]}>
                   <T v="h3" style={{ flex: 1 }}>
                     {f.q}
@@ -154,7 +155,10 @@ export default function Help() {
         <T v="h3" header>
           Still need help?
         </T>
-        <T v="small">Report a problem from any booking, or email support@lotuslink.lk. We reply within one working day.</T>
+        <T v="small" selectable>
+          Report a problem from any booking, or email support@lotuslink.lk.
+        </T>
+        <Button title="Write an email" icon="mail-outline" kind="secondary" size="md" full={false} onPress={() => Linking.openURL('mailto:support@lotuslink.lk')} />
       </Card>
     </Screen>
   );

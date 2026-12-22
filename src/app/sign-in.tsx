@@ -1,15 +1,17 @@
 import { Image } from 'expo-image';
 import * as Linking from 'expo-linking';
 import { router } from 'expo-router';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Platform, View } from 'react-native';
 
 import { LanguageSwitch } from '@/components/language';
-import { Banner, Button, Card, ChoiceCard, ErrorText, Field, Row, Screen, Segmented, T, TextLink } from '@/components/ui';
+import { Banner, Button, Card, ChoiceCard, ErrorText, Field, Row, Screen, Segmented, T, TextLink, type InputRef } from '@/components/ui';
+import { goInside, openLater, setSigningIn } from '@/lib/after-sign-in';
 import { useAuth, type Mode } from '@/lib/auth';
-import { toE164 } from '@/lib/care';
-import { contactProblem } from '@/lib/contact';
+import { nameProblem } from '@/lib/care';
 import { demoSignIn } from '@/lib/demo';
+import { useProblems } from '@/lib/form';
+import { cleanPhone, PHONE_HINT, toE164 } from '@/lib/phone';
 import { setReviewerAway } from '@/lib/prefs';
 import { errorText, isDemo, supabase } from '@/lib/supabase';
 import { colors } from '@/theme';
@@ -19,6 +21,8 @@ import { colors } from '@/theme';
  * shows only when EXPO_PUBLIC_PHONE_SIGNIN=on, and always in demo mode (code 123456).
  */
 const PHONE_SIGNIN = isDemo || process.env.EXPO_PUBLIC_PHONE_SIGNIN === 'on';
+
+const isEmail = (v: string) => /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(v);
 
 export default function SignIn() {
   const { setMode: setAppMode } = useAuth();
@@ -34,47 +38,72 @@ export default function SignIn() {
   const [show, setShow] = useState(false);
   const [fullName, setFullName] = useState('');
   const [phone, setPhone] = useState('');
-  const [busy, setBusy] = useState(false);
+  const [busy, setBusy] = useState<'main' | 'forgot' | null>(null);
+  const { bad, setBad, typing } = useProblems<'name' | 'phone' | 'email' | 'password' | 'code'>();
   const [err, setErr] = useState<string | null>(null);
   const [info, setInfo] = useState<string | null>(null);
+  const nameBox = useRef<InputRef>(null);
+  const phoneBox = useRef<InputRef>(null);
+  const emailBox = useRef<InputRef>(null);
+  const passwordBox = useRef<InputRef>(null);
 
   // Nobody is signed in here, so a reviewer who signs in next starts on the review side.
   useEffect(() => setReviewerAway(null), []);
 
-  async function submit() {
+  function clean() {
     setErr(null);
     setInfo(null);
-    if (!/^\S+@\S+\.\S+$/.test(email.trim())) return setErr('Enter a valid email address.');
-    if (password.length < 6) return setErr('Your password needs at least 6 characters.');
-    if (mode === 'sign_up' && (!fullName.trim() || !/^0\d{9}$/.test(phone.trim()))) {
-      return setErr('Enter your full name and a 10-digit mobile number starting with 0.');
-    }
-    if (mode === 'sign_up' && contactProblem(fullName)) return setErr('Write only your name here. Your number has its own box.');
-    setBusy(true);
+    setBad({});
+  }
+
+  /** Shows every problem next to its own box and goes to the first one. True when there is nothing to fix. */
+  function check(p: typeof bad) {
+    setBad(p);
+    const boxes = { name: nameBox, phone: phoneBox, email: emailBox, password: passwordBox, code: null };
+    const first = (Object.keys(boxes) as (keyof typeof boxes)[]).find((k) => p[k]);
+    if (first) boxes[first]?.current?.focus();
+    return !first;
+  }
+
+  async function submit() {
+    if (busy) return;
+    clean();
+    const isNew = mode === 'sign_up';
+    const number = cleanPhone(phone);
+    const fine = check({
+      name: isNew ? nameProblem(fullName) : undefined,
+      phone: isNew && !number ? PHONE_HINT : undefined,
+      email: isEmail(email.trim()) ? undefined : 'Enter your email address, for example you@example.com.',
+      password: !password ? 'Enter your password.' : isNew && password.length < 6 ? 'Your password needs at least 6 characters.' : undefined,
+    });
+    if (!fine) return;
+    setBusy('main');
+    setSigningIn(true);
     try {
-      if (mode === 'sign_in') {
-        const { error } = await supabase.auth.signInWithPassword({ email: email.trim(), password });
+      if (!isNew) {
+        const { data, error } = await supabase.auth.signInWithPassword({ email: email.trim(), password });
         if (error) throw error;
-        router.replace('/(tabs)');
+        goInside(data.user.id);
       } else {
         const { data, error } = await supabase.auth.signUp({
           email: email.trim(),
           password,
-          options: { data: { full_name: fullName.trim(), phone: phone.trim() } },
+          options: { data: { full_name: fullName.trim(), phone: number! } },
         });
         if (error) throw error;
         if (!data.session) {
+          setSigningIn(false);
           setInfo('Check your email to confirm your account, then sign in.');
           setMode('sign_in');
           return;
         }
-        await afterSignIn(true);
+        await afterSignIn(true, data.session.user.id);
       }
     } catch (e) {
-      const msg = errorText(e);
-      setErr(msg === 'Invalid login credentials' ? 'That email and password do not match. Try again or create an account.' : msg);
+      setSigningIn(false);
+      setErr(errorText(e));
     } finally {
-      setBusy(false);
+      setBusy(null);
     }
   }
 
@@ -86,27 +115,26 @@ export default function SignIn() {
     return () => clearTimeout(t);
   }, [codeSentTo, sentCount]);
 
-  async function afterSignIn(isNew: boolean) {
+  async function afterSignIn(isNew: boolean, uid: string) {
     if (isNew && goal === 'carer') {
       await setAppMode('carer');
-      router.replace('/(tabs)');
-      router.push('/provider/apply');
-    } else router.replace('/(tabs)');
+      openLater('/provider/apply');
+    }
+    goInside(uid);
   }
 
   async function sendCode() {
-    setErr(null);
-    setInfo(null);
+    if (busy) return;
+    clean();
     const e164 = toE164(phone);
-    if (!e164) return setErr('Enter your mobile number, for example 0771234567.');
-    if (mode === 'sign_up' && !fullName.trim()) return setErr('Enter your full name.');
-    if (mode === 'sign_up' && contactProblem(fullName)) return setErr('Write only your name here. Your number has its own box.');
-    setBusy(true);
+    const isNew = mode === 'sign_up';
+    if (!check({ name: isNew ? nameProblem(fullName) : undefined, phone: e164 ? undefined : 'Enter your mobile number, for example 077 123 4567.' })) return;
+    setBusy('main');
     const { error } = await supabase.auth.signInWithOtp({
-      phone: e164,
-      options: { shouldCreateUser: mode === 'sign_up', ...(mode === 'sign_up' ? { data: { full_name: fullName.trim(), phone: e164 } } : {}) },
+      phone: e164!,
+      options: { shouldCreateUser: isNew, ...(isNew ? { data: { full_name: fullName.trim(), phone: cleanPhone(phone) } } : {}) },
     });
-    setBusy(false);
+    setBusy(null);
     if (error) {
       return setErr(/signups not allowed|user not found/i.test(error.message) ? 'No account uses this number yet. Choose "Create account".' : errorText(error));
     }
@@ -117,23 +145,37 @@ export default function SignIn() {
   }
 
   async function verifyCode() {
-    setErr(null);
-    if (!codeSentTo) return;
-    if (!/^\d{6}$/.test(code.trim())) return setErr('Enter the 6-digit code from the SMS.');
-    setBusy(true);
-    const { error } = await supabase.auth.verifyOtp({ phone: codeSentTo, token: code.trim(), type: 'sms' });
-    setBusy(false);
-    if (error) return setErr(/expired|invalid/i.test(error.message) ? 'That code is wrong or too old. Check the SMS or ask for a new code.' : errorText(error));
-    await afterSignIn(mode === 'sign_up');
+    if (busy || !codeSentTo) return;
+    clean();
+    if (!check({ code: /^\d{6}$/.test(code.trim()) ? undefined : 'Enter the 6-digit code from the SMS.' })) return;
+    setBusy('main');
+    setSigningIn(true);
+    try {
+      const { data, error } = await supabase.auth.verifyOtp({ phone: codeSentTo, token: code.trim(), type: 'sms' });
+      if (error) {
+        setSigningIn(false);
+        return setErr(/expired|invalid/i.test(error.message) ? 'That code is wrong or too old. Check the SMS or ask for a new code.' : errorText(error));
+      }
+      if (data.user) await afterSignIn(mode === 'sign_up', data.user.id);
+    } catch (e) {
+      setSigningIn(false);
+      setErr(errorText(e));
+    } finally {
+      setBusy(null);
+    }
   }
 
   async function forgot() {
-    setErr(null);
-    if (!/^\S+@\S+\.\S+$/.test(email.trim())) return setErr('Type your email above first, then tap "Forgot password".');
+    if (busy) return;
+    clean();
+    if (!check({ email: isEmail(email.trim()) ? undefined : 'Type your email here first, then tap "Forgot password?".' })) return;
+    setBusy('forgot');
     // The email link opens the app on the "new password" screen.
     const { error } = await supabase.auth.resetPasswordForEmail(email.trim(), { redirectTo: Linking.createURL(`${Platform.OS === 'web' ? (process.env.EXPO_BASE_URL ?? '') : ''}/reset-password`) });
+    setBusy(null);
     if (error) setErr(errorText(error));
-    else setInfo('We sent a password reset link to your email.');
+    // The server doesn't say whether an account exists, so this doesn't promise one.
+    else setInfo('If there is an account with this email, a link to choose a new password is on its way. It can take a few minutes. Check your spam folder too.');
   }
 
   function tryDemo(as: Mode) {
@@ -185,7 +227,7 @@ export default function SignIn() {
         value={mode}
         onChange={(v) => {
           setMode(v);
-          setErr(null);
+          clean();
           setCodeSentTo(null);
         }}
       />
@@ -200,8 +242,7 @@ export default function SignIn() {
           value={method}
           onChange={(v) => {
             setMethod(v);
-            setErr(null);
-            setInfo(null);
+            clean();
             setCodeSentTo(null);
           }}
         />
@@ -214,9 +255,36 @@ export default function SignIn() {
             <ChoiceCard icon="heart-outline" title="Find care" body="For a parent, a patient or my home" selected={goal === 'family'} onPress={() => setGoal('family')} />
             <ChoiceCard icon="medkit-outline" title="Work as a carer" body="Care worker, attendant or helper" selected={goal === 'carer'} onPress={() => setGoal('carer')} />
           </View>
-          <Field label="Full name" icon="person-outline" value={fullName} onChangeText={setFullName} autoComplete="name" placeholder="As on your NIC" />
+          <Field
+            ref={nameBox}
+            label="Full name"
+            icon="person-outline"
+            value={fullName}
+            onChangeText={typing(setFullName, 'name')}
+            autoComplete="name"
+            placeholder="As on your NIC"
+            maxLength={80}
+            error={bad.name}
+            returnKeyType="next"
+            submitBehavior="submit"
+            onSubmitEditing={() => phoneBox.current?.focus()}
+          />
           {method === 'email' ? (
-            <Field label="Mobile number" icon="call-outline" value={phone} onChangeText={setPhone} keyboardType="phone-pad" placeholder="07XXXXXXXX" maxLength={10} autoComplete="tel" />
+            <Field
+              ref={phoneBox}
+              label="Mobile number"
+              icon="call-outline"
+              value={phone}
+              onChangeText={typing(setPhone, 'phone')}
+              keyboardType="phone-pad"
+              placeholder="077 123 4567"
+              maxLength={20}
+              autoComplete="tel"
+              error={bad.phone}
+              returnKeyType="next"
+              submitBehavior="submit"
+              onSubmitEditing={() => emailBox.current?.focus()}
+            />
           ) : null}
         </>
       ) : null}
@@ -231,55 +299,75 @@ export default function SignIn() {
               label="Code from the SMS"
               icon="keypad-outline"
               value={code}
-              onChangeText={(v) => setCode(v.replace(/\D/g, ''))}
+              onChangeText={typing((v) => setCode(v.replace(/\D/g, '')), 'code')}
               keyboardType="number-pad"
               maxLength={6}
               autoComplete="sms-otp"
               textContentType="oneTimeCode"
               hint={isDemo ? 'Demo mode: use 123456.' : undefined}
+              error={bad.code}
+              returnKeyType="done"
+              onSubmitEditing={verifyCode}
             />
             <Row style={{ justifyContent: 'space-between' }} gap={12} wrap>
               <TextLink title="Change number" onPress={() => setCodeSentTo(null)} color={colors.inkSoft} />
-              <TextLink title={canResend ? 'Send a new code' : 'New code in a minute'} onPress={sendCode} disabled={!canResend || busy} />
+              <TextLink title={canResend ? 'Send a new code' : 'New code in a minute'} onPress={sendCode} disabled={!canResend || !!busy} />
             </Row>
           </View>
         ) : (
           <Field
+            ref={phoneBox}
             label="Mobile number"
             icon="call-outline"
             value={phone}
-            onChangeText={setPhone}
+            onChangeText={typing(setPhone, 'phone')}
             keyboardType="phone-pad"
-            placeholder="07XXXXXXXX"
-            maxLength={15}
+            placeholder="077 123 4567"
+            maxLength={20}
             autoComplete="tel"
             hint="We send a code by SMS. Normal SMS charges may apply."
+            error={bad.phone}
+            returnKeyType="send"
+            onSubmitEditing={sendCode}
           />
         )
       ) : (
         <>
           <Field
+            ref={emailBox}
             label="Email"
             icon="mail-outline"
             value={email}
-            onChangeText={setEmail}
+            onChangeText={typing(setEmail, 'email')}
             autoCapitalize="none"
+            autoCorrect={false}
+            spellCheck={false}
             keyboardType="email-address"
             autoComplete="email"
             placeholder="you@example.com"
+            maxLength={254}
+            error={bad.email}
+            returnKeyType="next"
+            submitBehavior="submit"
+            onSubmitEditing={() => (password ? submit() : passwordBox.current?.focus())}
           />
           <View style={{ gap: 8 }}>
             <Field
+              ref={passwordBox}
               label="Password"
               icon="lock-closed-outline"
               value={password}
-              onChangeText={setPassword}
+              onChangeText={typing(setPassword, 'password')}
               secureTextEntry={!show}
               autoComplete={mode === 'sign_in' ? 'current-password' : 'new-password'}
               hint={mode === 'sign_up' ? 'At least 6 characters.' : undefined}
+              maxLength={72}
+              error={bad.password}
+              returnKeyType="go"
+              onSubmitEditing={submit}
             />
             <Row style={{ justifyContent: mode === 'sign_in' ? 'space-between' : 'flex-end' }} gap={12} wrap>
-              {mode === 'sign_in' ? <TextLink title="Forgot password?" onPress={forgot} /> : null}
+              {mode === 'sign_in' ? <TextLink title={busy === 'forgot' ? 'Sending the link' : 'Forgot password?'} onPress={forgot} disabled={busy === 'forgot'} /> : null}
               <TextLink title={show ? 'Hide password' : 'Show password'} onPress={() => setShow(!show)} color={colors.inkSoft} />
             </Row>
           </View>
@@ -289,18 +377,25 @@ export default function SignIn() {
       {info ? <Banner tone="ok" icon="checkmark-circle-outline" title={info} /> : null}
       {method === 'phone' ? (
         codeSentTo ? (
-          <Button title="Verify and continue" onPress={verifyCode} loading={busy} />
+          <Button title="Verify and continue" onPress={verifyCode} loading={busy === 'main'} />
         ) : (
-          <Button title="Send code" icon="chatbox-ellipses-outline" onPress={sendCode} loading={busy} />
+          <Button title="Send code" icon="chatbox-ellipses-outline" onPress={sendCode} loading={busy === 'main'} />
         )
       ) : (
-        <Button title={mode === 'sign_in' ? 'Sign in' : 'Create account'} onPress={submit} loading={busy} />
+        <Button title={mode === 'sign_in' ? 'Sign in' : 'Create account'} onPress={submit} loading={busy === 'main'} />
       )}
-      {mode === 'sign_up' ? (
-        <T v="caption" center>
-          By creating an account you agree to the Lotus Link terms and privacy policy.
-        </T>
-      ) : null}
+      <View style={{ gap: 14, alignItems: 'center', paddingTop: 4 }}>
+        {mode === 'sign_up' ? (
+          <T v="caption" center>
+            By creating an account you agree to the terms of use and the privacy page below.
+          </T>
+        ) : null}
+        <Row gap={20} wrap style={{ justifyContent: 'center' }}>
+          <TextLink role="link" title="Terms of use" onPress={() => router.push('/terms')} color={colors.inkSoft} />
+          <TextLink role="link" title="Privacy" onPress={() => router.push('/privacy')} color={colors.inkSoft} />
+          <TextLink role="link" title="Help and safety" onPress={() => router.push('/help')} color={colors.inkSoft} />
+        </Row>
+      </View>
     </Screen>
   );
 }

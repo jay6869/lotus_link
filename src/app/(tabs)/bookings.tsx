@@ -4,14 +4,15 @@ import { useState } from 'react';
 import { BookingRow, RequestRow, TabHeader } from '@/components/care-cards';
 import { Button, EmptyState, ErrorState, Group, IconButton, Loading, ScreenList, Segmented } from '@/components/ui';
 import { useAuth } from '@/lib/auth';
-import { type CareRequest, type MyBooking } from '@/lib/care';
+import { effectiveStatus, type CareRequest, type MyBooking } from '@/lib/care';
 import { must, useData } from '@/lib/hooks';
 import { nextOfEachPlan, orderActiveBookings, pastBookings } from '@/lib/order';
 import { supabase } from '@/lib/supabase';
+import { offersOf, saidNo } from '@/lib/visits';
 import { colors } from '@/theme';
 
 type Tab = 'upcoming' | 'requests' | 'past';
-type Req = CareRequest & { responses: { count: number }[] };
+type Req = CareRequest & { responses: { status: string }[] };
 type Item = { kind: 'booking'; b: MyBooking } | { kind: 'request'; r: Req };
 
 export default function Bookings() {
@@ -24,9 +25,11 @@ export default function Bookings() {
     async () => {
       const [b, r] = await Promise.all([
         supabase.rpc('my_bookings'),
-        supabase.from('care_requests').select('*, responses:request_responses(count)').eq('seeker_id', uid).neq('status', 'filled').order('created_at', { ascending: false }).limit(50),
+        supabase.from('care_requests').select('*, responses:request_responses(status)').eq('seeker_id', uid).neq('status', 'filled').order('created_at', { ascending: false }).limit(50),
       ]);
-      return { bookings: must(b) as MyBooking[], requests: (must(r) ?? []) as Req[] };
+      // What needs a decision comes first, then what is still open, each with the newest on top.
+      const rank = (x: Req) => (effectiveStatus(x) !== 'open' ? 2 : offersOf(x) || saidNo(x) ? 0 : 1);
+      return { bookings: must(b) as MyBooking[], requests: ((must(r) ?? []) as Req[]).sort((x, y) => rank(x) - rank(y)) };
     },
     [uid],
     { live: uid, wait: !uid }
@@ -48,7 +51,7 @@ export default function Bookings() {
       ]
     : [
         { value: 'upcoming' as Tab, label: 'Upcoming', count: upcoming.length },
-        { value: 'requests' as Tab, label: 'Requests', count: requests.filter((r) => r.status === 'open').length },
+        { value: 'requests' as Tab, label: 'Requests', count: requests.filter((r) => effectiveStatus(r) === 'open').length },
         { value: 'past' as Tab, label: 'Past' },
       ];
   const current = carer && tab === 'requests' ? 'upcoming' : tab;
@@ -79,7 +82,7 @@ export default function Bookings() {
       inset={16}
       refreshing={refreshing}
       onRefresh={refresh}
-      renderItem={(x) => (x.kind === 'booking' ? <BookingRow b={x.b} /> : <RequestRow r={x.r} responses={x.r.responses?.[0]?.count ?? 0} />)}
+      renderItem={(x) => (x.kind === 'booking' ? <BookingRow b={x.b} /> : <RequestRow r={x.r} responses={offersOf(x.r)} />)}
       header={
         <>
           <TabHeader

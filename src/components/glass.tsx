@@ -99,17 +99,35 @@ export function Wall() {
   );
 }
 
-/** Content dissolves into the light as it slides under the status bar and header, instead of meeting a hard bar. */
-export function EdgeFade({ height, side = 'top' }: { height: number; side?: 'top' | 'bottom' }) {
-  if (height <= 0) return null;
+/** Where a page fades out under something that floats over it: gone completely up to `solid`, whole again from `end` (both measured from the edge of the screen). */
+export type Edge = { solid: number; end: number } | null;
+
+/**
+ * Content dissolves into the light as it slides under the status bar, header, footer or tab bar,
+ * instead of meeting a hard bar. A browser fades the page itself out (put this style on the thing
+ * that scrolls), so the wall behind stays untouched; phones paint the wall's colour over it with EdgeFade.
+ */
+export function edgeMask(top: Edge, bottom: Edge): ViewStyle | null {
+  if (Platform.OS !== 'web' || (!top && !bottom)) return null;
+  const stops = [
+    ...(top ? [`transparent ${Math.round(top.solid)}px`, `#000 ${Math.round(top.end)}px`] : ['#000 0px']),
+    ...(bottom ? [`#000 calc(100% - ${Math.round(bottom.end)}px)`, `transparent calc(100% - ${Math.round(bottom.solid)}px)`] : ['#000 100%']),
+  ];
+  const image = `linear-gradient(to bottom, ${stops.join(', ')})`;
+  return { maskImage: image, WebkitMaskImage: image } as object;
+}
+
+export function EdgeFade({ edge, side = 'top' }: { edge: Edge; side?: 'top' | 'bottom' }) {
+  if (Platform.OS === 'web' || !edge || edge.end <= 0) return null;
   const wall = side === 'top' ? '250,245,239' : '236,229,217';
-  const stops = [`rgba(${wall},0.97)`, `rgba(${wall},${side === 'top' ? 0.86 : 0.93})`, `rgba(${wall},0)`] as const;
+  const until = Math.min(0.92, Math.max(0, edge.solid / edge.end));
+  const stops = [`rgba(${wall},0.985)`, `rgba(${wall},0.96)`, `rgba(${wall},0)`] as const;
   return (
     <LinearGradient
       pointerEvents="none"
       colors={side === 'top' ? stops : [stops[2], stops[1], stops[0]]}
-      locations={[0, 0.5, 1]}
-      style={[{ position: 'absolute', left: 0, right: 0, height }, side === 'top' ? { top: 0 } : { bottom: 0 }]}
+      locations={side === 'top' ? [0, until, 1] : [0, 1 - until, 1]}
+      style={[{ position: 'absolute', left: 0, right: 0, height: edge.end }, side === 'top' ? { top: 0 } : { bottom: 0 }]}
     />
   );
 }

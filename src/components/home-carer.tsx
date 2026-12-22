@@ -8,8 +8,8 @@ import { AvailabilityRow, BellButton, BookingRow, JobRow, TabHeader } from '@/co
 import { ErrorState, Figures, Group, ListRow, Loading, Screen, Section, T, TextLink } from '@/components/ui';
 import { useAuth } from '@/lib/auth';
 import { useAvailability } from '@/lib/availability';
-import { firstName, formatLkr, greeting, plural, type MyBooking, type NearbyRequest, type Provider, type ProviderDashboard } from '@/lib/care';
-import { must, useData } from '@/lib/hooks';
+import { firstName, formatLkr, greeting, plural, startPassed, type MyBooking, type NearbyRequest, type Provider, type ProviderDashboard } from '@/lib/care';
+import { must, useData, useEvery } from '@/lib/hooks';
 import { orderActiveBookings } from '@/lib/order';
 import { topUpPlans, useRepeatCare } from '@/lib/repeat-care';
 import { supabase } from '@/lib/supabase';
@@ -32,7 +32,7 @@ export function CarerHome() {
       const p = must(await supabase.from('providers').select('*').eq('id', uid).maybeSingle()) as Provider | null;
       if (p?.status !== 'approved') return { provider: p, dash: null, visits: [], jobs: [] };
       const [d, b, j] = await Promise.all([supabase.rpc('provider_dashboard'), supabase.rpc('my_bookings'), supabase.rpc('nearby_requests')]);
-      const jobs = must(j) as NearbyRequest[];
+      const jobs = (must(j) as NearbyRequest[]).filter((x) => !startPassed(x));
       return {
         provider: p,
         dash: must(d) as ProviderDashboard,
@@ -47,6 +47,7 @@ export function CarerHome() {
   );
   const p = data?.provider ?? null;
   const availability = useAvailability(p?.id ?? null, p?.available_now, reload);
+  useEvery(p?.status === 'approved' ? 60000 : null, reload);
 
   const repeatCare = useRepeatCare();
   useEffect(() => {
@@ -118,7 +119,7 @@ export function CarerHome() {
 
       <AvailabilityRow a={availability} />
 
-      <AlertsPrompt text="Urgent requests nearby go to the carers who answer first. Alerts reach you even when Lotus Link is closed." />
+      <AlertsPrompt text="We tell you when a family nearby needs help, chooses you or messages you, even when Lotus Link is closed." />
 
       {next ? nextVisit : null}
       {nearby}

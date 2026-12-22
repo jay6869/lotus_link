@@ -3,6 +3,7 @@ import { Platform, StyleSheet, View, type StyleProp, type ViewStyle } from 'reac
 import Animated, { cancelAnimation, Easing, interpolate, ReduceMotion, useAnimatedProps, useAnimatedStyle, useReducedMotion, useSharedValue, withDelay, withRepeat, withSequence, withTiming, type SharedValue } from 'react-native-reanimated';
 import Svg, { Path } from 'react-native-svg';
 
+import { HIDDEN } from '@/lib/a11y';
 import { tr } from '@/lib/i18n';
 import { colors } from '@/theme';
 
@@ -73,7 +74,7 @@ function Arch({ open, from }: { open: SharedValue<number>; from: number }) {
 /** The mark at any moment between a closed bud (0) and the full logo (1). */
 export function Lotus({ open, size, archFrom = 0.3, style }: { open: SharedValue<number>; size: number; /** When the arch starts to draw itself. */ archFrom?: number; style?: StyleProp<ViewStyle> }) {
   return (
-    <View style={[{ width: size, height: (size * H) / W }, style]} importantForAccessibility="no-hide-descendants" accessibilityElementsHidden pointerEvents="none">
+    <View style={[{ width: size, height: (size * H) / W }, style]} {...HIDDEN} pointerEvents="none">
       <Arch open={open} from={archFrom} />
       {LAYERS.map((l) => (
         <PetalLayer key={l.d} layer={l} open={open} />

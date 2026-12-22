@@ -9,6 +9,7 @@ import {
   BOOKING_TEXT,
   BOOKING_TONE,
   LEVEL_TEXT,
+  ageText,
   REQUEST_TEXT,
   REQUEST_TONE,
   durationText,
@@ -16,6 +17,7 @@ import {
   firstName,
   formatDay,
   labelOf,
+  openUntil,
   MOBILITY,
   GENDERS,
   plural,
@@ -35,6 +37,7 @@ import {
 import { colors, radius, space, shadow } from '@/theme';
 import type { useAvailability } from '@/lib/availability';
 import { tr, trf } from '@/lib/i18n';
+import { saidNo } from '@/lib/visits';
 import { Avatar, Button, IconButton, Pill, Row, Stars, T, Toggle, UrgentLabel, type IconName } from './ui';
 
 /** Title block for tab roots (they have no navigation header). */
@@ -182,6 +185,22 @@ export function NoCarerRow({ b, onFind, busy }: { b: MyBooking; onFind: () => vo
   );
 }
 
+/** A visit the carer marked finished. The family says whether that is right. */
+export function ToConfirmRow({ b }: { b: MyBooking }) {
+  const name = firstName(b.other_name);
+  return (
+    <View style={[st.row, { gap: 10 }]}>
+      <View style={{ gap: 2 }}>
+        <T v="h3">{trf('Did the visit by {0} finish?', name)}</T>
+        <T v="small" num>
+          {whenText(b.start_at)} · {typeInfo(b.provider_type).title}
+        </T>
+      </View>
+      <Button title="Confirm and rate" kind="secondary" size="md" icon="checkmark-circle-outline" onPress={() => router.push(`/booking/${b.id}`)} accessibilityLabel={`Confirm the visit by ${name} and rate it`} />
+    </View>
+  );
+}
+
 /** A carer who has been here before, one tap from being asked again. */
 export function BookAgainRow({ b }: { b: MyBooking }) {
   const name = firstName(b.other_name);
@@ -208,8 +227,17 @@ export function RequestRow({ r, responses }: { r: CareRequest; responses: number
   const t = typeInfo(r.provider_type);
   const status = effectiveStatus(r);
   const title = r.patient_label ? trf('{0} for {1}', tr(t.title), r.patient_label) : t.title;
-  const offers = status === 'open' && responses > 0;
-  const note = status === 'open' ? (offers ? `${plural(responses, 'offer')} to review` : `Alert sent · ${timeLeft(r.expires_at)}`) : null;
+  const open = status === 'open';
+  const decide = open && (responses > 0 || saidNo(r));
+  const note = open
+    ? responses > 0
+      ? `Review ${plural(responses, 'offer')}`
+      : saidNo(r)
+        ? 'They can’t come. Ask other carers.'
+        : `${r.target_provider_id ? 'Sent to one carer' : 'Alert sent'} · ${timeLeft(openUntil(r))}`
+    : status === 'expired'
+      ? 'Not booked in time. You can post it again.'
+      : null;
   return (
     <RowPress onPress={() => router.push(`/request/${r.id}`)} label={[title, REQUEST_TEXT[status], whenText(r.start_at), durationText(r), note].filter(Boolean).join(', ')} style={{ gap: 6 }}>
       <Row style={{ justifyContent: 'space-between', alignItems: 'flex-start' }} gap={12}>
@@ -223,8 +251,8 @@ export function RequestRow({ r, responses }: { r: CareRequest; responses: number
       </T>
       {note ? (
         <Row style={{ justifyContent: 'space-between' }} gap={8}>
-          <T v={offers ? 'smallStrong' : 'small'} color={offers ? colors.primary : colors.muted} style={{ flex: 1 }}>
-            {offers ? `Review ${plural(responses, 'offer')}` : note}
+          <T v={decide ? 'smallStrong' : 'small'} color={decide ? colors.primary : colors.muted} style={{ flex: 1 }}>
+            {note}
           </T>
           <Chevron />
         </Row>
@@ -239,7 +267,7 @@ export function JobRow({ j }: { j: NearbyRequest }) {
   const urgent = j.urgency === 'asap';
   const offered = j.my_response === 'interested';
   const heading = j.setting === 'hospital' ? trf('{0} at {1}', tr(t.title), j.hospital_name ?? tr('a hospital')) : trf('{0} at home', tr(t.title));
-  const person = [j.patient_age ? `${j.patient_age} yrs` : null, labelOf(GENDERS, j.patient_gender) || null, labelOf(MOBILITY, j.mobility) || null].filter(Boolean).join(' · ');
+  const person = [ageText(j.patient_age) || null, labelOf(GENDERS, j.patient_gender) || null, labelOf(MOBILITY, j.mobility) || null].filter(Boolean).join(' · ');
   const services = serviceSummary(j.services);
   const rate = j.budget_amount ? rateText(j.budget_amount, j.budget_unit) : 'Offer a rate';
   const asked = j.known_family ? trf('{0} wants you again', j.known_family) : 'Asked for you';

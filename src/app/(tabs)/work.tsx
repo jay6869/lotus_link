@@ -7,8 +7,8 @@ import { AvailabilityRow, JobRow, TabHeader } from '@/components/care-cards';
 import { Chips, EmptyState, ErrorState, Group, KeyValue, Loading, Screen, ScreenList, Section, Segmented, TextLink } from '@/components/ui';
 import { useAuth } from '@/lib/auth';
 import { useAvailability } from '@/lib/availability';
-import { PROVIDER_TYPES, type NearbyRequest, type Provider, type ProviderType } from '@/lib/care';
-import { must, useData } from '@/lib/hooks';
+import { PROVIDER_TYPES, payPerDay, startPassed, type NearbyRequest, type Provider, type ProviderType } from '@/lib/care';
+import { must, useData, useEvery } from '@/lib/hooks';
 import { supabase } from '@/lib/supabase';
 
 type Sort = 'near' | 'new' | 'pay';
@@ -23,7 +23,7 @@ export default function Work() {
   const { data, error, refreshing, refresh, reload } = useData<{ provider: Provider | null; jobs: NearbyRequest[] }>(
     async () => {
       const p = must(await supabase.from('providers').select('*').eq('id', uid).maybeSingle()) as Provider | null;
-      const jobs = p?.status === 'approved' ? (must(await supabase.rpc('nearby_requests')) as NearbyRequest[]) : [];
+      const jobs = p?.status === 'approved' ? (must(await supabase.rpc('nearby_requests')) as NearbyRequest[]).filter((j) => !startPassed(j)) : [];
       return { provider: p, jobs };
     },
     [uid],
@@ -31,6 +31,7 @@ export default function Work() {
   );
   const p = data?.provider ?? null;
   const availability = useAvailability(p?.id ?? null, p?.available_now, reload);
+  useEvery(p?.status === 'approved' ? 60000 : null, reload);
 
   if (!data && error) return <ErrorState message={error} onRetry={reload} />;
   if (!data) return <Loading label="Loading jobs" />;
@@ -70,11 +71,12 @@ export default function Work() {
 
   const myTypes = PROVIDER_TYPES.filter((t) => p.types.includes(t.value));
   let list = data.jobs.filter((j) => (tab === 'offered' ? j.my_response === 'interested' : j.my_response !== 'interested'));
+  const otherTypes = type !== 'all' && list.length > 0;
   if (type !== 'all') list = list.filter((j) => j.provider_type === type);
   list = [...list].sort(
     (a, b) =>
       Number(b.is_direct) - Number(a.is_direct) ||
-      (sort === 'near' ? a.distance_km - b.distance_km : sort === 'new' ? (a.created_at < b.created_at ? 1 : -1) : (b.budget_amount ?? 0) - (a.budget_amount ?? 0))
+      (sort === 'near' ? a.distance_km - b.distance_km : sort === 'new' ? (a.created_at < b.created_at ? 1 : -1) : payPerDay(b) - payPerDay(a))
   );
   const offered = data.jobs.filter((j) => j.my_response === 'interested').length;
 
@@ -123,19 +125,23 @@ export default function Work() {
       }
       empty={
         <Group>
-          <EmptyState
-            icon={tab === 'offered' ? 'hand-left-outline' : 'notifications-outline'}
-            title={tab === 'offered' ? 'No open offers' : 'No requests near you right now'}
-            body={
-              tab === 'offered'
-                ? 'When you offer to help on a request, it shows here until the family decides.'
-                : availability.value
-                  ? 'We will alert you when a family nearby needs help. You can widen your travel distance in your profile.'
-                  : 'Turn on availability to receive nearby requests. You can also widen your travel distance in your profile.'
-            }
-            action={tab === 'offered' ? undefined : 'Edit my carer profile'}
-            onAction={() => router.push('/provider/apply')}
-          />
+          {otherTypes ? (
+            <EmptyState icon="funnel-outline" title="Nothing of this type" body="There are requests of another type of work." action="Show all types" onAction={() => setType('all')} />
+          ) : (
+            <EmptyState
+              icon={tab === 'offered' ? 'hand-left-outline' : 'notifications-outline'}
+              title={tab === 'offered' ? 'No open offers' : 'No requests near you right now'}
+              body={
+                tab === 'offered'
+                  ? 'When you offer to help on a request, it shows here until the family decides.'
+                  : availability.value
+                    ? 'We will alert you when a family nearby needs help. You can travel further: change it in your carer details.'
+                    : 'Turn on availability to receive nearby requests. You can also change how far you travel in your carer details.'
+              }
+              action={tab === 'offered' ? undefined : 'My carer details'}
+              onAction={() => router.push('/provider/apply')}
+            />
+          )}
         </Group>
       }
     />

@@ -17,15 +17,18 @@ import {
   labelOf,
   personText,
   perText,
+  openUntil,
   plural,
   rateText,
+  startPassed,
   timeAgo,
   timeLeft,
   typeInfo,
   type NearbyRequest,
+  type Provider,
 } from '@/lib/care';
 import { contactProblem } from '@/lib/contact';
-import { must, useData } from '@/lib/hooks';
+import { must, useData, useEvery } from '@/lib/hooks';
 import { tr, trf } from '@/lib/i18n';
 import { useRepeatCare } from '@/lib/repeat-care';
 import { errorText, supabase } from '@/lib/supabase';
@@ -33,34 +36,52 @@ import { colors } from '@/theme';
 
 const QUICK = ['I can come on time and stay the full hours.', 'I have done this kind of care before.', 'I live close by.'];
 
+type Data = {
+  job: NearbyRequest | null;
+  /** My usual prices, and whether I am set to available. */
+  me: Pick<Provider, 'rate_hour' | 'rate_day' | 'available_now' | 'status'> | null;
+  offer: { message: string; proposed_rate: number | null } | null;
+};
+
+/** Below this somebody meant thousands. */
+const MIN_RATE = 100;
+
 export default function Job() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const { profile } = useAuth();
   const [message, setMessage] = useState('');
-  const [rate, setRate] = useState('');
+  /** What was typed. Until then the usual price is suggested when the family gave no budget. */
+  const [typedRate, setTypedRate] = useState<string | null>(null);
   const [busy, setBusy] = useState<'yes' | 'no' | null>(null);
   const [declined, setDeclined] = useState(false);
   const repeatCare = useRepeatCare();
   const [err, setErr] = useState<string | null>(null);
 
-  const { data: job, error, reload } = useData<NearbyRequest | null>(
+  const { data, error, reload } = useData<Data>(
     async () => {
       // A failed load shows "Try again"; only a successful load that lacks the job means it closed.
-      const list = (must(await supabase.rpc('nearby_requests')) as NearbyRequest[] | null) ?? [];
-      const found = list.find((r) => r.id === id) ?? null;
+      const [list, me, offer] = await Promise.all([
+        supabase.rpc('nearby_requests'),
+        supabase.from('providers').select('rate_hour, rate_day, available_now, status').eq('id', profile!.id).maybeSingle(),
+        supabase.from('request_responses').select('message, proposed_rate').eq('request_id', id).eq('provider_id', profile!.id).eq('status', 'interested').maybeSingle(),
+      ]);
+      const found = ((must(list) as NearbyRequest[] | null) ?? []).find((r) => r.id === id && !startPassed(r)) ?? null;
       if (!found) {
         // Maybe the family already chose me.
         const { data: b } = await supabase.from('bookings').select('id').eq('request_id', id).maybeSingle();
         if (b) router.replace(`/booking/${(b as { id: string }).id}`);
       }
-      return found;
+      return { job: found, me: me.data as Data['me'], offer: offer.data as Data['offer'] };
     },
-    [id],
-    { live: profile?.id ?? null }
+    [id, profile?.id],
+    { live: profile?.id ?? null, wait: !profile }
   );
 
-  if (job === undefined && error) return <ErrorState message={error} onRetry={reload} />;
-  if (job === undefined) return <Loading label="Loading request" />;
+  useEvery(data?.job ? 20000 : null, reload);
+
+  if (!data && error) return <ErrorState message={error} onRetry={reload} />;
+  if (!data) return <Loading label="Loading request" />;
+  const { job, me, offer } = data;
   if (declined) {
     return (
       <Screen>
@@ -70,11 +91,16 @@ export default function Job() {
       </Screen>
     );
   }
-  if (job === null) {
+  if (!job) {
+    const away = me?.status === 'approved' && !me.available_now;
     return (
       <Screen>
         <Group>
-          <EmptyState icon="hourglass-outline" title="This request is no longer open" body="The family may have chosen someone, cancelled it, or it expired." action="See other requests" onAction={() => router.replace('/work')} />
+          {away ? (
+            <EmptyState icon="moon-outline" title="You are set to unavailable" body="Turn on “Available for work” to see this request, if it is still open." action="Go to Jobs" onAction={() => router.replace('/work')} />
+          ) : (
+            <EmptyState icon="hourglass-outline" title="This request is no longer open" body="The family may have chosen someone, cancelled it, or its time has passed." action="See other requests" onAction={() => router.replace('/work')} />
+          )}
         </Group>
       </Screen>
     );
@@ -82,7 +108,10 @@ export default function Job() {
 
   const t = typeInfo(job.provider_type);
   const responded = job.my_response === 'interested';
-  const total = estimateTotal(rate ? Number(rate) : job.budget_amount, job.budget_unit, job);
+  // Without a budget the price is by the day.
+  const unit = job.budget_unit ?? 'day';
+  const rate = typedRate ?? (job.budget_amount || !me?.rate_day ? '' : String(me.rate_day));
+  const total = estimateTotal(rate ? Number(rate) : job.budget_amount, unit, job);
   // A family I know asked me at a rate: my yes books it, unless I ask for more.
   const family = job.known_family ?? null;
   const books = !!job.auto_book && !!job.budget_amount && (!rate || Number(rate) <= job.budget_amount);
@@ -92,9 +121,12 @@ export default function Job() {
   async function respond() {
     if (busy) return;
     if (blocked) return setErr(blocked);
+    if (!rate && !job!.budget_amount) return setErr('Enter your price. The family did not give a budget.');
+    if (rate && Number(rate) < MIN_RATE) return setErr('Enter your full price in rupees, for example 3500.');
     setErr(null);
     setBusy('yes');
-    const { error: e } = await supabase.rpc('respond_to_request', { p_request: id, p_message: message.trim(), p_rate: rate ? Number(rate) : null });
+    // The amount is always sent, so a yes to this budget stays a yes to this budget if the family changes it later.
+    const { error: e } = await supabase.rpc('respond_to_request', { p_request: id, p_message: message.trim(), p_rate: rate ? Number(rate) : job!.budget_amount });
     setBusy(null);
     if (e) return setErr(errorText(e));
     // Booked straight away: the next load finds the booking and opens it.
@@ -152,8 +184,8 @@ export default function Job() {
           {job.urgency === 'asap' ? <UrgentLabel /> : null}
           {job.is_direct ? <Pill text={family ? trf('{0} wants you again', family) : 'The family asked for you'} tone="sage" icon="star-outline" /> : null}
           <T v="caption">
-            {timeLeft(job.expires_at)}
-            {job.is_direct ? '' : ` · ${plural(job.response_count, 'offer')} so far`}
+            {timeLeft(openUntil(job))}
+            {job.is_direct ? '' : ` · ${trf('{0} so far', tr(plural(job.response_count, 'offer')))}`}
           </T>
         </Row>
         <T v="title" header>
@@ -170,7 +202,7 @@ export default function Job() {
           <KeyValue icon="time-outline" k="How long" v={durationText(job)} />
         </View>
         <View style={{ padding: 16 }}>
-          <KeyValue icon="location-outline" k="Distance" v={`${job.setting === 'hospital' ? `${job.hospital_name}, ` : ''}${job.district} · ${trf('{0} km from you', job.distance_km)}`} />
+          <KeyValue icon="location-outline" k="Distance" v={`${job.setting === 'hospital' ? `${job.hospital_name}, ` : ''}${tr(job.district)} · ${trf('{0} km from you', job.distance_km)}`} />
         </View>
         <View style={{ padding: 16 }}>
           <KeyValue icon="cash-outline" k="Family's budget" v={pay} />
@@ -203,7 +235,24 @@ export default function Job() {
       </Section>
 
       {responded ? (
-        <Banner tone="ok" icon="checkmark-circle-outline" title="You offered to help" body="The family can see your profile now. If they choose you, you get a notification and the booking appears in Bookings." />
+        <>
+          <Banner tone="ok" icon="checkmark-circle-outline" title="You offered to help" body="The family can see your profile now. If they choose you, you get a notification and the booking appears in Bookings." />
+          {offer ? (
+            <Section title="Your offer">
+              <Group>
+                <View style={{ padding: 16 }}>
+                  <KeyValue icon="cash-outline" k="Your price" v={offer.proposed_rate && offer.proposed_rate !== job.budget_amount ? rateText(offer.proposed_rate, unit) : trf('{0}, the family’s budget', rateText(job.budget_amount, job.budget_unit))} />
+                </View>
+                {offer.message ? (
+                  <View style={{ padding: 16 }}>
+                    <T raw color={colors.inkSoft}>“{offer.message}”</T>
+                  </View>
+                ) : null}
+              </Group>
+              <T v="caption">To change it, take back your offer and send a new one.</T>
+            </Section>
+          ) : null}
+        </>
       ) : (
         <Section title="Your offer">
           {job.auto_book && job.budget_amount ? (
@@ -222,17 +271,18 @@ export default function Job() {
               if (err) setErr(null);
             }}
             multiline
+            maxLength={500}
             placeholder="Say when you can come and your experience with this kind of care."
             error={blocked}
           />
-          {books ? null : (
+          {books || QUICK.every((q) => message.includes(tr(q))) ? null : (
             <View style={{ gap: 8 }}>
               <T v="caption">Add a sentence</T>
               <Group>
-                {QUICK.map((q) => (
+                {QUICK.filter((q) => !message.includes(tr(q))).map((q) => (
                   <Pressable
                     key={q}
-                    onPress={() => setMessage((m) => (m ? `${m} ${tr(q)}` : tr(q)))}
+                    onPress={() => setMessage((m) => (m.trim() ? `${m.trim()} ${tr(q)}` : tr(q)).slice(0, 500))}
                     accessibilityRole="button"
                     accessibilityLabel={tr(`Add: ${q}`)}
                     style={({ pressed }) => [{ flexDirection: 'row', gap: 12, alignItems: 'center', minHeight: 48, paddingHorizontal: 16, paddingVertical: 10 }, pressed && { backgroundColor: colors.pressed }]}>
@@ -246,14 +296,23 @@ export default function Job() {
             </View>
           )}
           <Field
-            label={`Your rate ${labelOf(BUDGET_UNITS, job.budget_unit ?? 'day')} (optional)`}
+            label={job.budget_amount ? `Your rate ${labelOf(BUDGET_UNITS, unit)} (optional)` : `Your rate ${labelOf(BUDGET_UNITS, unit)}`}
             prefix="Rs."
             value={rate}
-            onChangeText={(v) => setRate(v.replace(/\D/g, ''))}
+            onChangeText={(v) => {
+              setTypedRate(v.replace(/\D/g, ''));
+              if (err) setErr(null);
+            }}
             keyboardType="number-pad"
             maxLength={7}
-            placeholder={job.budget_amount ? String(job.budget_amount) : 'Your usual rate'}
-            hint={total ? `About ${formatLkr(total)} for the whole job. Families pay you directly.` : 'Leave empty to accept the family budget.'}
+            placeholder={job.budget_amount ? String(job.budget_amount) : 'For example 3500'}
+            hint={
+              !rate && job.budget_amount
+                ? 'Leave empty to accept the family budget.'
+                : total
+                  ? `About ${formatLkr(total)} for the whole job. Families pay you directly.`
+                  : 'The family gave no budget, so they see your price.'
+            }
           />
         </Section>
       )}

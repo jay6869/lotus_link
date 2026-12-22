@@ -1,11 +1,73 @@
 import { useFocusEffect } from 'expo-router';
 import { useCallback, useEffect, useRef, useState, type DependencyList } from 'react';
+import { AppState, Platform } from 'react-native';
 
 import { onDemoChange } from './demo';
 import { errorText, isDemo, supabase } from './supabase';
 
+const AWAY_MS = 15000;
+
+/** The newest version of something an effect started earlier will call. */
+function useLatest<T>(value: T) {
+  const ref = useRef(value);
+  useEffect(() => {
+    ref.current = value;
+  });
+  return ref;
+}
+
 /**
- * Loads data when the screen comes into view, with pull-to-refresh.
+ * Calls back when someone returns to the app (or its browser tab) after a while, and when a
+ * browser finds its connection again. Live updates sent in between never arrive, so whatever
+ * is on the screen may be old by then.
+ */
+export function useReturn(onReturn: () => void) {
+  const cb = useLatest(onReturn);
+  useEffect(() => {
+    let left = 0;
+    const away = () => {
+      if (!left) left = Date.now();
+    };
+    const back = () => {
+      const gone = left ? Date.now() - left : 0;
+      left = 0;
+      if (gone > AWAY_MS) cb.current();
+    };
+    if (Platform.OS !== 'web') {
+      const sub = AppState.addEventListener('change', (s) => (s === 'active' ? back() : away()));
+      return () => sub.remove();
+    }
+    const seen = () => (document.visibilityState === 'hidden' ? away() : back());
+    const online = () => cb.current();
+    document.addEventListener('visibilitychange', seen);
+    window.addEventListener('online', online);
+    return () => {
+      document.removeEventListener('visibilitychange', seen);
+      window.removeEventListener('online', online);
+    };
+  }, [cb]);
+}
+
+/**
+ * Runs every so often while the screen is in front of someone, for changes that send no alert:
+ * a carer takes an offer back, a family cancels a request. null stops it.
+ */
+export function useEvery(ms: number | null, run: () => void) {
+  const cb = useLatest(run);
+  useFocusEffect(
+    useCallback(() => {
+      if (!ms) return;
+      const t = setInterval(() => {
+        if (Platform.OS === 'web' ? document.visibilityState === 'visible' : AppState.currentState === 'active') cb.current();
+      }, ms);
+      return () => clearInterval(t);
+    }, [cb, ms])
+  );
+}
+
+/**
+ * Loads data when the screen comes into view, with pull-to-refresh, and again when someone
+ * comes back to the app on that screen.
  * live: also reload when a new notification arrives for this user (and on any demo change).
  * wait: hold off (keep showing the loading state) until this is false, e.g. while the
  * signed-in person's profile is still loading, so no query runs with a missing id.
@@ -15,12 +77,11 @@ export function useData<T>(loader: () => Promise<T>, deps: DependencyList, opts:
   const [data, setData] = useState<T | undefined>(undefined);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const loaderRef = useRef(loader);
-  loaderRef.current = loader;
+  const loaderRef = useLatest(loader);
   // Only the newest load may update the screen (filters can change mid-request).
   const seq = useRef(0);
+  const onScreen = useRef(false);
 
-  // eslint-disable-next-line react-hooks/exhaustive-deps
   const load = useCallback(async () => {
     const mine = ++seq.current;
     try {
@@ -32,13 +93,21 @@ export function useData<T>(loader: () => Promise<T>, deps: DependencyList, opts:
       if (mine !== seq.current) return;
       setError(errorText(e));
     }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, deps);
 
   useFocusEffect(
     useCallback(() => {
+      onScreen.current = !wait;
       if (!wait) load();
+      return () => {
+        onScreen.current = false;
+      };
     }, [load, wait])
   );
+  useReturn(() => {
+    if (onScreen.current) load();
+  });
 
   useLiveNotifications(opts.live ?? null, load);
 
@@ -53,8 +122,7 @@ export function useData<T>(loader: () => Promise<T>, deps: DependencyList, opts:
 
 /** Calls onEvent when a notification row is inserted for this user (Supabase Realtime). */
 export function useLiveNotifications(userId: string | null, onEvent: () => void) {
-  const cb = useRef(onEvent);
-  cb.current = onEvent;
+  const cb = useLatest(onEvent);
   useEffect(() => {
     if (!userId) return;
     const off = isDemo ? onDemoChange(() => cb.current()) : undefined;
@@ -66,7 +134,7 @@ export function useLiveNotifications(userId: string | null, onEvent: () => void)
       off?.();
       supabase.removeChannel(ch);
     };
-  }, [userId]);
+  }, [cb, userId]);
 }
 
 /** Throws the Supabase error so useData can show it. */

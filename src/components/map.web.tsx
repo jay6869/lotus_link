@@ -71,6 +71,11 @@ export function PinMap({ center, zoom = 11, pin, onPinChange, other, height = 26
           style: STYLE,
           center: [s.center.lng, s.center.lat],
           zoom: s.zoom,
+          // Sri Lanka with some sea around it: visits don't happen anywhere else.
+          maxBounds: [
+            [77.6, 4.6],
+            [83.9, 11.2],
+          ],
           attributionControl: { compact: true },
           // One finger or the mouse wheel scrolls the page; two fingers or Ctrl move the map.
           cooperativeGestures: true,

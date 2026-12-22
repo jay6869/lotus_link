@@ -4,22 +4,34 @@ import { useEffect, useState } from 'react';
 import { Linking, View } from 'react-native';
 
 import { AlertsPrompt } from '@/components/alerts';
-import { BellButton, BookAgainRow, BookingRow, CarerRow, NoCarerRow, RequestRow, TabHeader, TypeTile } from '@/components/care-cards';
+import { BellButton, BookAgainRow, BookingRow, CarerRow, NoCarerRow, RequestRow, TabHeader, ToConfirmRow, TypeTile } from '@/components/care-cards';
 import { Button, ErrorState, Group, ListRow, Loading, notify, Row, Screen, Section, T, TextLink } from '@/components/ui';
 import { useAuth } from '@/lib/auth';
-import { PROVIDER_TYPES, effectiveStatus, firstName, greeting, type CareRequest, type MyBooking, type SearchProvider } from '@/lib/care';
+import { PROVIDER_TYPES, effectiveStatus, firstName, greeting, openUntil, type CareRequest, type MyBooking, type SearchProvider } from '@/lib/care';
 import { setSaved } from '@/lib/favourites';
-import { must, useData } from '@/lib/hooks';
+import { must, useData, useEvery } from '@/lib/hooks';
 import { carersToBookAgain, orderActiveBookings, visitsWithoutCarer } from '@/lib/order';
 import { findAnotherCarer, topUpPlans, useRepeatCare } from '@/lib/repeat-care';
 import { supabase } from '@/lib/supabase';
 import { useUnread } from '@/lib/unread';
+import { familyVisits, offersOf, saidNo } from '@/lib/visits';
 import { colors } from '@/theme';
 
-type Req = CareRequest & { responses: { count: number }[] };
-type HomeData = { visits: MyBooking[]; again: MyBooking[]; left: MyBooking[]; requests: Req[]; carers: SearchProvider[] };
+type Req = CareRequest & { responses: { status: string }[] };
+type HomeData = {
+  visits: MyBooking[];
+  again: MyBooking[];
+  /** The carer can't come and nobody else has been asked. */
+  left: MyBooking[];
+  /** Finished, waiting for the family's yes. */
+  finished: MyBooking[];
+  requests: Req[];
+  /** Ended in the last days without a booking, and not posted again. */
+  ended: Req[];
+  carers: SearchProvider[];
+};
 
-const offersOf = (r: Req) => r.responses?.[0]?.count ?? 0;
+const SHOW_ENDED = 3 * 86400000;
 
 export function FamilyHome() {
   const { profile, providerStatus, setMode } = useAuth();
@@ -28,28 +40,34 @@ export function FamilyHome() {
 
   const { data, setData, error, refreshing, refresh, reload } = useData<HomeData>(
     async () => {
-      const [b, r, c] = await Promise.all([
-        supabase.rpc('my_bookings'),
+      const [mine, r, c] = await Promise.all([
+        familyVisits(uid!),
         supabase
           .from('care_requests')
-          .select('*, responses:request_responses(count)')
+          .select('*, responses:request_responses(status)')
           .eq('seeker_id', uid)
           .eq('status', 'open')
           .order('created_at', { ascending: false }),
         supabase.rpc('search_providers', {}),
       ]);
-      const mine = must(b) as MyBooking[];
+      const asked = must(r) as Req[];
+      /** Already asked again: a newer request or booking for the same kind of help. */
+      const later = (x: { provider_type: string; created_at: string }) => [...asked, ...mine].some((y) => y.provider_type === x.provider_type && y.created_at > x.created_at);
       return {
         visits: orderActiveBookings(mine, 'family'),
         again: carersToBookAgain(mine).slice(0, 3),
-        left: visitsWithoutCarer(mine),
-        requests: (must(r) as Req[]).filter((x) => effectiveStatus(x) === 'open'),
-        carers: (must(c) as SearchProvider[]).slice(0, 3),
+        left: visitsWithoutCarer(mine).filter((x) => !asked.some((y) => y.provider_type === x.provider_type && y.created_at > x.created_at)),
+        finished: mine.filter((x) => x.to_confirm),
+        requests: asked.filter((x) => effectiveStatus(x) === 'open'),
+        ended: asked.filter((x) => effectiveStatus(x) === 'expired' && Date.now() - new Date(openUntil(x)).getTime() < SHOW_ENDED && !later(x)),
+        carers: (must(c) as SearchProvider[]).filter((x) => x.id !== uid).slice(0, 3),
       };
     },
     [uid],
     { live: uid, wait: !uid }
   );
+
+  useEvery(data?.requests.length ? 60000 : null, reload);
 
   const [finding, setFinding] = useState<string | null>(null);
   const repeatCare = useRepeatCare();
@@ -61,8 +79,8 @@ export function FamilyHome() {
 
   const live = data.visits.filter((v) => v.status === 'in_progress');
   const next = data.visits.find((v) => v.status === 'confirmed');
-  const withOffers = data.requests.filter((r) => offersOf(r) > 0);
-  const waiting = data.requests.filter((r) => offersOf(r) === 0);
+  const toDecide = data.requests.filter((r) => offersOf(r) > 0 || saidNo(r));
+  const waiting = data.requests.filter((r) => !toDecide.includes(r));
   const quiet = !data.visits.length && !data.requests.length;
 
   async function findAnother(b: MyBooking) {
@@ -97,14 +115,20 @@ export function FamilyHome() {
         </Section>
       ) : null}
 
-      {withOffers.length || data.left.length ? (
+      {toDecide.length || data.left.length || data.finished.length || data.ended.length ? (
         <Section title="Needs your decision">
           <Group>
+            {data.finished.map((b) => (
+              <ToConfirmRow key={b.id} b={b} />
+            ))}
             {data.left.map((b) => (
               <NoCarerRow key={b.id} b={b} onFind={() => findAnother(b)} busy={finding === b.id} />
             ))}
-            {withOffers.map((r) => (
+            {toDecide.map((r) => (
               <RequestRow key={r.id} r={r} responses={offersOf(r)} />
+            ))}
+            {data.ended.map((r) => (
+              <RequestRow key={r.id} r={r} responses={0} />
             ))}
           </Group>
         </Section>
@@ -160,7 +184,7 @@ export function FamilyHome() {
       </Section>
 
       {data.carers.length ? (
-        <Section title="Top-rated carers" action="All carers" actionLabel="See all carers" onAction={() => router.push('/carers')}>
+        <Section title="Checked carers" action="All carers" actionLabel="See all carers" onAction={() => router.push('/carers')}>
           <Group inset={80}>
             {data.carers.map((c) => (
               <CarerRow key={c.id} c={c} onToggleSave={() => toggleSave(c)} />

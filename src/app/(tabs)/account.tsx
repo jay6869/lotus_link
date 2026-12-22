@@ -1,6 +1,7 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import Constants from 'expo-constants';
 import { router } from 'expo-router';
+import { useState } from 'react';
 import { Pressable, View } from 'react-native';
 
 import { AlertsRow } from '@/components/alerts';
@@ -8,31 +9,45 @@ import { LanguageSwitch } from '@/components/language';
 import { TabHeader } from '@/components/care-cards';
 import { Avatar, confirm, Group, ListRow, notify, Screen, Section, Segmented, T } from '@/components/ui';
 import { useAuth, type Mode } from '@/lib/auth';
-import { APPLICATION_STATUS_TEXT } from '@/lib/care';
+import { APPLICATION_STATUS_TEXT, type MyBooking } from '@/lib/care';
 import { useLang } from '@/lib/i18n';
-import { forgetPushOnSignOut } from '@/lib/push';
+import { showPhone } from '@/lib/phone';
 import { errorText, isDemo, supabase } from '@/lib/supabase';
+import { deleteMyFiles } from '@/lib/upload';
 import { colors } from '@/theme';
 
 export default function Account() {
-  const { profile, session, providerStatus, setMode } = useAuth();
+  const { profile, session, providerStatus, setMode, signOut } = useAuth();
   const lang = useLang();
+  const [busy, setBusy] = useState<'out' | 'delete' | null>(null);
   if (!profile) return null;
   const carer = profile.mode === 'carer';
   const reviewer = profile.mode === 'reviewer';
 
   async function switchMode(m: Mode) {
-    await setMode(m);
+    const problem = await setMode(m);
+    if (problem) return notify('Not changed', problem);
     if (m === 'carer' && !providerStatus) router.push('/provider/apply');
   }
 
-  async function signOut() {
-    await forgetPushOnSignOut();
-    await supabase.auth.signOut();
-    router.replace('/sign-in');
+  // The root layout opens the sign-in screen as soon as nobody is signed in.
+  async function leave() {
+    if (busy) return;
+    setBusy('out');
+    await signOut();
   }
 
   async function deleteAccount() {
+    if (busy || !profile) return;
+    setBusy('delete');
+    const { data, error: e } = await supabase.rpc('my_bookings');
+    setBusy(null);
+    if (e) return notify('Could not delete', errorText(e));
+    // Deleting takes the bookings with it, and the other person would never hear why.
+    if (((data ?? []) as MyBooking[]).some((b) => b.status === 'confirmed' || b.status === 'in_progress')) {
+      notify('You still have a booking', 'Finish it or cancel it first, so the other person is told. Then you can delete your account.');
+      return router.navigate('/bookings');
+    }
     const yes = await confirm(
       'Delete your account?',
       'This removes your profile, requests, bookings, messages and carer application for good. It cannot be undone.',
@@ -40,11 +55,17 @@ export default function Account() {
       true
     );
     if (!yes) return;
-    await forgetPushOnSignOut();
-    const { error } = await supabase.rpc('delete_my_account');
-    if (error) return notify('Could not delete', errorText(error));
-    await supabase.auth.signOut();
-    router.replace('/sign-in');
+    setBusy('delete');
+    try {
+      await deleteMyFiles(profile.id);
+      const { error } = await supabase.rpc('delete_my_account');
+      if (error) throw error;
+    } catch (err) {
+      setBusy(null);
+      return notify('Could not delete', errorText(err));
+    }
+    await signOut();
+    notify('Account deleted', 'Your account and everything linked to it is gone.');
   }
 
   return (
@@ -59,10 +80,10 @@ export default function Account() {
           <Avatar name={profile.full_name} url={profile.avatar_url} size={56} />
           <View style={{ flex: 1, gap: 2 }}>
             <T v="h3">{profile.full_name}</T>
-            <T v="small" lines={1}>
+            <T v="small">
               {session?.user.email}
             </T>
-            {profile.phone ? <T v="small">{profile.phone}</T> : null}
+            {profile.phone ? <T v="small">{showPhone(profile.phone)}</T> : null}
           </View>
           <T v="smallStrong" color={colors.primary}>
             Edit
@@ -92,8 +113,8 @@ export default function Account() {
           {carer || providerStatus ? (
             <ListRow
               icon="document-text-outline"
-              title="My carer application"
-              subtitle={providerStatus ? APPLICATION_STATUS_TEXT[providerStatus] : 'Not started'}
+              title={providerStatus === 'approved' ? 'My carer details' : 'My carer application'}
+              subtitle={providerStatus === 'approved' ? 'Services, prices, area and documents' : providerStatus ? APPLICATION_STATUS_TEXT[providerStatus] : 'Not started'}
               onPress={() => router.push('/provider/apply')}
             />
           ) : null}
@@ -103,7 +124,7 @@ export default function Account() {
           <ListRow
             icon="alert-circle-outline"
             title="Emergency contact"
-            subtitle={profile.emergency_phone ? `${profile.emergency_name ?? ''} · ${profile.emergency_phone}` : 'Not added'}
+            subtitle={[profile.emergency_name, showPhone(profile.emergency_phone)].filter(Boolean).join(' · ') || 'Not added'}
             onPress={() => router.push('/profile/edit')}
           />
           {!carer && !providerStatus ? <ListRow icon="medkit-outline" title="Become a carer" subtitle="Earn by caring for people near you" onPress={() => switchMode('carer')} /> : null}
@@ -120,11 +141,12 @@ export default function Account() {
       <Group inset={52}>
         <ListRow icon="help-buoy-outline" title="Help and safety" onPress={() => router.push('/help')} />
         <ListRow icon="lock-closed-outline" title="Privacy and your data" onPress={() => router.push('/privacy')} />
+        <ListRow icon="document-text-outline" title="Terms of use" onPress={() => router.push('/terms')} />
       </Group>
 
       <Group inset={52}>
-        <ListRow icon="log-out-outline" title="Sign out" onPress={signOut} right={<View />} />
-        <ListRow icon="trash-outline" title="Delete my account" subtitle="Removes your data for good" onPress={deleteAccount} danger right={<View />} />
+        <ListRow icon="log-out-outline" title={busy === 'out' ? 'Signing out' : 'Sign out'} onPress={leave} right={<View />} />
+        <ListRow icon="trash-outline" title={busy === 'delete' ? 'Deleting your account' : 'Delete my account'} subtitle="Removes your data for good" onPress={deleteAccount} danger right={<View />} />
       </Group>
 
       <View style={{ gap: 2 }}>

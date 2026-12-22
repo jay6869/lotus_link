@@ -1,6 +1,7 @@
+import { router } from 'expo-router';
 import { View } from 'react-native';
 
-import { Group, Screen, T } from '@/components/ui';
+import { Group, ListRow, Screen, T } from '@/components/ui';
 import { colors } from '@/theme';
 
 const POINTS: { title: string; body: string }[] = [
@@ -47,6 +48,9 @@ export default function Privacy() {
             <T color={colors.inkSoft}>{p.body}</T>
           </View>
         ))}
+      </Group>
+      <Group inset={52}>
+        <ListRow role="link" icon="document-text-outline" title="Terms of use" onPress={() => router.push('/terms')} />
       </Group>
       <T v="caption">This is a summary. The full privacy policy will be published before launch.</T>
     </Screen>

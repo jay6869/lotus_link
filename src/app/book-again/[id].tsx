@@ -3,7 +3,7 @@ import { useState } from 'react';
 import { View } from 'react-native';
 
 import { ServiceTags } from '@/components/care-cards';
-import { Avatar, Button, Chips, EmptyState, ErrorState, ErrorText, Field, Group, KeyValue, Loading, Row, Screen, Section, Segmented, T, TextLink, toggleIn } from '@/components/ui';
+import { Avatar, Banner, Button, Chips, EmptyState, ErrorState, ErrorText, Field, Group, KeyValue, Loading, Row, Screen, Section, Segmented, T, TextLink, toggleIn } from '@/components/ui';
 import {
   BUDGET_UNITS,
   START_TIMES,
@@ -15,6 +15,7 @@ import {
   firstVisit,
   formatLkr,
   labelOf,
+  lankaTime,
   nextDays,
   personText,
   toLankaDays,
@@ -25,8 +26,8 @@ import {
   type SearchProvider,
 } from '@/lib/care';
 import { must, useData } from '@/lib/hooks';
-import { trf } from '@/lib/i18n';
-import { bookingContact, useRepeatCare, type Contact } from '@/lib/repeat-care';
+import { tr, trf } from '@/lib/i18n';
+import { bookingContact, hasRepeatCare, useRepeatCare, type Contact } from '@/lib/repeat-care';
 import { errorText, supabase } from '@/lib/supabase';
 
 const HOURS = [2, 4, 6, 8, 10, 12];
@@ -43,7 +44,9 @@ export default function BookAgain() {
       bookingContact(booking.id, booking.provider_id),
       supabase.rpc('search_providers', { p_id: booking.provider_id }),
     ]);
-    return { booking, req: must(r) as CareRequest, carer, now: (must(p) as SearchProvider[])[0] ?? null };
+    const found = (must(p) as SearchProvider[])[0] ?? null;
+    // Before migration 5 a carer who is set to busy never sees a request, not even one sent only to them.
+    return { booking, req: must(r) as CareRequest, carer, now: found && !found.available_now && !(await hasRepeatCare()) ? null : found };
   }, [id]);
 
   if (!data && error) return <ErrorState message={error} onRetry={reload} />;
@@ -55,7 +58,7 @@ export default function BookAgain() {
           <EmptyState
             icon="person-remove-outline"
             title={`${firstName(data.carer.full_name)} isn't taking bookings now`}
-            body="Their profile is paused. You can send the same request to other carers nearby."
+            body="They are busy or away. You can send the same request to other carers near you."
             action="Ask other carers"
             onAction={() => router.replace(`/request/new?like=${data.req.id}`)}
           />
@@ -71,6 +74,8 @@ function Form({ data }: { data: Data }) {
   const repeatCare = useRepeatCare();
   const name = firstName(carer.full_name);
   const last = new Date(req.start_at);
+  // An urgent visit started at whatever minute it was posted. Only planned times are worth offering again.
+  const lastTime = req.urgency === 'scheduled' ? last.getHours() * 60 + last.getMinutes() : Math.min(22, Math.max(5, last.getHours())) * 60;
   // Weekly visits are single visits that repeat, so longer jobs offer one booking first.
   const single = req.pattern === 'one_visit' || req.pattern === 'daily_hours';
   const canRepeat = repeatCare && (single || req.pattern === 'overnight');
@@ -78,7 +83,7 @@ function Form({ data }: { data: Data }) {
   const [every, setEvery] = useState<'once' | 'weekly'>('once');
   const [day, setDay] = useState(nextDays()[1].value);
   const [weekdays, setWeekdays] = useState<number[]>([last.getDay()]);
-  const [time, setTime] = useState(last.getHours() * 60 + last.getMinutes());
+  const [time, setTime] = useState(lastTime);
   const [hours, setHours] = useState(req.hours_per_day ?? 4);
   const [rate, setRate] = useState(String(booking.agreed_rate ?? req.budget_amount ?? ''));
   const [busy, setBusy] = useState(false);
@@ -89,11 +94,12 @@ function Form({ data }: { data: Data }) {
   // A total was for the whole job; weekly visits need a rate for each day.
   const unit = weekly && lastUnit === 'total' ? 'day' : lastUnit;
   // Last time's start is always offered, even when it is not on the hour.
-  const times = [...new Set([...START_TIMES.map((t) => t.value * 60), last.getHours() * 60 + last.getMinutes()])].sort((a, b) => a - b).map((m) => ({ value: m, label: timeLabel(m) }));
+  const times = [...new Set([...START_TIMES.map((t) => t.value * 60), lastTime])].sort((a, b) => a - b).map((m) => ({ value: m, label: timeLabel(m) }));
 
   const once = new Date(day);
   once.setMinutes(time);
   const start = weekly ? firstVisit(weekdays, Math.floor(time / 60), time % 60) : once;
+  const there = start ? lankaTime(start) : null;
   const shape = weekly
     ? { pattern: single ? 'one_visit' : 'overnight', hours_per_day: single ? hours : null, days: 1 }
     : { pattern: req.pattern, hours_per_day: single ? hours : req.hours_per_day, days: req.days };
@@ -103,6 +109,7 @@ function Form({ data }: { data: Data }) {
     if (busy) return;
     if (!start) return setErr('Pick at least one day.');
     if (start < new Date()) return setErr('That time has passed. Pick a later time.');
+    if (rate && Number(rate) < 100) return setErr('Enter the full amount in rupees, for example 3500, or leave it empty.');
     setErr(null);
     setBusy(true);
     const soon = start.getTime() - new Date().getTime() < 12 * 3600 * 1000;
@@ -142,7 +149,7 @@ function Form({ data }: { data: Data }) {
     router.replace(`/request/${(made as { id: string }).id}`);
   }
 
-  const where = req.setting === 'hospital' ? [req.hospital_name, req.ward, req.district].filter(Boolean).join(', ') : [req.address_line, req.district].filter(Boolean).join(', ');
+  const where = (req.setting === 'hospital' ? [req.hospital_name, req.ward, tr(req.district)] : [req.address_line, tr(req.district)]).filter(Boolean).join(', ');
 
   return (
     <Screen
@@ -184,6 +191,7 @@ function Form({ data }: { data: Data }) {
         <Chips label="Day" scroll options={nextDays()} value={day} onChange={setDay} />
       )}
       <Chips label="Start time" scroll options={times} value={time} onChange={setTime} />
+      {there ? <Banner tone="info" icon="globe-outline" title={trf('In Sri Lanka that is {0}', there)} body="You are on another time zone. The carer sees the Sri Lanka time." /> : null}
       {single ? <Chips label={shape.pattern === 'daily_hours' ? 'Hours each day' : 'Hours'} scroll options={[...new Set([...HOURS, hours])].sort((a, b) => a - b).map((h) => ({ value: h, label: `${h} hours` }))} value={hours} onChange={setHours} /> : null}
 
       {weekly && start ? (

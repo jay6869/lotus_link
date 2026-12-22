@@ -1,5 +1,6 @@
 import { Pressable, Text, View } from 'react-native';
 
+import { spaceKey, stateProps } from '@/lib/a11y';
 import { LANGUAGES, setLang, useLang, type Lang } from '@/lib/i18n';
 import { colors, fonts } from '@/theme';
 
@@ -9,6 +10,10 @@ import { colors, fonts } from '@/theme';
  */
 export function LanguageSwitch({ onChange }: { onChange?: (l: Lang) => void }) {
   const lang = useLang();
+  const pick = (l: Lang) => {
+    setLang(l);
+    onChange?.(l);
+  };
   return (
     <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }} accessibilityRole="radiogroup" accessibilityLabel="Language / භාෂාව / மொழி">
       {LANGUAGES.map((l) => {
@@ -16,12 +21,10 @@ export function LanguageSwitch({ onChange }: { onChange?: (l: Lang) => void }) {
         return (
           <Pressable
             key={l.value}
-            onPress={() => {
-              setLang(l.value);
-              onChange?.(l.value);
-            }}
+            onPress={() => pick(l.value)}
             accessibilityRole="radio"
-            accessibilityState={{ checked: on }}
+            {...stateProps({ checked: on })}
+            {...spaceKey(() => pick(l.value))}
             accessibilityLabel={`${l.label} (${l.english})`}
             hitSlop={4}
             style={({ pressed }) => ({

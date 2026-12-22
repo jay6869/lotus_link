@@ -1,7 +1,8 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { Image } from 'expo-image';
+import { router } from 'expo-router';
 import { useHeaderHeight } from 'expo-router/react-navigation';
-import { Children, createContext, createElement, Fragment, isValidElement, useContext, useEffect, useRef, useState, type ComponentProps, type ComponentRef, type ReactNode, type Ref } from 'react';
+import { Children, createContext, createElement, Fragment, isValidElement, useContext, useEffect, useId, useRef, useState, type ComponentProps, type ComponentRef, type ReactNode, type Ref } from 'react';
 import {
   AccessibilityInfo,
   ActivityIndicator,
@@ -30,9 +31,12 @@ import {
 import Animated, { SlideInDown, useAnimatedStyle, withSpring } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { EdgeFade, Glass, Wall } from '@/components/glass';
+import { EdgeFade, edgeMask, Glass, Wall, type Edge } from '@/components/glass';
 import { LotusLoader } from '@/components/lotus';
 import { SlidingThumb, Springy } from '@/components/motion';
+import { HIDDEN, spaceKey, stateProps } from '@/lib/a11y';
+import { ask } from '@/lib/dialogs';
+import { GONE, OFFLINE } from '@/lib/errors';
 import { currentLang, tr } from '@/lib/i18n';
 import { avatarTints, colors, fonts, maxContentWidth, radius, shadow, space, spring, tabular } from '@/theme';
 
@@ -106,6 +110,7 @@ export function T({
   children,
   accessibilityLabel,
   raw,
+  selectable,
 }: {
   v?: Variant;
   color?: string;
@@ -120,12 +125,15 @@ export function T({
   accessibilityLabel?: string;
   /** People's own words: never translated. */
   raw?: boolean;
+  /** Can be marked and copied on a phone too (a phone number, for example). */
+  selectable?: boolean;
 }) {
   // The serif has no Sinhala or Tamil letters; the phone's own font needs more weight to read as a title.
   const script = (v === 'title' || v === 'h1') && currentLang() !== 'en' ? scriptTitle : null;
   return (
     <Text
       raw={raw}
+      selectable={selectable}
       numberOfLines={lines}
       accessibilityRole={header ? 'header' : undefined}
       accessibilityLabel={accessibilityLabel}
@@ -210,8 +218,13 @@ function useTop(own?: boolean) {
   return own ? Math.max(insets.top, WEB ? (width >= 1024 ? 28 : 12) : 0) : header;
 }
 
-/** Nothing to fade under when a browser gives the page no status bar and there is no header. */
-const fadeHeight = (top: number) => (top > 28 ? top + 14 : 0);
+/**
+ * The page is hidden down to the bottom of the header's title, so its text never runs through it.
+ * There is nothing to fade under when a browser gives the page no status bar and there is no header.
+ */
+export const topEdge = (top: number): Edge => (top > 28 ? { solid: top - 12, end: top + 6 } : null);
+/** Under a floating footer or box: nothing shows below it, and the page comes back behind its upper half. */
+export const bottomEdge = (gap: number, height: number): Edge => ({ solid: gap + height * 0.35, end: gap + height * 0.85 });
 
 /** Web pages slide in gently; phones use the system's own screen transition. */
 function PageIn({ children, still }: { children: ReactNode; still?: boolean }) {
@@ -259,6 +272,8 @@ export function Screen({
   const tabSpace = useContext(TabBarSpace);
   const [footerHeight, setFooterHeight] = useState(76);
   const footerGap = kb ? space.sm : Math.max(insets.bottom, space.md);
+  const above = topEdge(top);
+  const below = footer ? bottomEdge(footerGap, footerHeight) : tab && tabSpace ? bottomEdge(tabSpace * 0.15, tabSpace * 0.85) : null;
   const content: StyleProp<ViewStyle> = [
     s.column,
     {
@@ -271,7 +286,7 @@ export function Screen({
   const body = scroll ? (
     <ScrollView
       ref={scrollRef}
-      style={{ flex: 1 }}
+      style={[{ flex: 1 }, edgeMask(above, below)]}
       contentContainerStyle={content}
       keyboardShouldPersistTaps="handled"
       keyboardDismissMode="interactive"
@@ -287,8 +302,8 @@ export function Screen({
   const page = (
     <View style={{ flex: 1 }}>
       <PageIn still={tab}>{body}</PageIn>
-      <EdgeFade height={fadeHeight(top)} />
-      {footer ? <EdgeFade side="bottom" height={footerGap + footerHeight * 0.7} /> : null}
+      <EdgeFade edge={above} />
+      {footer ? <EdgeFade side="bottom" edge={below} /> : null}
       {footer ? (
         <View style={[s.footer, { bottom: footerGap }]} pointerEvents="box-none">
           <Glass radius={34} style={[s.column, s.footerPane]} onLayout={(e) => setFooterHeight(Math.round(e.nativeEvent.layout.height))}>
@@ -338,10 +353,12 @@ export function ScreenList<I>({
   const last = data.length - 1;
   const top = useTop(tab);
   const tabSpace = useContext(TabBarSpace);
+  const above = topEdge(top);
   return (
     <View style={{ flex: 1 }}>
       <Wall />
       <FlatList
+        style={[{ flex: 1 }, edgeMask(above, tab && tabSpace ? bottomEdge(tabSpace * 0.15, tabSpace * 0.85) : null)]}
         data={data}
         keyExtractor={keyExtractor}
         renderItem={({ item, index }) => (
@@ -367,7 +384,7 @@ export function ScreenList<I>({
         initialNumToRender={8}
         windowSize={7}
       />
-      <EdgeFade height={fadeHeight(top)} />
+      <EdgeFade edge={above} />
     </View>
   );
 }
@@ -403,8 +420,9 @@ export function Section({
 }) {
   return (
     <View style={{ gap }}>
-      <Row style={{ justifyContent: 'space-between', alignItems: 'flex-end' }} gap={space.md}>
-        <T v="h2" header style={{ flex: 1 }}>
+      {/* Longer words in Sinhala and Tamil put the link on its own line instead of off the screen. */}
+      <Row style={{ justifyContent: 'space-between', alignItems: 'flex-end', flexWrap: 'wrap', rowGap: 4 }} gap={space.md}>
+        <T v="h2" header style={{ flexGrow: 1, flexShrink: 1 }}>
           {title}
         </T>
         {action && onAction ? <TextLink title={action} accessibilityLabel={actionLabel} onPress={onAction} /> : null}
@@ -516,7 +534,7 @@ export function Button({
       accessibilityRole="button"
       accessibilityLabel={tr(accessibilityLabel ?? title)}
       accessibilityHint={tr(accessibilityHint)}
-      accessibilityState={{ disabled: !!disabled, busy: !!loading }}
+      {...stateProps({ disabled: !!disabled, busy: !!loading })}
       onPress={onPress}
       disabled={off}
       hitSlop={size === 'sm' ? 4 : undefined}
@@ -556,7 +574,7 @@ export function TextLink({
       disabled={disabled}
       accessibilityRole={role}
       accessibilityLabel={tr(accessibilityLabel ?? title)}
-      accessibilityState={{ disabled: !!disabled }}
+      {...stateProps({ disabled: !!disabled })}
       hitSlop={{ top: 12, bottom: 12, left: 8, right: 8 }}
       style={({ pressed }) => [{ minHeight: 24, justifyContent: 'center' }, pressed && { opacity: 0.55 }]}>
       <Text style={[fonts.semibold, { fontSize: 15, lineHeight: 20, color: disabled ? colors.muted : color }]}>{title}</Text>
@@ -598,7 +616,7 @@ export function IconButton({
       ]}>
       <Ionicons name={name} size={Math.round(size * 0.52)} color={color} />
       {badge ? (
-        <View style={s.badge} importantForAccessibility="no-hide-descendants" accessibilityElementsHidden>
+        <View style={s.badge} {...HIDDEN}>
           <Text style={[fonts.bold, s.badgeText]}>{badge > 9 ? '9+' : badge}</Text>
         </View>
       ) : null}
@@ -628,7 +646,7 @@ export function Avatar({ name, url, size = 44, verified }: { name: string; url?:
     .join('');
   const tint = avatarTints[(name.charCodeAt(0) || 0) % avatarTints.length];
   return (
-    <View style={{ width: size, height: size }} importantForAccessibility="no-hide-descendants" accessibilityElementsHidden>
+    <View style={{ width: size, height: size }} {...HIDDEN}>
       {url ? (
         <Image source={{ uri: url }} style={{ width: size, height: size, borderRadius: size / 2, backgroundColor: colors.sunken }} contentFit="cover" transition={120} />
       ) : (
@@ -702,7 +720,8 @@ export function StarInput({ value, onChange }: { value: number; onChange: (n: nu
           onPress={() => onChange(n)}
           hitSlop={4}
           accessibilityRole="radio"
-          accessibilityState={{ checked: value === n }}
+          {...stateProps({ checked: value === n })}
+          {...spaceKey(() => onChange(n))}
           accessibilityLabel={tr(`${n} ${n === 1 ? 'star' : 'stars'}`)}
           style={({ pressed }) => [{ padding: 4 }, pressed && { opacity: 0.6 }]}>
           <Ionicons name={n <= value ? 'star' : 'star-outline'} size={34} color={colors.star} />
@@ -836,35 +855,66 @@ export function Loading({ label }: { label?: string }) {
   );
 }
 
-/** A failed first load: say so plainly and offer Retry. */
-export function ErrorState({
-  message,
-  onRetry,
-  title = "Couldn't load this",
-  retryTitle = 'Try again',
-}: {
+type Trouble = {
   message?: string | null;
-  onRetry?: () => void;
+  onRetry?: () => unknown;
   title?: string;
+  icon?: IconName;
   retryTitle?: string;
-}) {
+  /** Another way out, under Retry. */
+  children?: ReactNode;
+};
+
+function TroubleBody({ message, onRetry, title = "Couldn't load this", icon = 'cloud-offline-outline', retryTitle = 'Try again', children }: Trouble) {
+  const [busy, setBusy] = useState(false);
+  if (message === GONE) {
+    return <EmptyState icon="compass-outline" title="This page isn't here" body="The link may be old, or it was typed with a mistake." action="Go to Home" onAction={() => router.replace('/(tabs)')} />;
+  }
+  async function again() {
+    setBusy(true);
+    try {
+      await onRetry?.();
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <View style={{ alignItems: 'center', paddingVertical: 40, gap: 10 }} accessibilityLiveRegion="polite">
+      <Ionicons name={icon} size={30} color={colors.muted} />
+      <T v="h3" center header>
+        {title}
+      </T>
+      <T v="small" center style={{ maxWidth: 360 }}>
+        {message ?? OFFLINE}
+      </T>
+      {onRetry ? (
+        <View style={{ marginTop: 8, gap: 8, alignItems: 'center' }}>
+          <Button title={retryTitle} icon={retryTitle === 'Try again' ? 'refresh' : undefined} kind="soft" size="md" full={false} onPress={again} loading={busy} />
+          {children}
+        </View>
+      ) : null}
+    </View>
+  );
+}
+
+/** A failed first load: say so plainly and offer Retry. */
+export function ErrorState(props: Trouble) {
   return (
     <Screen>
-      <View style={{ alignItems: 'center', paddingVertical: 40, gap: 10 }} accessibilityLiveRegion="polite">
-        <Ionicons name="cloud-offline-outline" size={30} color={colors.muted} />
-        <T v="h3" center>
-          {title}
-        </T>
-        <T v="small" center style={{ maxWidth: 360 }}>
-          {message && !/fetch|network/i.test(message) ? message : 'Check your internet connection and try again.'}
-        </T>
-        {onRetry ? (
-          <View style={{ marginTop: 8 }}>
-            <Button title={retryTitle} icon={retryTitle === 'Try again' ? 'refresh' : undefined} kind="soft" size="md" full={false} onPress={onRetry} />
-          </View>
-        ) : null}
-      </View>
+      <TroubleBody {...props} />
     </Screen>
+  );
+}
+
+/** The same, filling the whole window when no page can be shown at all. */
+export function ErrorPage(props: Trouble) {
+  return (
+    <View style={{ flex: 1 }}>
+      <Wall />
+      <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', padding: space.xl }}>
+        <TroubleBody {...props} />
+      </View>
+    </View>
   );
 }
 
@@ -942,6 +992,7 @@ export function Field({
   ...props
 }: TextInputProps & { label?: string; hint?: string; icon?: IconName; prefix?: string; error?: string | null; ref?: Ref<ComponentRef<typeof TextInput>> }) {
   const [focused, setFocused] = useState(false);
+  const id = useId();
   const off = props.editable === false;
   return (
     <View style={{ gap: 6 }}>
@@ -965,6 +1016,7 @@ export function Field({
           placeholderTextColor={colors.placeholder}
           accessibilityLabel={tr(label)}
           accessibilityHint={tr(error ?? hint)}
+          {...(WEB ? { 'aria-describedby': error || hint ? id : undefined, 'aria-invalid': !!error || undefined } : null)}
           {...props}
           placeholder={tr(props.placeholder)}
           onFocus={(e) => {
@@ -979,15 +1031,19 @@ export function Field({
           style={[s.input, WEB && { outlineStyle: 'solid' as const, outlineWidth: 0 }, props.multiline && { minHeight: 96, textAlignVertical: 'top', paddingTop: 12 }, off && { color: colors.inkSoft }, props.style]}
         />
       </View>
-      {error ? (
-        <Row gap={6} style={{ alignItems: 'flex-start' }}>
-          <Ionicons name="alert-circle" size={16} color={colors.danger} style={{ marginTop: 2 }} />
-          <Text accessibilityRole="alert" accessibilityLiveRegion="polite" style={[variants.small, { color: colors.danger, flex: 1 }]}>
-            {error}
-          </Text>
-        </Row>
-      ) : hint ? (
-        <T v="caption">{hint}</T>
+      {error || hint ? (
+        <View nativeID={id}>
+          {error ? (
+            <Row gap={6} style={{ alignItems: 'flex-start' }}>
+              <Ionicons name="alert-circle" size={16} color={colors.danger} style={{ marginTop: 2 }} />
+              <Text accessibilityRole="alert" accessibilityLiveRegion="polite" style={[variants.small, { color: colors.danger, flex: 1 }]}>
+                {error}
+              </Text>
+            </Row>
+          ) : (
+            <T v="caption">{hint}</T>
+          )}
+        </View>
       ) : null}
     </View>
   );
@@ -1010,6 +1066,9 @@ export function Chips<V extends string | number>({
 }) {
   const side = useSide();
   const multi = Array.isArray(value);
+  // A mouse can't swipe a row sideways, so on a computer the chips go on more lines instead.
+  const { width } = useWindowDimensions();
+  const swipe = scroll && !(WEB && width >= 700);
   const on = (v: V) => (Array.isArray(value) ? value.includes(v) : value === v);
   // A row that scrolls opens with the chosen chip in view.
   const strip = useRef<ComponentRef<typeof ScrollView>>(null);
@@ -1020,7 +1079,7 @@ export function Chips<V extends string | number>({
       <Pressable
         key={String(o.value)}
         onLayout={
-          scroll && sel
+          swipe && sel
             ? (e) => {
                 const { x } = e.nativeEvent.layout;
                 if (!placed.current && x > 160) strip.current?.scrollTo({ x: x - 120, animated: false });
@@ -1030,7 +1089,8 @@ export function Chips<V extends string | number>({
         }
         onPress={() => onChange(o.value)}
         accessibilityRole={multi ? 'checkbox' : 'radio'}
-        accessibilityState={multi ? { checked: sel } : { selected: sel, checked: sel }}
+        {...stateProps(multi ? { checked: sel } : { selected: sel, checked: sel })}
+        {...spaceKey(() => onChange(o.value))}
         accessibilityLabel={tr(o.label)}
         hitSlop={{ top: 4, bottom: 4 }}
         style={({ pressed }) => [s.chip, sel && s.chipOn, pressed && { backgroundColor: colors.primarySoftPressed }]}>
@@ -1042,7 +1102,7 @@ export function Chips<V extends string | number>({
   return (
     <View style={{ gap: 8 }} accessibilityRole={multi ? undefined : 'radiogroup'} accessibilityLabel={tr(label)}>
       {label ? <T v="label">{label}</T> : null}
-      {scroll ? (
+      {swipe ? (
         <ScrollView
           ref={strip}
           horizontal
@@ -1098,7 +1158,8 @@ export function Segmented<V extends string>({
             style={({ pressed }) => [s.segmentItem, pressed && !on && { opacity: 0.6 }]}
             accessibilityRole="tab"
             accessibilityLabel={o.count ? `${tr(o.label)}, ${o.count}` : tr(o.label)}
-            accessibilityState={{ selected: on }}>
+            {...stateProps({ selected: on })}
+            {...spaceKey(() => onChange(o.value))}>
             {stack ? (
               <>
                 <Text style={text}>{o.label}</Text>
@@ -1141,7 +1202,8 @@ export function ChoiceCard({
       onPress={onPress}
       disabled={disabled}
       accessibilityRole={multi ? 'checkbox' : 'radio'}
-      accessibilityState={{ checked: !!selected, disabled: !!disabled }}
+      {...stateProps({ checked: !!selected, disabled: !!disabled })}
+      {...(disabled ? null : spaceKey(onPress))}
       accessibilityLabel={body ? `${tr(title)}. ${tr(body)}` : tr(title)}
       style={({ pressed }) => [s.choice, selected && s.choiceOn, pressed && !selected && { backgroundColor: colors.pressed }, disabled && { opacity: 0.6 }]}>
       {icon ? <Ionicons name={icon} size={22} color={selected ? colors.primary : colors.inkSoft} style={{ marginTop: 1 }} /> : null}
@@ -1165,9 +1227,8 @@ export function Toggle({ value, onChange, label, disabled }: { value: boolean; o
       accessibilityLabel={tr(label)}
       accessibilityRole="switch"
       accessibilityState={{ checked: value, disabled: !!disabled }}
-      trackColor={{ true: colors.primary, false: colors.control }}
+      trackColor={{ true: colors.primary, false: undefined }}
       thumbColor={colors.white}
-      ios_backgroundColor={colors.control}
     />
   );
 }
@@ -1180,9 +1241,10 @@ function DrawnSwitch({ value, onChange, label, disabled }: { value: boolean; onC
       disabled={disabled}
       accessibilityRole="switch"
       accessibilityLabel={tr(label)}
-      accessibilityState={{ checked: value, disabled: !!disabled }}
+      {...stateProps({ checked: value, disabled: !!disabled })}
+      {...(disabled ? null : spaceKey(() => onChange(!value)))}
       hitSlop={10}
-      style={[s.switchTrack, { backgroundColor: value ? colors.primary : colors.control }, disabled && { opacity: 0.5 }]}>
+      style={[s.switchTrack, value ? s.switchOn : null, disabled && { opacity: 0.5 }]}>
       <Animated.View style={[s.switchThumb, thumb]} />
     </Pressable>
   );
@@ -1195,7 +1257,8 @@ export function Checkbox({ checked, onChange, label, error }: { checked: boolean
       <Pressable
         onPress={() => onChange(!checked)}
         accessibilityRole="checkbox"
-        accessibilityState={{ checked }}
+        {...stateProps({ checked })}
+        {...spaceKey(() => onChange(!checked))}
         accessibilityLabel={tr(label)}
         style={({ pressed }) => [{ flexDirection: 'row', gap: 12, alignItems: 'flex-start', paddingVertical: 4 }, pressed && { opacity: 0.7 }]}>
         <View style={[s.box, checked && { backgroundColor: colors.primary, borderColor: colors.primary }, error && !checked ? { borderColor: colors.danger } : null]}>
@@ -1268,22 +1331,28 @@ export function Sheet({
 }
 
 // ---------------------------------------------------------------------------
-// Dialogs that also work in the browser (Alert buttons do nothing on web)
+// Dialogs: the phone's own alert, or the app's own panel in a browser (dialog.tsx)
 // ---------------------------------------------------------------------------
 export function confirm(title: string, message: string, okText: string, destructive = false): Promise<boolean> {
   [title, message, okText] = [tr(title), tr(message), tr(okText)];
-  if (Platform.OS === 'web') return Promise.resolve(window.confirm(`${title}\n\n${message}`));
+  if (WEB) return ask({ title, message, ok: okText, cancel: tr('Not now'), danger: destructive });
   return new Promise((resolve) =>
-    Alert.alert(title, message, [
-      { text: tr('Not now'), style: 'cancel', onPress: () => resolve(false) },
-      { text: okText, style: destructive ? 'destructive' : 'default', onPress: () => resolve(true) },
-    ])
+    Alert.alert(
+      title,
+      message,
+      [
+        { text: tr('Not now'), style: 'cancel', onPress: () => resolve(false) },
+        { text: okText, style: destructive ? 'destructive' : 'default', onPress: () => resolve(true) },
+      ],
+      // Android closes the alert when someone taps next to it: that is a "not now" too.
+      { cancelable: true, onDismiss: () => resolve(false) }
+    )
   );
 }
 
 export function notify(title: string, message: string) {
   [title, message] = [tr(title), tr(message)];
-  if (Platform.OS === 'web') window.alert(`${title}\n\n${message}`);
+  if (WEB) ask({ title, message, ok: tr('OK'), cancel: null, danger: false });
   else Alert.alert(title, message);
 }
 
@@ -1303,7 +1372,7 @@ const s = StyleSheet.create({
     minWidth: 18,
     height: 18,
     borderRadius: 9,
-    backgroundColor: colors.primary,
+    backgroundColor: colors.rose,
     alignItems: 'center',
     justifyContent: 'center',
     paddingHorizontal: 4,
@@ -1358,8 +1427,9 @@ const s = StyleSheet.create({
   segmentItem: { flex: 1, alignItems: 'center', justifyContent: 'center', minHeight: 40, paddingVertical: 8, paddingHorizontal: 8, borderRadius: radius.pill },
   segmentTrack: { position: 'absolute', top: 3, bottom: 3, left: 3, right: 3 },
   segmentOn: { backgroundColor: 'rgba(255,255,255,0.92)', borderRadius: radius.pill, boxShadow: '0px 2px 8px rgba(70,58,42,0.14), inset 0px 1px 0px rgba(255,255,255,1)' },
-  switchTrack: { width: 51, height: 31, borderRadius: 16, padding: 2 },
-  switchThumb: { width: 27, height: 27, borderRadius: 14, backgroundColor: colors.white, boxShadow: '0px 2px 6px rgba(35,39,31,0.28)' },
+  switchTrack: { width: 51, height: 31, borderRadius: 16, padding: 1, borderWidth: 1, borderColor: colors.control, backgroundColor: 'rgba(255,255,255,0.55)' },
+  switchOn: { backgroundColor: colors.primary, borderColor: colors.primary },
+  switchThumb: { width: 27, height: 27, borderRadius: 14, backgroundColor: colors.white, borderWidth: 1, borderColor: 'rgba(74,90,66,0.22)', boxShadow: '0px 2px 6px rgba(35,39,31,0.28)' },
   choice: {
     flexDirection: 'row',
     alignItems: 'flex-start',

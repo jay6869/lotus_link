@@ -26,6 +26,12 @@ async function check() {
   if (ready !== undefined) listeners.forEach((l) => l());
 }
 
+/** The same answer for code that can wait for it. */
+export async function hasRepeatCare(): Promise<boolean> {
+  if (ready === undefined) await check();
+  return ready === true;
+}
+
 const subscribe = (l: () => void) => {
   listeners.add(l);
   return () => {

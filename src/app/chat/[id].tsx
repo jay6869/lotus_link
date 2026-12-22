@@ -1,19 +1,23 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { useHeaderHeight } from 'expo-router/react-navigation';
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { FlatList, Linking, Platform, Pressable, ScrollView, StyleSheet, TextInput, View, type NativeScrollEvent, type NativeSyntheticEvent } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { EdgeFade, Glass, Wall } from '@/components/glass';
-import { Avatar, Banner, Button, ErrorState, HeaderButton, KeyboardShell, Loading, Row, T, useKeyboardShown } from '@/components/ui';
+import { EdgeFade, edgeMask, Glass, Wall } from '@/components/glass';
+import { Avatar, Banner, bottomEdge, Button, ErrorState, HeaderButton, KeyboardShell, Loading, Row, T, topEdge, useKeyboardShown } from '@/components/ui';
+import { stateProps } from '@/lib/a11y';
 import { useAuth } from '@/lib/auth';
 import { firstName, formatDay, formatTime, type Message } from '@/lib/care';
-import { must } from '@/lib/hooks';
+import { readDraft, saveDraft } from '@/lib/draft';
+import { must, useReturn } from '@/lib/hooks';
+import { showPhone } from '@/lib/phone';
 import { bookingContact, type Contact } from '@/lib/repeat-care';
 import { errorText, supabase } from '@/lib/supabase';
 import { useUnread } from '@/lib/unread';
 import { tr } from '@/lib/i18n';
+import { numberShared } from '@/lib/visits';
 import { colors, fonts, maxContentWidth, radius } from '@/theme';
 
 const QUICK = ['On my way', 'I have reached', 'Please call me', 'Thank you'];
@@ -22,6 +26,10 @@ const MIN_INPUT = 44;
 const MAX_INPUT = LINE * 5 + 20; // about five lines, then the field scrolls
 const NEAR_BOTTOM = 80;
 const WEB = Platform.OS === 'web';
+/** A mouse and a keyboard: Enter sends there. On a phone Enter starts a new line, and the arrow sends. */
+const COMPUTER = WEB && typeof window !== 'undefined' && !!window.matchMedia?.('(hover: hover) and (pointer: fine)').matches;
+/** Messages that arrive while the browser tab is in the background have not been read yet. */
+const inView = () => !WEB || document.visibilityState === 'visible';
 
 export default function Chat() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -39,8 +47,9 @@ export default function Chat() {
   const [active, setActive] = useState(true);
   const [msgs, setMsgs] = useState<Message[] | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
-  const [attempt, setAttempt] = useState(0);
-  const [text, setText] = useState('');
+  // Half a message is still there after a look at the booking.
+  const draftKey = `chat.${id}`;
+  const [text, setText] = useState(() => readDraft<string>(draftKey) ?? '');
   const [sending, setSending] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   const [unseen, setUnseen] = useState(0);
@@ -52,33 +61,49 @@ export default function Chat() {
   const firstLayout = useRef(true);
   const lastCount = useRef(0);
 
-  useEffect(() => {
+  const markRead = useCallback(() => {
+    if (inView()) supabase.rpc('mark_messages_read', { p_booking: id }).then(() => refreshUnread());
+  }, [id, refreshUnread]);
+
+  const newest = useRef(0);
+  const load = useCallback(async () => {
     if (!me) return;
-    let alive = true;
-    (async () => {
-      try {
-        setLoadError(null);
-        const b = must(await supabase.from('bookings').select('seeker_id, provider_id, status').eq('id', id).single()) as {
-          seeker_id: string;
-          provider_id: string;
-          status: string;
-        };
-        const otherId = b.seeker_id === me ? b.provider_id : b.seeker_id;
-        const [o, m] = await Promise.all([
-          bookingContact(id, otherId),
-          supabase.from('messages').select('*').eq('booking_id', id).order('created_at', { ascending: true }),
-        ]);
-        if (!alive) return;
-        setOther(o);
-        setAgain(b.status === 'completed' && b.seeker_id === me);
-        setActive(['confirmed', 'in_progress', 'completed'].includes(b.status));
-        setMsgs((must(m) ?? []) as Message[]);
-        await supabase.rpc('mark_messages_read', { p_booking: id });
-        refreshUnread();
-      } catch (e) {
-        if (alive) setLoadError(errorText(e));
-      }
-    })();
+    const mine = ++newest.current;
+    try {
+      const b = must(await supabase.from('bookings').select('seeker_id, provider_id, status, completed_at').eq('id', id).single()) as {
+        seeker_id: string;
+        provider_id: string;
+        status: string;
+        completed_at: string | null;
+      };
+      const otherId = b.seeker_id === me ? b.provider_id : b.seeker_id;
+      const [o, m] = await Promise.all([
+        bookingContact(id, otherId),
+        supabase.from('messages').select('*').eq('booking_id', id).order('created_at', { ascending: true }),
+      ]);
+      const all = (must(m) ?? []) as Message[];
+      if (mine !== newest.current) return;
+      setLoadError(null);
+      setOther({ ...o, phone: numberShared(b, Date.now()) ? o.phone : null });
+      setAgain(b.status === 'completed' && b.seeker_id === me);
+      setActive(['confirmed', 'in_progress', 'completed'].includes(b.status));
+      setMsgs(all);
+      markRead();
+    } catch (e) {
+      if (mine === newest.current) setLoadError(errorText(e));
+    }
+  }, [id, me, markRead]);
+
+  // Messages sent while the phone slept or had no connection never arrive live.
+  useReturn(load);
+  useEffect(() => {
+    if (!WEB) return;
+    document.addEventListener('visibilitychange', markRead);
+    return () => document.removeEventListener('visibilitychange', markRead);
+  }, [markRead]);
+
+  useEffect(() => {
+    load();
 
     // New messages arrive live.
     const ch = supabase
@@ -87,15 +112,14 @@ export default function Chat() {
         setMsgs((cur) => (cur && !cur.some((x) => x.id === payload.new.id) ? [...cur, payload.new] : cur));
         if (payload.new.sender_id !== me) {
           if (!atBottom.current) setUnseen((n) => n + 1);
-          supabase.rpc('mark_messages_read', { p_booking: id }).then(() => refreshUnread());
+          markRead();
         }
       })
       .subscribe();
     return () => {
-      alive = false;
       supabase.removeChannel(ch);
     };
-  }, [id, me, refreshUnread, attempt]);
+  }, [id, me, load, markRead]);
 
   function toEnd(animated: boolean) {
     list.current?.scrollToEnd({ animated });
@@ -140,6 +164,7 @@ export default function Chat() {
     if (fromComposer) {
       setText((cur) => (cur.trim() === clean ? '' : cur));
       setInputHeight(MIN_INPUT);
+      saveDraft(draftKey, '');
     }
     const m = data as Message;
     setMsgs((cur) => (cur && !cur.some((x) => x.id === m.id) ? [...cur, m] : cur));
@@ -147,15 +172,7 @@ export default function Chat() {
   }
 
   if (loadError && !msgs) {
-    return (
-      <ErrorState
-        message={loadError}
-        onRetry={() => {
-          setLoadError(null);
-          setAttempt((n) => n + 1);
-        }}
-      />
-    );
+    return <ErrorState message={loadError} onRetry={load} />;
   }
   if (!msgs) return <Loading label="Loading messages" />;
   const name = other ? firstName(other.full_name) : '';
@@ -170,18 +187,27 @@ export default function Chat() {
             other ? (
               <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, maxWidth: 240 }} accessible accessibilityRole="header" accessibilityLabel={`Chat with ${other.full_name}`}>
                 <Avatar name={other.full_name} url={other.avatar_url} size={32} />
-                <T v="h3" lines={1} style={{ flexShrink: 1 }}>
-                  {other.full_name}
-                </T>
+                <View style={{ flexShrink: 1 }}>
+                  <T v="h3" lines={1}>
+                    {other.full_name}
+                  </T>
+                  {/* A computer can't call, so the number itself is what helps. */}
+                  {COMPUTER && active && other.phone ? (
+                    <T v="caption" num>
+                      {showPhone(other.phone)}
+                    </T>
+                  ) : null}
+                </View>
               </View>
             ) : null,
-          headerRight: () => (other?.phone ? <HeaderButton name="call-outline" label={`Call ${other.full_name}`} onPress={() => Linking.openURL(`tel:${other.phone}`)} /> : null),
+          headerRight: () => (other?.phone && active && !COMPUTER ? <HeaderButton name="call-outline" label={`Call ${other.full_name}`} onPress={() => Linking.openURL(`tel:${other.phone}`)} /> : null),
         }}
       />
       <KeyboardShell>
         <View style={{ flex: 1 }}>
           <FlatList
             ref={list}
+            style={[{ flex: 1 }, edgeMask(topEdge(header), bottomEdge(0, composer))]}
             data={msgs}
             keyExtractor={(m) => m.id}
             onScroll={onScroll}
@@ -199,7 +225,7 @@ export default function Chat() {
               <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', gap: 8, paddingVertical: 40, paddingHorizontal: 16 }}>
                 <Ionicons name="chatbubbles-outline" size={32} color={colors.muted} />
                 <T v="small" center style={{ maxWidth: 360 }}>
-                  Say hello to {name}. Share timings, directions or anything they should bring.
+                  {active ? `Say hello to ${name}. Share timings, directions or anything they should bring.` : 'No messages were sent.'}
                 </T>
               </View>
             }
@@ -231,7 +257,8 @@ export default function Chat() {
               );
             }}
           />
-          <EdgeFade height={header ? header + 14 : 0} />
+          <EdgeFade edge={topEdge(header)} />
+          <EdgeFade side="bottom" edge={bottomEdge(0, composer)} />
           {unseen ? (
             <View style={[s.jumpWrap, { bottom: composer + 12 }]} pointerEvents="box-none">
               <Pressable onPress={() => toEnd(true)} accessibilityRole="button" accessibilityLabel={`${unseen} new ${unseen === 1 ? 'message' : 'messages'}. Jump to latest`} style={({ pressed }) => [s.jump, pressed && { backgroundColor: colors.primaryPressed }]}>
@@ -281,7 +308,15 @@ export default function Chat() {
                   value={text}
                   onChangeText={(v) => {
                     setText(v);
+                    saveDraft(draftKey, v);
                     if (err) setErr(null);
+                  }}
+                  autoFocus={COMPUTER}
+                  onKeyPress={(e) => {
+                    const key = e.nativeEvent as typeof e.nativeEvent & { shiftKey?: boolean; isComposing?: boolean };
+                    if (!COMPUTER || key.key !== 'Enter' || key.shiftKey || key.isComposing) return;
+                    e.preventDefault();
+                    send(text, true);
                   }}
                   placeholder={tr(`Message ${name}`)}
                   placeholderTextColor={colors.placeholder}
@@ -297,7 +332,7 @@ export default function Chat() {
                   disabled={!canSend}
                   accessibilityRole="button"
                   accessibilityLabel={sending ? 'Sending' : 'Send message'}
-                  accessibilityState={{ disabled: !canSend, busy: sending }}
+                  {...stateProps({ disabled: !canSend, busy: sending })}
                   style={({ pressed }) => [s.send, { backgroundColor: canSend ? (pressed ? colors.primaryPressed : colors.primary) : colors.sunken }]}>
                   <Ionicons name="arrow-up" size={22} color={canSend ? colors.white : colors.muted} />
                 </Pressable>

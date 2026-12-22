@@ -1,5 +1,4 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
-import { Redirect } from 'expo-router';
 import { Tabs } from 'expo-router/js-tabs';
 import { useIsFocused } from 'expo-router/react-navigation';
 import type { ComponentProps, ReactNode } from 'react';
@@ -31,10 +30,10 @@ export default function TabsLayout() {
   const { alerts, messages, reviews } = useUnread();
   const sidebar = useSidebar();
   const space = useTabBarSpace();
-  if (loading) return <Loading />;
-  if (!session) return <Redirect href="/sign-in" />;
-  const carer = profile?.mode === 'carer';
-  const reviewer = profile?.mode === 'reviewer';
+  // Signed-out people are sent to sign-in by the root layout, which also remembers the page they wanted.
+  if (loading || !session || !profile) return <Loading />;
+  const carer = profile.mode === 'carer';
+  const reviewer = profile.mode === 'reviewer';
   const hidden = reviewer ? ['carers', 'work', 'bookings'] : [carer ? 'carers' : 'work'];
   // A reviewer's own chats belong to the family or carer side.
   const inbox = reviewer ? alerts : alerts + messages;

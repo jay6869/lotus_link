@@ -5,16 +5,14 @@ import { Pressable, StyleSheet, View } from 'react-native';
 
 import { TabHeader } from '@/components/care-cards';
 import { Avatar, EmptyState, ErrorState, Group, Loading, Row, ScreenList, Segmented, T, TextLink } from '@/components/ui';
+import { HIDDEN } from '@/lib/a11y';
 import { useAuth } from '@/lib/auth';
-import { NOTIFICATION_ICONS, plural, timeAgo, typeInfo, type AppNotification, type MyBooking } from '@/lib/care';
+import { alertBody, NOTIFICATION_ICONS, plural, timeAgo, typeInfo, type AppNotification, type MyBooking } from '@/lib/care';
 import { must, useData } from '@/lib/hooks';
 import { nextOfEachPlan } from '@/lib/order';
 import { supabase } from '@/lib/supabase';
 import { useUnread } from '@/lib/unread';
 import { colors, fonts, tabular } from '@/theme';
-
-// These alerts carry someone's own words (a chat message, an offer note, a care note).
-const USER_WORDS = new Set(['message', 'response', 'care_log']);
 
 type Item = { kind: 'alert'; n: AppNotification } | { kind: 'thread'; b: MyBooking };
 
@@ -117,27 +115,28 @@ export default function Inbox() {
 
 function AlertRow({ n, onPress }: { n: AppNotification; onPress: () => void }) {
   const unread = !n.read_at;
+  const body = alertBody(n);
   return (
     <Pressable
       onPress={onPress}
       accessibilityRole="button"
-      accessibilityLabel={[unread ? 'Unread' : null, n.title, n.body, timeAgo(n.created_at)].filter(Boolean).join(', ')}
+      accessibilityLabel={[unread ? 'Unread' : null, n.title, body, timeAgo(n.created_at)].filter(Boolean).join(', ')}
       style={({ pressed }) => [s.row, pressed && { backgroundColor: colors.pressed }]}>
       <View style={{ width: 24, alignItems: 'center', paddingTop: 1 }}>
         <Ionicons name={NOTIFICATION_ICONS[n.kind] ?? 'notifications-outline'} size={22} color={unread ? colors.primary : colors.muted} />
       </View>
       <View style={{ flex: 1, gap: 2 }}>
         <Row style={{ justifyContent: 'space-between', alignItems: 'flex-start' }} gap={8}>
-          <T v={unread ? 'strong' : 'body'} style={{ flex: 1 }} lines={2}>
+          <T v={unread ? 'strong' : 'body'} style={{ flex: 1 }} lines={3}>
             {n.title}
           </T>
           <T v="caption" num>
             {timeAgo(n.created_at)}
           </T>
         </Row>
-        {n.body ? (
-          <T v="small" lines={3} raw={USER_WORDS.has(n.kind)}>
-            {n.body}
+        {body ? (
+          <T v="small" lines={3} raw>
+            {body}
           </T>
         ) : null}
       </View>
@@ -157,7 +156,7 @@ function ThreadRow({ b }: { b: MyBooking }) {
       <Avatar name={b.other_name} url={b.other_avatar} size={48} />
       <View style={{ flex: 1, gap: 2 }}>
         <Row style={{ justifyContent: 'space-between' }} gap={8}>
-          <T v={b.unread ? 'strong' : 'body'} lines={1} style={{ flex: 1 }}>
+          <T v={b.unread ? 'strong' : 'body'} lines={2} style={{ flex: 1 }} raw>
             {b.other_name}
           </T>
           <T v="caption" num>
@@ -165,11 +164,11 @@ function ThreadRow({ b }: { b: MyBooking }) {
           </T>
         </Row>
         <Row gap={8}>
-          <T v="small" lines={2} style={{ flex: 1 }} color={b.unread ? colors.ink : colors.inkSoft}>
+          <T v="small" lines={2} style={{ flex: 1 }} color={b.unread ? colors.ink : colors.inkSoft} raw={!!b.last_message}>
             {preview}
           </T>
           {b.unread ? (
-            <View style={s.badge} importantForAccessibility="no-hide-descendants" accessibilityElementsHidden>
+            <View style={s.badge} {...HIDDEN}>
               <T v="caption" color={colors.white} style={[fonts.semibold, tabular, { fontSize: 12, lineHeight: 16 }]}>
                 {b.unread > 9 ? '9+' : String(b.unread)}
               </T>

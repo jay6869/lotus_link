@@ -6,7 +6,7 @@ Spec: [Lotus Link Care: care workers module spec](https://claude.ai/artifact/UHq
 
 The pharmacy stock finder is on hold and is not in this code yet.
 
-## What's in the app (version 0.5.0)
+## What's in the app (version 0.5.1)
 
 **For families**
 - Home with quick "Find a care worker / attendant / helper" tiles, upcoming visits, open requests and top-rated carers nearby.
@@ -68,6 +68,7 @@ As soon as you add `.env.local` with real Supabase settings, the app uses Supaba
    4. `supabase/migrations/20261218120000_care_v4_api_access.sql` (lets the app reach its tables; new Supabase projects need this, or every screen shows "permission denied")
    5. `supabase/migrations/20261222000000_care_v5_repeat_care.sql` (Book again, weekly visits, find another carer, contact details filter). Until this one is run, the app hides weekly visits and the rest works as before.
    6. `supabase/migrations/20261222140000_care_v6_reviewer_alerts.sql` (reviewers get an alert when a carer applies)
+   7. `supabase/migrations/20261222200000_care_v7_fixes.sql` (a request for a later day stays open until its start, alerts when an offer is taken back, a request is cancelled or another carer is chosen, limits on uploaded files)
 
    (Or with the Supabase CLI: `npx supabase link` then `npx supabase db push`.)
 5. Copy `.env.example` to `.env.local` and fill in the two values from **Project Settings > API** (Project URL and publishable key).

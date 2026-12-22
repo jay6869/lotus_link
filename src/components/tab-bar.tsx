@@ -7,7 +7,8 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { EdgeFade, Glass } from '@/components/glass';
 import { SlidingThumb, Springy } from '@/components/motion';
-import { useKeyboardShown } from '@/components/ui';
+import { bottomEdge, useKeyboardShown } from '@/components/ui';
+import { spaceKey, stateProps } from '@/lib/a11y';
 import { tr } from '@/lib/i18n';
 import { colors, fonts, radius, space, spring } from '@/theme';
 
@@ -51,18 +52,20 @@ export function TabBar({ state, descriptors, emitter, navigateToTab, hidden }: B
     const focused = route.key === state.routes[state.index].key;
     const color = focused ? colors.primary : colors.muted;
     const badge = options.tabBarBadge;
+    const press = () => {
+      const e = emitter.emit({ type: 'tabPress', target: route.key, canPreventDefault: true });
+      if (!focused && !e.defaultPrevented) navigateToTab(route.key);
+    };
     return (
       <Springy
         key={route.key}
         to={0.92}
         outer={side ? undefined : styles.item}
-        onPress={() => {
-          const e = emitter.emit({ type: 'tabPress', target: route.key, canPreventDefault: true });
-          if (!focused && !e.defaultPrevented) navigateToTab(route.key);
-        }}
+        onPress={press}
         onLongPress={() => emitter.emit({ type: 'tabLongPress', target: route.key })}
         accessibilityRole="tab"
-        accessibilityState={{ selected: focused }}
+        {...stateProps({ selected: focused })}
+        {...spaceKey(press)}
         accessibilityLabel={options.tabBarAccessibilityLabel ?? options.title}
         style={side ? styles.sidePress : styles.press}>
         <TabIcon focused={focused} grow={!side}>
@@ -107,7 +110,7 @@ export function TabBar({ state, descriptors, emitter, navigateToTab, hidden }: B
   if (keyboard && Platform.OS !== 'web') return null;
   return (
     <View style={styles.wrap} pointerEvents="box-none">
-      <EdgeFade side="bottom" height={bottom + height * 0.8} />
+      <EdgeFade side="bottom" edge={bottomEdge(bottom, height)} />
       <Glass radius={height / 2} style={[styles.bar, { height, marginBottom: bottom }]}>
         <View style={{ flex: 1, flexDirection: 'row' }} accessibilityRole="tablist" onLayout={(e) => setInner(e.nativeEvent.layout.width)}>
           <SlidingThumb index={at} count={routes.length} width={inner} style={[styles.thumb, { borderRadius: height / 2 - PAD }]} />

@@ -94,7 +94,8 @@ const patterns: Pattern[] = Object.entries(table)
   .sort((a, b) => b.fixed - a.fixed);
 
 const cache = new Map<string, string>();
-const SENTENCE = /[.!?]\s+\S/;
+// "Rs. 2,800" and "ප.ව. 8:39" have a full stop, but don't end a sentence there.
+const SENTENCE = /[.!?]\s+[^\s\d]/;
 const NUMERIC = /^[\d\s.,:+\-/()%]*$/;
 
 function lookup(text: string, depth: number): string {
@@ -130,8 +131,7 @@ function fromPattern(text: string, depth: number, dottedOnly: boolean): string |
     // paragraph, and text with almost no fixed words ("{0} for {1}") only
     // matches when the holes are numbers.
     const holes = m.slice(1);
-    // The full stop in "Rs. 2,800" doesn't end a sentence.
-    if (holes.some((h) => h.length > 80 || SENTENCE.test(h.replace(/\bRs\. /g, '')))) continue;
+    if (holes.some((h) => h.length > 80 || SENTENCE.test(h))) continue;
     if (p.letters < 4 && !holes.every((h) => NUMERIC.test(h))) continue;
     const order = (p.re as RegExp & { order?: number[] }).order ?? [];
     const values: string[] = [];

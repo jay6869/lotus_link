@@ -1,13 +1,13 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Platform, Pressable, TextInput, View } from 'react-native';
 import { router } from 'expo-router';
 
 import { CarerRow, TabHeader } from '@/components/care-cards';
 import { DistrictList } from '@/components/location-picker';
-import { Button, Chips, EmptyState, ErrorState, Group, Loading, notify, Row, ScreenList, Sheet, T, TextLink, Toggle } from '@/components/ui';
+import { Banner, Button, Chips, EmptyState, ErrorState, Group, Loading, notify, Row, ScreenList, Sheet, T, TextLink, Toggle } from '@/components/ui';
 import { useAuth } from '@/lib/auth';
-import { GENDERS, LANGUAGES, PROVIDER_TYPES, labelOf, plural, type ProviderType, type SearchProvider } from '@/lib/care';
+import { GENDERS, LANGUAGES, PROVIDER_TYPES, SERVICES, labelOf, plural, type ProviderType, type SearchProvider } from '@/lib/care';
 import { setSaved } from '@/lib/favourites';
 import { must, useData } from '@/lib/hooks';
 import { supabase } from '@/lib/supabase';
@@ -27,6 +27,23 @@ function summary(f: Filters) {
   ].filter(Boolean) as string[];
 }
 
+/**
+ * What to ask the server for. It knows services by short English names ("medication"), so
+ * "Medicine reminders", or the same words in Sinhala or Tamil, are looked up here first.
+ */
+function searchesFor(typed: string): (string | null)[] {
+  const q = typed.toLowerCase();
+  if (!q) return [null];
+  const byLabel =
+    q.length < 3
+      ? []
+      : Object.values(SERVICES)
+          .flat()
+          .filter((s) => !s.value.replace(/_/g, ' ').includes(q) && (s.label.toLowerCase().includes(q) || tr(s.label).toLowerCase().includes(q)))
+          .map((s) => s.value.replace(/_/g, ' '));
+  return [typed, ...byLabel.slice(0, 4)];
+}
+
 export default function Carers() {
   const { profile } = useAuth();
   const [type, setType] = useState<ProviderType | 'all'>('all');
@@ -37,18 +54,29 @@ export default function Carers() {
   const [open, setOpen] = useState(false);
   const active = summary(filters);
 
+  // Results follow the typing. Nobody has to know that Enter searches.
+  useEffect(() => {
+    const t = setTimeout(() => setSubmitted(query.trim()), 350);
+    return () => clearTimeout(t);
+  }, [query]);
+
   const { data, setData, error, refreshing, refresh, reload } = useData<SearchProvider[]>(
-    async () =>
-      must(
-        await supabase.rpc('search_providers', {
-          p_type: type === 'all' ? null : type,
-          p_query: submitted || null,
-          p_district: filters.district,
-          p_gender: filters.gender,
-          p_language: filters.language,
-          p_min_rating: filters.minRating,
-        })
-      ) as SearchProvider[],
+    async () => {
+      const found = await Promise.all(
+        searchesFor(submitted).map((q) =>
+          supabase.rpc('search_providers', {
+            p_type: type === 'all' ? null : type,
+            p_query: q,
+            p_district: filters.district,
+            p_gender: filters.gender,
+            p_language: filters.language,
+            p_min_rating: filters.minRating,
+          })
+        )
+      );
+      const seen = new Set([profile?.id]);
+      return found.flatMap((r) => must(r) as SearchProvider[]).filter((c) => !seen.has(c.id) && !!seen.add(c.id));
+    },
     [type, submitted, filters, profile?.id]
   );
 
@@ -75,7 +103,7 @@ export default function Carers() {
 
   const header = (
     <>
-      <TabHeader title="Find a carer" subtitle={data ? `${plural(list.length, 'approved carer')}${active.length ? ' match your filters' : ''}` : 'Loading carers…'} />
+      <TabHeader title="Find a carer" subtitle={data ? `${plural(list.length, 'approved carer')}${active.length ? (list.length === 1 ? ' matches your filters' : ' match your filters') : ''}` : 'Loading carers…'} />
       <Row gap={8}>
         <View style={{ flex: 1, flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: 'rgba(255,255,255,0.72)', borderRadius: radius.pill, borderWidth: 1, borderColor: focused ? colors.primary : colors.control, paddingLeft: 14, paddingRight: 6, minHeight: 48 }}>
           <Ionicons name="search" size={18} color={colors.muted} />
@@ -129,6 +157,7 @@ export default function Carers() {
           <TextLink title="Clear" accessibilityLabel="Clear filters" onPress={() => setFilters(noFilters)} />
         </Row>
       ) : null}
+      {error ? <Banner tone="danger" icon="cloud-offline-outline" title="This list may be old" body={error} /> : null}
     </>
   );
 

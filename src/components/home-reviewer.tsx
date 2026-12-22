@@ -12,14 +12,24 @@ import { must, useData } from '@/lib/hooks';
 import { tr, trf } from '@/lib/i18n';
 import { errorText, supabase } from '@/lib/supabase';
 import { useUnread, waitingReviews } from '@/lib/unread';
+import { offersOf } from '@/lib/visits';
 import { colors } from '@/theme';
 
 type Application = Pick<Provider, 'id' | 'status' | 'types' | 'district' | 'submitted_at' | 'approved_at'> & { profile: { full_name: string } | null };
 type Report = { id: string; reason: string; created_at: string; booking_id: string | null; reported: { full_name: string } | null };
 type OpenRequest = Pick<CareRequest, 'id' | 'status' | 'provider_type' | 'district' | 'setting' | 'start_at' | 'pattern' | 'hours_per_day' | 'days' | 'urgency' | 'created_at' | 'expires_at' | 'target_provider_id'> & {
-  responses: { count: number }[];
+  responses: { status: string }[];
 };
-type Data = { stats: AdminStats; applications: Application[]; reports: Report[]; requests: OpenRequest[] };
+type Data = {
+  stats: AdminStats;
+  applications: Application[];
+  /** Approved carers who added a certificate or photo that nobody has looked at yet. */
+  added: Application[];
+  reports: Report[];
+  requests: OpenRequest[];
+};
+
+const APPLICATION = 'id, status, types, district, submitted_at, approved_at, profile:profiles!providers_id_fkey(full_name)';
 
 const FILTERS: { value: string; label: string; title: string; empty: string; statuses: ApplicationStatus[] }[] = [
   { value: 'todo', label: 'To review', title: 'Carers waiting for review', empty: 'No carer is waiting. New applications show up here.', statuses: ['submitted', 'under_review'] },
@@ -45,16 +55,17 @@ export function ReviewerHome({ tab }: { tab?: boolean }) {
 
   const { data, refreshing, refresh, reload, error } = useData<Data>(
     async () => {
-      const [s, p, r, q] = await Promise.all([
+      const [s, p, d, r, q] = await Promise.all([
         supabase.rpc('admin_stats'),
         // Only what the list shows: the NIC number, birth date and home stay on the application page.
         supabase
           .from('providers')
-          .select('id, status, types, district, submitted_at, approved_at, profile:profiles!providers_id_fkey(full_name)')
+          .select(APPLICATION)
           .in('status', shown.statuses)
           // Who has waited longest comes first; in the other lists, who was sent in last.
           .order('submitted_at', { ascending: filter === 'todo' })
           .limit(100),
+        supabase.from('provider_documents').select(`provider_id, provider:providers(${APPLICATION})`).eq('status', 'pending').order('created_at', { ascending: true }).limit(200),
         supabase
           .from('reports')
           .select('id, reason, created_at, booking_id, reported:profiles!reports_reported_id_fkey(full_name)')
@@ -64,15 +75,18 @@ export function ReviewerHome({ tab }: { tab?: boolean }) {
         // Never the patient's name or address.
         supabase
           .from('care_requests')
-          .select('id, status, provider_type, district, setting, start_at, pattern, hours_per_day, days, urgency, created_at, expires_at, target_provider_id, responses:request_responses(count)')
+          .select('id, status, provider_type, district, setting, start_at, pattern, hours_per_day, days, urgency, created_at, expires_at, target_provider_id, responses:request_responses(status)')
           .eq('status', 'open')
           .order('start_at', { ascending: true })
           .limit(100),
       ]);
       const stats = must(s) as AdminStats;
-      setReviews(waitingReviews(stats));
+      const seen = new Set<string>();
+      const added = (must(d) as unknown as { provider: Application | null }[]).flatMap((x) => (x.provider?.status === 'approved' && !seen.has(x.provider.id) && seen.add(x.provider.id) ? [x.provider] : []));
+      setReviews(waitingReviews(stats, added.length));
       return {
         stats,
+        added,
         applications: must(p) as unknown as Application[],
         reports: must(r) as unknown as Report[],
         requests: (must(q) as unknown as OpenRequest[]).filter((x) => effectiveStatus(x) === 'open'),
@@ -92,7 +106,8 @@ export function ReviewerHome({ tab }: { tab?: boolean }) {
 
   if (!data && error) return <ErrorState title="Could not load the review page" message={error} onRetry={reload} />;
   if (!data) return <Loading label="Loading the review page" />;
-  const { stats, applications, reports, requests } = data;
+  const { stats, reports, requests, added } = data;
+  const applications = filter === 'todo' ? [...data.applications, ...added] : data.applications;
   const rows = all ? applications : applications.slice(0, FIRST);
 
   function choose(value: string) {
@@ -117,7 +132,7 @@ export function ReviewerHome({ tab }: { tab?: boolean }) {
         onAction={() => setAll(true)}>
         <Chips scroll options={FILTERS} value={filter} onChange={choose} />
         <Group inset={applications.length ? 72 : undefined}>
-          {applications.length ? rows.map((p) => <ApplicationRow key={p.id} p={p} />) : <EmptyState icon="checkmark-done-circle-outline" title="Nothing here" body={shown.empty} />}
+          {applications.length ? rows.map((p) => <ApplicationRow key={p.id} p={p} added={filter === 'todo' && added.includes(p)} />) : <EmptyState icon="checkmark-done-circle-outline" title="Nothing here" body={shown.empty} />}
         </Group>
       </Section>
 
@@ -174,10 +189,10 @@ export function ReviewerHome({ tab }: { tab?: boolean }) {
   );
 }
 
-function ApplicationRow({ p }: { p: Application }) {
+function ApplicationRow({ p, added }: { p: Application; added: boolean }) {
   // A carer who was approved before is back because of a report, low ratings or a new type of work.
   const back = !!p.approved_at && (p.status === 'under_review' || p.status === 'submitted');
-  const status = back ? (p.status === 'under_review' ? 'Paused, please check' : 'Changed type of work') : p.status === 'submitted' ? 'New application' : APPLICATION_STATUS_TEXT[p.status];
+  const status = added ? 'Documents to check' : back ? (p.status === 'under_review' ? 'Paused, please check' : 'Changed type of work') : p.status === 'submitted' ? 'New application' : APPLICATION_STATUS_TEXT[p.status];
   const name = p.profile?.full_name || 'No name';
   const types = p.types.map((x) => tr(typeTitle(x))).join(', ');
   const sent = p.submitted_at ? trf('Sent {0}', tr(timeAgo(p.submitted_at))) : null;
@@ -194,7 +209,7 @@ function ApplicationRow({ p }: { p: Application }) {
         </T>
         <T v="small">{[types, p.district].filter(Boolean).join(' · ')}</T>
         <Row gap={8} wrap>
-          <Pill text={status} tone={p.status === 'approved' ? 'ok' : p.status === 'submitted' || back ? 'warn' : p.status === 'rejected' || p.status === 'suspended' ? 'danger' : 'grey'} />
+          <Pill text={status} tone={added ? 'warn' : p.status === 'approved' ? 'ok' : p.status === 'submitted' || back ? 'warn' : p.status === 'rejected' || p.status === 'suspended' ? 'danger' : 'grey'} />
           {sent ? <T v="caption">{sent}</T> : null}
         </Row>
       </View>
@@ -206,7 +221,7 @@ function ApplicationRow({ p }: { p: Application }) {
 /** So the team can see who still needs a carer. Anonymous, like the carers' job list. */
 function OpenRequestRow({ r }: { r: OpenRequest }) {
   const t = typeInfo(r.provider_type);
-  const offers = r.responses?.[0]?.count ?? 0;
+  const offers = offersOf(r);
   return (
     <View style={{ flexDirection: 'row', gap: 12, padding: 16 }} accessible accessibilityLabel={[t.title, r.district, offers ? plural(offers, 'offer') : 'No offers yet', whenText(r.start_at), durationText(r), timeLeft(r.expires_at)].map((x) => tr(x)).join(', ')}>
       <Ionicons name={`${t.icon}-outline` as IconName} size={24} color={colors.primary} />

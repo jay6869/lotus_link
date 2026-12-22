@@ -3,7 +3,8 @@ import * as Location from 'expo-location';
 import { useState } from 'react';
 import { Pressable, Text, View } from 'react-native';
 
-import { DISTRICTS, nearestDistrict } from '@/lib/care';
+import { spaceKey, stateProps } from '@/lib/a11y';
+import { districtFor, DISTRICTS, inSriLanka, nearestDistrict } from '@/lib/care';
 import { currentPosition } from '@/lib/here';
 import { tr } from '@/lib/i18n';
 import { colors, fonts } from '@/theme';
@@ -37,13 +38,14 @@ export function DistrictList({
   const [all, setAll] = useState(false);
   const q = query.trim().toLowerCase();
   const names = DISTRICTS.map((d) => d.name);
-  const shown = q ? names.filter((n) => n.toLowerCase().includes(q)) : all ? names : [...new Set([...(value ? [value] : []), ...POPULAR])];
+  const shown = q ? names.filter((n) => n.toLowerCase().includes(q) || tr(n).toLowerCase().includes(q)) : all ? names : [...new Set([...(value ? [value] : []), ...POPULAR])];
   const rows: (string | null)[] = [...(anyLabel && !q ? [null] : []), ...shown];
 
   return (
     <View style={{ gap: 10 }}>
       <Field value={query} onChangeText={setQuery} placeholder="Search 25 districts" icon="search" accessibilityLabel={`Search ${label.toLowerCase()}s`} returnKeyType="search" />
       {rows.length ? (
+        <View accessibilityRole="radiogroup" accessibilityLabel={tr(label)}>
         <Group>
           {rows.map((name) => {
             const on = (value ?? null) === name;
@@ -53,7 +55,8 @@ export function DistrictList({
                 key={name ?? 'any'}
                 onPress={() => onChange(name)}
                 accessibilityRole="radio"
-                accessibilityState={{ checked: on, selected: on }}
+                {...stateProps({ checked: on, selected: on })}
+                {...spaceKey(() => onChange(name))}
                 accessibilityLabel={text}
                 style={({ pressed }) => [{ flexDirection: 'row', alignItems: 'center', minHeight: 48, paddingHorizontal: 16, paddingVertical: 10, gap: 12 }, pressed && { backgroundColor: colors.pressed }]}>
                 <T v={on ? 'strong' : 'body'} color={on ? colors.primary : colors.ink} style={{ flex: 1 }}>
@@ -64,6 +67,7 @@ export function DistrictList({
             );
           })}
         </Group>
+        </View>
       ) : (
         <T v="small">No district matches “{query.trim()}”. Check the spelling, or clear the search.</T>
       )}
@@ -76,15 +80,40 @@ export function DistrictList({
   );
 }
 
+/** Whose place it is: that decides what we say about who sees it, and whether a pin helps. */
+type Kind = 'home' | 'hospital' | 'carer';
+
+const HELP: Record<Kind, { ask: string; askMap: string; gps: string; pin: string }> = {
+  home: {
+    ask: 'Pick your district, or share your location for closer matches.',
+    askMap: 'Share your location, tap your home on the map, or pick a district.',
+    gps: 'Carers see only the distance, never the exact spot.',
+    pin: 'Carers see only the distance. The carer you choose sees the pin, to find your home.',
+  },
+  hospital: {
+    ask: 'Pick the district the hospital is in, or share your location if you are there now.',
+    askMap: '',
+    gps: 'Carers see only the distance, never the exact spot.',
+    pin: '',
+  },
+  carer: {
+    ask: 'Pick your district, or share your location for closer matches.',
+    askMap: '',
+    gps: 'Families see your district and how far away you are, never the exact spot.',
+    pin: '',
+  },
+};
+
 /**
- * Share GPS, or pick a district to use its main town. With `map` (web only for
- * now), the family can also tap or drag a pin to their home, so the carer they
- * choose gets directions to the gate.
+ * Share GPS, or pick a district to use its main town. For a home (web only for now),
+ * the family can also tap or drag a pin to their gate, so the carer they choose gets
+ * directions to it.
  */
-export function LocationPicker({ value, onChange, label, error, map = false }: { value: Place; onChange: (p: Place) => void; label: string; error?: string | null; map?: boolean }) {
+export function LocationPicker({ value, onChange, label, error, kind }: { value: Place; onChange: (p: Place) => void; label: string; error?: string | null; kind: Kind }) {
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
-  const withMap = map && MAP_AVAILABLE;
+  const withMap = kind === 'home' && MAP_AVAILABLE;
+  const help = HELP[kind];
   const exact = !!(value.fromGps || value.pinned) && value.lat != null && value.lng != null;
 
   async function useGps() {
@@ -92,14 +121,15 @@ export function LocationPicker({ value, onChange, label, error, map = false }: {
     setBusy(true);
     try {
       const perm = await Location.requestForegroundPermissionsAsync();
-      if (!perm.granted) throw new Error(withMap ? 'Location permission was not given. Tap your home on the map, or pick your district.' : 'Location permission was not given. Pick your district instead.');
+      if (!perm.granted) return setErr(withMap ? 'Location permission was not given. Tap your home on the map, or pick your district.' : 'Location permission was not given. Pick your district instead.');
       const fix = await currentPosition(15000);
-      if (!fix) throw new Error(withMap ? 'We could not find your location. Try again, or tap your home on the map.' : 'We could not find your location. Try again, or pick your district.');
+      if (!fix) return setErr(withMap ? 'We could not find your location. Try again, or tap your home on the map.' : 'We could not find your location. Try again, or pick your district.');
       const { latitude: lat, longitude: lng } = fix;
+      if (!inSriLanka(lat, lng)) return setErr('You seem to be outside Sri Lanka. Pick the district where care is needed instead.');
       // Nearest district capital, so the district is filled in for the user.
       onChange({ district: nearestDistrict(lat, lng).name, lat, lng, fromGps: true });
-    } catch (e) {
-      setErr((e as Error).message);
+    } catch {
+      setErr('We could not find your location. Try again, or pick your district.');
     } finally {
       setBusy(false);
     }
@@ -110,18 +140,13 @@ export function LocationPicker({ value, onChange, label, error, map = false }: {
     <View style={{ gap: 10 }}>
       <T v="label">{label}</T>
       {exact && withMap ? (
-        <Banner
-          tone="ok"
-          icon="home-outline"
-          title={value.pinned ? `Home pinned in ${value.district}` : `Using your location in ${value.district}`}
-          body="Carers see only the distance. The carer you choose sees the pin, to find your home."
-        />
-      ) : value.fromGps ? (
-        <Banner tone="ok" icon="navigate-outline" title={`Using your location in ${value.district}`} body="Carers see only the distance, never the exact spot." />
+        <Banner tone="ok" icon="home-outline" title={value.pinned ? `Home pinned in ${value.district}` : `Using your location in ${value.district}`} body={help.pin} />
+      ) : exact ? (
+        <Banner tone="ok" icon="navigate-outline" title={`Using your location in ${value.district}`} body={help.gps} />
       ) : value.district ? (
-        <T v="small">{withMap ? `Using the centre of ${value.district} district. Tap your home on the map so the carer you choose can find it.` : `Using the centre of ${value.district} district. Carers see only the distance to it.`}</T>
+        <T v="small">{withMap ? `Using the centre of ${value.district} district. Tap your home on the map so the carer you choose can find it.` : `Using the centre of ${value.district} district to work out distances.`}</T>
       ) : (
-        <T v="small">{withMap ? 'Share your location, tap your home on the map, or pick a district.' : 'Pick a district, or share your location for closer matches. This is optional.'}</T>
+        <T v="small">{withMap ? help.askMap : help.ask}</T>
       )}
       <Button title={value.fromGps ? 'Refresh my location' : 'Use my current location'} icon="navigate-outline" kind="secondary" size="md" onPress={useGps} loading={busy} />
       <ErrorText text={err} />
@@ -133,7 +158,8 @@ export function LocationPicker({ value, onChange, label, error, map = false }: {
             zoom={district ? 11 : 7}
             pin={exact ? { lat: value.lat!, lng: value.lng! } : null}
             onPinChange={(p) => {
-              onChange({ district: value.district || nearestDistrict(p.lat, p.lng).name, lat: p.lat, lng: p.lng, pinned: true });
+              if (!inSriLanka(p.lat, p.lng)) return setErr('That spot is outside Sri Lanka. Tap the home on the map.');
+              onChange({ district: districtFor(p.lat, p.lng, value.district), lat: p.lat, lng: p.lng, pinned: true });
               setErr(null);
             }}
             height={280}
@@ -145,6 +171,7 @@ export function LocationPicker({ value, onChange, label, error, map = false }: {
       <DistrictList
         value={exact ? null : value.district || null}
         onChange={(name) => {
+          setErr(null);
           const d = DISTRICTS.find((x) => x.name === name);
           if (d) onChange({ district: d.name, lat: d.lat, lng: d.lng, fromGps: false, pinned: false });
         }}

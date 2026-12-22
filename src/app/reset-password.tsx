@@ -1,10 +1,12 @@
 import * as Linking from 'expo-linking';
 import { router } from 'expo-router';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { View } from 'react-native';
 
-import { Banner, Button, ErrorState, ErrorText, Field, Loading, Row, Screen, T, TextLink } from '@/components/ui';
+import { Banner, Button, ErrorState, ErrorText, Field, Loading, Row, Screen, T, TextLink, type InputRef } from '@/components/ui';
+import { goInside, openLater } from '@/lib/after-sign-in';
 import { useAuth } from '@/lib/auth';
+import { useProblems } from '@/lib/form';
 import { errorText, supabase } from '@/lib/supabase';
 import { colors } from '@/theme';
 
@@ -36,6 +38,9 @@ export default function ResetPassword() {
   const [show, setShow] = useState(false);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
+  const { bad, setBad, typing } = useProblems<'password' | 'again'>();
+  const passwordBox = useRef<InputRef>(null);
+  const againBox = useRef<InputRef>(null);
 
   useEffect(() => {
     if (state !== 'checking') return;
@@ -68,8 +73,13 @@ export default function ResetPassword() {
   async function save() {
     if (busy) return;
     setErr(null);
-    if (password.length < 6) return setErr('Your new password needs at least 6 characters.');
-    if (password !== again) return setErr('The two passwords are not the same.');
+    const problems = {
+      password: password.length < 6 ? 'Your new password needs at least 6 characters.' : undefined,
+      again: password !== again ? 'The two passwords are not the same.' : undefined,
+    };
+    setBad(problems);
+    if (problems.password) return passwordBox.current?.focus();
+    if (problems.again) return againBox.current?.focus();
     setBusy(true);
     const { error } = await supabase.auth.updateUser({ password });
     setBusy(false);
@@ -82,6 +92,7 @@ export default function ResetPassword() {
     return (
       <ErrorState
         title="This link no longer works"
+        icon="unlink-outline"
         message={problem ?? 'Reset links work once and expire after an hour. Ask for a new one from the sign-in screen.'}
         onRetry={() => router.replace('/sign-in')}
         retryTitle="Back to sign in"
@@ -89,8 +100,14 @@ export default function ResetPassword() {
     );
   }
 
+  function carryOn() {
+    openLater(null);
+    if (session) goInside(session.user.id);
+    else router.replace('/sign-in');
+  }
+
   return (
-    <Screen keyboard footer={state === 'done' ? <Button title="Continue" onPress={() => router.replace('/(tabs)')} /> : <Button title="Save new password" onPress={save} loading={busy} />}>
+    <Screen keyboard footer={state === 'done' ? <Button title="Continue" onPress={carryOn} /> : <Button title="Save new password" onPress={save} loading={busy} />}>
       <View style={{ gap: 6 }}>
         <T v="title" header>
           Choose a new password
@@ -102,15 +119,33 @@ export default function ResetPassword() {
       ) : (
         <>
           <Field
+            ref={passwordBox}
             label="New password"
             icon="lock-closed-outline"
             value={password}
-            onChangeText={setPassword}
+            onChangeText={typing(setPassword, 'password', 'again')}
             secureTextEntry={!show}
             autoComplete="new-password"
             hint="At least 6 characters."
+            maxLength={72}
+            error={bad.password}
+            returnKeyType="next"
+            submitBehavior="submit"
+            onSubmitEditing={() => againBox.current?.focus()}
           />
-          <Field label="Type it again" icon="lock-closed-outline" value={again} onChangeText={setAgain} secureTextEntry={!show} autoComplete="new-password" />
+          <Field
+            ref={againBox}
+            label="Type it again"
+            icon="lock-closed-outline"
+            value={again}
+            onChangeText={typing(setAgain, 'again')}
+            secureTextEntry={!show}
+            autoComplete="new-password"
+            maxLength={72}
+            error={bad.again}
+            returnKeyType="done"
+            onSubmitEditing={save}
+          />
           <Row style={{ justifyContent: 'flex-end' }}>
             <TextLink title={show ? 'Hide password' : 'Show password'} onPress={() => setShow(!show)} color={colors.inkSoft} />
           </Row>

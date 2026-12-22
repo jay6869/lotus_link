@@ -3,6 +3,7 @@
 import type { ComponentProps } from 'react';
 import type Ionicons from '@expo/vector-icons/Ionicons';
 
+import { contactProblem } from './contact';
 import { tr, trf } from './i18n';
 
 type IconName = ComponentProps<typeof Ionicons>['name'];
@@ -172,7 +173,7 @@ export const MIN_QUALIFICATION = [
 export const BUDGET_UNITS = [
   { value: 'hour', label: 'per hour' },
   { value: 'day', label: 'per day' },
-  { value: 'total', label: 'total' },
+  { value: 'total', label: 'in total' },
 ];
 
 export const RADII = [5, 10, 20, 40];
@@ -228,13 +229,6 @@ export const DOC_LABELS: Record<Exclude<DocKind, 'qualification'>, string> = {
 };
 
 /** Old NIC: 9 digits + V/X. New NIC: 12 digits. */
-/** 0771234567, 771234567, 94771234567 or +94 77 123 4567 → +94771234567. Null if not a Sri Lankan mobile. */
-export function toE164(raw: string): string | null {
-  const d = raw.replace(/[\s-]/g, '');
-  const m = d.match(/^(?:\+?94|0)?(7\d{8})$/);
-  return m ? `+94${m[1]}` : null;
-}
-
 export const isValidNic = (nic: string) => /^([0-9]{9}[VvXx]|[0-9]{12})$/.test(nic.trim());
 
 export const formatLkr = (n?: number | null) =>
@@ -302,18 +296,8 @@ export const nextDays = (n = 14) => {
   });
 };
 
-export const START_TIMES = [
-  { value: 6, label: '6 AM' },
-  { value: 7, label: '7 AM' },
-  { value: 8, label: '8 AM' },
-  { value: 9, label: '9 AM' },
-  { value: 10, label: '10 AM' },
-  { value: 12, label: '12 PM' },
-  { value: 14, label: '2 PM' },
-  { value: 16, label: '4 PM' },
-  { value: 18, label: '6 PM' },
-  { value: 20, label: '8 PM' },
-];
+/** Every full hour from 5 AM to 10 PM. */
+export const START_TIMES = Array.from({ length: 18 }, (_, i) => i + 5).map((h) => ({ value: h, label: `${h % 12 || 12} ${h < 12 ? 'AM' : 'PM'}` }));
 
 // --- Weekly visits ----------------------------------------------------------
 
@@ -367,23 +351,57 @@ export const estimateTotal = (rate: number | null | undefined, unit: string | nu
   return rate;
 };
 
+/** Roughly what one day of a job brings, so prices by the hour, the day and the job can be compared. */
+export const payPerDay = (r: Pick<CareRequest, 'budget_amount' | 'budget_unit' | 'hours_per_day' | 'days'>) =>
+  !r.budget_amount ? 0 : r.budget_unit === 'hour' ? r.budget_amount * (r.hours_per_day ?? 8) : r.budget_unit === 'total' ? r.budget_amount / Math.max(1, r.days) : r.budget_amount;
+
 export const rateText = (amount?: number | null, unit?: string | null) =>
   amount ? `${formatLkr(amount)}${unit === 'hour' ? tr(' / h') : unit === 'day' ? tr(' / day') : ''}` : 'Rate to agree';
 
 /** "Rs. 3,000 per day", already in the chosen language. */
 export const perText = (amount: number | null | undefined, unit?: string | null) => (amount ? `${formatLkr(amount)} ${tr(labelOf(BUDGET_UNITS, unit))}` : '');
 
+/** "86 years", "1 year", "Under 1 year" for a baby. Already in the chosen language. */
+export const ageText = (age?: number | string | null) =>
+  age == null || age === '' ? '' : Number(age) < 1 ? tr('Under 1 year') : Number(age) === 1 ? tr('1 year') : trf('{0} years', Number(age));
+
 /** "Aachchi, 86 years, Female", already in the chosen language. The name is the family's own word. */
 export const personText = (p: { name?: string | null; age?: number | string | null; gender?: string | null; mobility?: string | null }) =>
-  [p.name, p.age ? trf('{0} years', p.age) : '', tr(labelOf(GENDERS, p.gender)), tr(labelOf(MOBILITY, p.mobility))].filter(Boolean).join(', ');
+  [p.name, ageText(p.age), tr(labelOf(GENDERS, p.gender)), tr(labelOf(MOBILITY, p.mobility))].filter(Boolean).join(', ');
 
-export const firstName = (name: string) => name.split(' ')[0] ?? name;
+// "K." and "K.M." and "Mrs": part of a name, but not what anyone is called.
+const notCalled = (word: string) => /^\p{L}$/u.test(word) || word.includes('.') || /^(mr|mrs|ms|miss|dr|rev|prof)$/i.test(word);
+
+/** The name to use for someone: "Dilani" for "Dilani Fernando", "Perera" for "K. M. Perera". */
+export const firstName = (name: string) => {
+  const words = name.trim().split(/\s+/);
+  return words.find((w) => !notCalled(w)) ?? words[0];
+};
+
+/** What is wrong with a typed name, if anything. Others see its first word all over the app. */
+export const nameProblem = (name: string) =>
+  !name.trim()
+    ? 'Enter your full name.'
+    : contactProblem(name)
+      ? 'Write only your name here. Your number has its own box.'
+      : notCalled(name.trim().split(/\s+/)[0])
+        ? 'Start with your first name, not initials. For example: Kamal Perera.'
+        : undefined;
 
 /** "1 review", "6 reviews". */
 export const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 
 /** "Today, 4:52 PM". */
 export const whenText = (iso: string) => `${formatDay(iso)}, ${formatTime(iso)}`;
+
+/**
+ * Visits happen in Sri Lanka. For someone whose phone or computer is on another country's
+ * time this gives the time there, "Tomorrow, 2:30 PM", and null for everyone else.
+ */
+export const lankaTime = (when: Date) => {
+  const ahead = 330 + when.getTimezoneOffset();
+  return ahead ? whenText(new Date(when.getTime() + ahead * 60000).toISOString()) : null;
+};
 
 /** Services as one readable line, with the full list for screen readers. */
 export const serviceSummary = (services: string[], max = 2) => {
@@ -620,6 +638,16 @@ export const directionsUrl = (to: { lat: number; lng: number } | string) =>
 export const nearestDistrict = (lat: number, lng: number) =>
   DISTRICTS.reduce((best, d) => (kmBetween(d.lat, d.lng, lat, lng) < kmBetween(best.lat, best.lng, lat, lng) ? d : best));
 
+/** The district to show for a pin: the one already chosen, unless the pin is clearly in another part of the country. */
+export const districtFor = (lat: number, lng: number, chosen: string) => {
+  const near = nearestDistrict(lat, lng);
+  const d = DISTRICTS.find((x) => x.name === chosen);
+  return d && kmBetween(d.lat, d.lng, lat, lng) < kmBetween(near.lat, near.lng, lat, lng) + 25 ? d.name : near.name;
+};
+
+/** Visits happen in Sri Lanka, but the person asking may be abroad. */
+export const inSriLanka = (lat: number, lng: number) => lat > 5.8 && lat < 9.95 && lng > 79.4 && lng < 82.05;
+
 /**
  * Requests store a point either way: the family's own pin (or GPS), or the main
  * town of the district they picked. Only an exact spot is worth directions or
@@ -630,9 +658,16 @@ export const isExactSpot = (lat: number, lng: number) => !DISTRICTS.some((d) => 
 /** How close counts as "at the home" when a carer starts a visit. */
 export const ARRIVED_KM = 0.3;
 
-/** Requests past their expiry still say "open" in the database; show them as expired. */
-export const effectiveStatus = (r: Pick<CareRequest, 'status' | 'expires_at'>): RequestStatus =>
-  r.status === 'open' && new Date(r.expires_at) < new Date() ? 'expired' : r.status;
+/** A visit planned for a time that is already over. An urgent request only says "as soon as you can", so that never counts. */
+export const startPassed = (r: Pick<CareRequest, 'urgency' | 'start_at'>) => r.urgency === 'scheduled' && new Date(r.start_at) < new Date();
+
+/** Requests past their expiry or their start still say "open" in the database; show them as expired. */
+export const effectiveStatus = (r: Pick<CareRequest, 'status' | 'expires_at' | 'urgency' | 'start_at'>): RequestStatus =>
+  r.status === 'open' && (new Date(r.expires_at) < new Date() || startPassed(r)) ? 'expired' : r.status;
+
+/** When an open request stops: at its expiry, or at its start if that comes first. */
+export const openUntil = (r: Pick<CareRequest, 'expires_at' | 'urgency' | 'start_at'>) =>
+  r.urgency === 'scheduled' && new Date(r.start_at) < new Date(r.expires_at) ? r.start_at : r.expires_at;
 
 export const BOOKING_TEXT = { confirmed: 'Confirmed', in_progress: 'In progress', completed: 'Completed', cancelled: 'Cancelled' } as const;
 export const BOOKING_TONE = { confirmed: 'sage', in_progress: 'ok', completed: 'grey', cancelled: 'grey' } as const;
@@ -642,15 +677,10 @@ export const REQUEST_TONE = { open: 'info', filled: 'sage', cancelled: 'grey', e
 
 export const LEVEL_TEXT: Record<string, string> = { nurse: 'Registered nurse', caregiver: 'Qualified caregiver', any: 'Verified' };
 
-export const REPORT_REASONS = [
-  { value: 'no_show', label: "Didn't come" },
-  { value: 'late', label: 'Very late' },
-  { value: 'unsafe', label: 'Unsafe or rough care' },
-  { value: 'payment', label: 'Payment problem' },
-  { value: 'rude', label: 'Rude or abusive' },
-  { value: 'theft', label: 'Theft or damage' },
-  { value: 'other', label: 'Something else' },
-];
+/** What a family can report about a carer. */
+export const FAMILY_REPORTS = ["Didn't come", 'Very late', 'Unsafe or rough care', 'Payment problem', 'Rude or abusive', 'Theft or damage', 'Something else'];
+/** What a carer can report about a family. */
+export const CARER_REPORTS = ['Nobody was there', 'Not what was asked for', 'Payment problem', 'Rude or abusive', 'I felt unsafe', 'Something else'];
 
 export const CARE_LOG_KINDS: { value: CareLogKind; label: string; icon: IconName; tone: string }[] = [
   { value: 'note', label: 'Note', icon: 'document-text', tone: 'info' },
@@ -767,6 +797,24 @@ export type AdminStats = {
   completed_bookings: number;
   open_reports: number;
 };
+
+/** A reason picked from a list in the reader's language. What was added to it stays as it was typed. */
+export function reasonText(saved: string) {
+  const at = saved.indexOf(': ');
+  return at < 0 ? tr(saved) : `${tr(saved.slice(0, at))}: ${saved.slice(at + 2)}`;
+}
+
+/** What the database writes when an offer comes without a message. */
+const NO_MESSAGE = 'Open your request to see their profile and choose.';
+
+/** The second line of an alert, ready to show: our own sentences translated, what somebody typed as it is. */
+export function alertBody(n: AppNotification) {
+  if (n.kind === 'message' || n.kind === 'care_log' || (n.kind === 'response' && n.body !== NO_MESSAGE)) return n.body;
+  if (n.title === 'Booking cancelled' || n.title === 'New safety report') return reasonText(n.body);
+  // The database has its own names for the types of work.
+  if (n.kind === 'request') return tr(n.body.replace(/^Care Worker needed/, 'Care worker needed').replace(/^Attendant needed/, 'Patient attendant needed'));
+  return tr(n.body);
+}
 
 export const NOTIFICATION_ICONS: Record<string, IconName> = {
   application: 'shield-checkmark-outline',

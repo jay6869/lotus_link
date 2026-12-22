@@ -1,8 +1,8 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import * as Location from 'expo-location';
 import { router, useLocalSearchParams } from 'expo-router';
-import { useEffect, useState } from 'react';
-import { Linking, Pressable, View } from 'react-native';
+import { useEffect, useRef, useState } from 'react';
+import { Linking, Pressable, View, type LayoutChangeEvent } from 'react-native';
 
 import { ServiceTags } from '@/components/care-cards';
 import { MAP_AVAILABLE, PinMap } from '@/components/map';
@@ -29,6 +29,7 @@ import {
   T,
   TextLink,
   toneColors,
+  useReveal,
   type Tone,
 } from '@/components/ui';
 import { useAuth } from '@/lib/auth';
@@ -37,7 +38,8 @@ import {
   BOOKING_TEXT,
   BOOKING_TONE,
   CARE_LOG_KINDS,
-  REPORT_REASONS,
+  CARER_REPORTS,
+  FAMILY_REPORTS,
   awayText,
   directionsUrl,
   durationText,
@@ -50,6 +52,7 @@ import {
   kmBetween,
   mapsUrl,
   personText,
+  reasonText,
   perText,
   timeAgo,
   typeInfo,
@@ -65,12 +68,15 @@ import {
   type VisitLocation,
 } from '@/lib/care';
 import { contactProblem } from '@/lib/contact';
+import { clearDraft, readDraft, saveDraft } from '@/lib/draft';
 import { currentPosition } from '@/lib/here';
 import { must, useData } from '@/lib/hooks';
-import { trf } from '@/lib/i18n';
+import { tr, trf } from '@/lib/i18n';
 import { startSharing, stopSharing, useLocationShare } from '@/lib/location-share';
+import { showPhone } from '@/lib/phone';
 import { bookingContact, findAnotherCarer, useRepeatCare, type Contact } from '@/lib/repeat-care';
 import { errorText, supabase } from '@/lib/supabase';
+import { numberShared } from '@/lib/visits';
 import { colors, radius } from '@/theme';
 
 type Upcoming = { id: string; start_at: string };
@@ -91,7 +97,14 @@ type Data = {
 /** The family can ask for someone else this long after a visit should have started. */
 const NO_SHOW_AFTER = 20 * 60 * 1000;
 
-const CANCEL_REASONS = ['Plans changed', 'Patient is better', 'Found someone else', 'Carer or family not reachable', 'Other'];
+/** Starting a visit this long before its time is probably the wrong booking. */
+const EARLY = 2 * 3600 * 1000;
+
+const FAMILY_REASONS = ['Plans changed', 'Patient is better', 'Found someone else', 'Can’t reach the carer', 'Other'];
+const CARER_REASONS = ['I am ill', 'Family emergency', 'I can’t get there', 'Can’t reach the family', 'Other'];
+
+/** Where on the page something went wrong, so the message shows next to the button that was pressed. */
+type Spot = 'visit' | 'confirm' | 'another' | 'weekly' | 'note' | 'review' | 'panel';
 
 export default function BookingDetail() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -99,14 +112,28 @@ export default function BookingDetail() {
   const me = profile?.id ?? '';
   const repeatCare = useRepeatCare();
   const [busy, setBusy] = useState<string | null>(null);
-  const [err, setErr] = useState<string | null>(null);
+  const [err, setErr] = useState<{ at: Spot; text: string } | null>(null);
+  const fail = (at: Spot, text: string) => setErr({ at, text });
+  const problem = (at: Spot) => (err?.at === at ? <ErrorText text={err.text} /> : null);
   const [logKind, setLogKind] = useState<CareLogKind>('note');
-  const [logText, setLogText] = useState('');
+  // A note that was typed but not added yet is still there after a look at the chat.
+  const noteKey = `note.${id}`;
+  const [logText, setLogText] = useState(() => readDraft<string>(noteKey) ?? '');
   const [stars, setStars] = useState(0);
   const [comment, setComment] = useState('');
   const [panel, setPanel] = useState<'none' | 'cancel' | 'report'>('none');
   const [reason, setReason] = useState('');
   const [details, setDetails] = useState('');
+
+  // The report form and the rating are far down the page: bring them into view when they open.
+  const { scrollRef, at, reveal } = useReveal<'panel' | 'review'>();
+  const goTo = useRef<'panel' | 'review' | null>(null);
+  const arrive = (key: 'panel' | 'review') => (e: LayoutChangeEvent) => {
+    at(key)(e);
+    if (goTo.current !== key) return;
+    goTo.current = null;
+    reveal(key);
+  };
 
   const { data, error, reload, refreshing, refresh } = useData<Data>(
     async () => {
@@ -149,6 +176,8 @@ export default function BookingDetail() {
   const { booking, req, other, logs, reviewed, unread, plan, upcoming } = data;
   const carer = booking.provider_id === me;
   const active = booking.status === 'confirmed' || booking.status === 'in_progress';
+  const shared = numberShared(booking, data.loadedAt);
+  const callable = shared && !!other.phone;
   const t = typeInfo(req.provider_type);
   const first = firstName(other.full_name);
   const total = estimateTotal(booking.agreed_rate, booking.agreed_unit, req);
@@ -165,9 +194,9 @@ export default function BookingDetail() {
     if (noShow && !(await confirm(`Stop waiting for ${first}?`, 'This booking is cancelled, and other carers near you get an urgent alert with the same details.', 'Ask other carers'))) return;
     setErr(null);
     setBusy('another');
-    const problem = await findAnotherCarer(booking);
+    const wrong = await findAnotherCarer(booking);
     setBusy(null);
-    if (problem) setErr(problem);
+    if (wrong) fail('another', wrong);
   }
 
   async function stopWeekly() {
@@ -177,7 +206,7 @@ export default function BookingDetail() {
     setBusy('stop');
     const { error: e } = await supabase.rpc('end_care_plan', { p_plan: plan.id });
     setBusy(null);
-    if (e) return setErr(errorText(e));
+    if (e) return fail('weekly', errorText(e));
     reload();
   }
 
@@ -185,12 +214,22 @@ export default function BookingDetail() {
     if (busy) return;
     setErr(null);
     if (action === 'finish' && !(await confirm('Finish this visit?', `${first} will be asked to confirm and rate the visit.`, 'Finish'))) return;
+    if (action === 'start' && startsAt - Date.now() > EARLY) {
+      if (!(await confirm('Start this visit now?', trf('It is planned for {0}. Start it only if you are there now.', whenText(req.start_at)), 'Start now'))) return;
+    }
     setBusy(action);
     // Arrival check: only against a pinned home, and never blocking. If the phone
     // cannot tell where it is, the visit starts as before.
     if (action === 'start' && isExactSpot(req.lat, req.lng)) {
       const here = await distanceFromHere({ lat: req.lat, lng: req.lng });
-      if (here?.far && !(await confirm('Are you at the home?', `You seem to be ${awayText(here.km)} from the home pin. Start the visit when you get there, so ${first} is told at the right time.`, 'Start anyway'))) {
+      if (
+        here?.far &&
+        !(await confirm(
+          req.setting === 'hospital' ? 'Are you at the hospital?' : 'Are you at the home?',
+          trf('You seem to be {0} from the place on the map. Start the visit when you get there, so {1} is told at the right time.', tr(awayText(here.km).replace(/ away$/, '')), first),
+          'Start anyway'
+        ))
+      ) {
         setBusy(null);
         return;
       }
@@ -201,58 +240,74 @@ export default function BookingDetail() {
       p_reason: action === 'cancel' ? [reason, details.trim()].filter(Boolean).join(': ') : null,
     });
     setBusy(null);
-    if (e) return setErr(errorText(e));
+    if (e) return fail(action === 'cancel' ? 'panel' : action === 'confirm' ? 'confirm' : 'visit', errorText(e));
     // The server ends location sharing with the visit; stop sending from this phone too.
     if (action === 'finish' || action === 'cancel') stopSharing(false);
-    setPanel('none');
+    closePanel();
+    if (action === 'confirm' && !reviewed) goTo.current = 'review';
     reload();
   }
 
   async function addLog() {
     if (busy) return;
-    if (!logText.trim()) return setErr('Write a short note first.');
+    if (!logText.trim()) return fail('note', 'Write a short note first.');
     setErr(null);
     setBusy('log');
     const { error: e } = await supabase.from('care_logs').insert({ booking_id: id, kind: logKind, body: logText.trim() });
     setBusy(null);
-    if (e) return setErr(errorText(e));
+    if (e) return fail('note', errorText(e));
     setLogText('');
+    clearDraft(noteKey);
     reload();
   }
 
   async function review() {
     if (busy) return;
-    if (!stars) return setErr('Tap the stars to rate.');
-    if (contactProblem(comment)) return setErr(contactProblem(comment));
+    if (!stars) return fail('review', 'Tap the stars to rate.');
+    const phone = contactProblem(comment);
+    if (phone) return fail('review', phone);
     setErr(null);
     setBusy('review');
     const { error: e } = await supabase.from('reviews').insert({ booking_id: id, target_id: other.id, stars, comment: comment.trim() });
     setBusy(null);
-    if (e) return setErr(errorText(e));
-    notify('Thank you', 'Your rating helps other families choose.');
+    if (e) return fail('review', errorText(e));
+    notify('Thank you', carer ? 'Your rating is saved.' : 'Your rating helps other families choose.');
     reload();
   }
 
   async function report() {
     if (busy) return;
-    if (!reason) return setErr('Choose what happened.');
+    if (!reason) return fail('panel', 'Choose what happened.');
+    if (reason === 'Something else' && !details.trim()) return fail('panel', 'Write a few words about what happened.');
     setErr(null);
     setBusy('report');
     const { error: e } = await supabase.from('reports').insert({ booking_id: id, reported_id: other.id, reason: [reason, details.trim()].filter(Boolean).join(': ') });
     setBusy(null);
-    if (e) return setErr(errorText(e));
-    setPanel('none');
-    setReason('');
-    setDetails('');
-    notify('Report sent', 'A Lotus Link reviewer will call you within one working day. In an emergency call 119.');
+    if (e) return fail('panel', errorText(e));
+    closePanel();
+    notify('Report sent', 'The Lotus Link team reads it and contacts you about it. In an emergency call 119.');
   }
 
-  const closePanel = () => {
+  function openPanel(which: 'cancel' | 'report') {
+    goTo.current = 'panel';
+    setErr(null);
+    setReason('');
+    setDetails('');
+    setPanel(which);
+  }
+
+  function closePanel() {
     setPanel('none');
     setReason('');
     setDetails('');
     setErr(null);
-  };
+  }
+
+  function cancelNow() {
+    if (!reason) return fail('panel', 'Choose a reason.');
+    if (reason === 'Other' && !details.trim()) return fail('panel', trf('Add a few words, so {0} knows why.', first));
+    act('cancel');
+  }
 
   const confirmed = !!booking.family_confirmed_at;
   const steps = [
@@ -261,20 +316,26 @@ export default function BookingDetail() {
     { label: 'Finished', at: booking.completed_at, done: booking.status === 'completed' },
     { label: carer ? `${first} confirmed` : 'You confirmed', at: booking.family_confirmed_at ?? null, done: confirmed },
   ];
-  const where = req.setting === 'hospital' ? [req.hospital_name, req.ward, req.district].filter(Boolean).join(', ') : [req.address_line, req.district].filter(Boolean).join(', ');
+  // Once it is over, the carer no longer needs the door, the ward or the emergency contact.
+  const exact = family || active;
+  const where = [req.setting === 'hospital' ? req.hospital_name : exact && req.address_line, exact && req.setting === 'hospital' && req.ward, tr(req.district)].filter(Boolean).join(', ');
 
   return (
     <Screen
       keyboard
+      scrollRef={scrollRef}
       refreshing={refreshing}
       onRefresh={refresh}
       footer={
         carer && active ? (
-          booking.status === 'confirmed' ? (
-            <Button title="I've arrived, start the visit" icon="play-circle-outline" onPress={() => act('start')} loading={busy === 'start'} />
-          ) : (
-            <Button title="Finish the visit" icon="checkmark-done-outline" onPress={() => act('finish')} loading={busy === 'finish'} />
-          )
+          <>
+            {problem('visit')}
+            {booking.status === 'confirmed' ? (
+              <Button title="I've arrived, start the visit" icon="play-circle-outline" onPress={() => act('start')} loading={busy === 'start'} />
+            ) : (
+              <Button title="Finish the visit" icon="checkmark-done-outline" onPress={() => act('finish')} loading={busy === 'finish'} />
+            )}
+          </>
         ) : undefined
       }>
       <View style={{ gap: 6 }}>
@@ -294,21 +355,25 @@ export default function BookingDetail() {
             <View style={{ flex: 1 }}>
               <T v="h3">{other.full_name}</T>
               <T v="small">{carer ? 'Family' : t.title}</T>
+              {/* Also as a number, for someone on a computer. */}
+              {callable ? (
+                <T v="strong" num selectable>
+                  {showPhone(other.phone!)}
+                </T>
+              ) : shared ? (
+                <T v="small">No phone number yet. Use the chat.</T>
+              ) : booking.status === 'completed' ? (
+                <T v="small">The phone number is hidden a day after the visit. Use the chat.</T>
+              ) : null}
             </View>
           </Row>
           {active || booking.status === 'completed' ? (
             <Row gap={12} wrap>
-              <View style={{ flexGrow: 1, flexBasis: 130 }}>
-                <Button
-                  title="Call"
-                  icon="call-outline"
-                  kind="secondary"
-                  size="md"
-                  onPress={() => Linking.openURL(`tel:${other.phone}`)}
-                  disabled={!active || !other.phone}
-                  accessibilityLabel={active ? `Call ${first}` : `Call ${first}, available only during the booking`}
-                />
-              </View>
+              {callable ? (
+                <View style={{ flexGrow: 1, flexBasis: 130 }}>
+                  <Button title="Call" icon="call-outline" kind="secondary" size="md" onPress={() => Linking.openURL(`tel:${other.phone}`)} accessibilityLabel={`Call ${first}`} />
+                </View>
+              ) : null}
               <View style={{ flexGrow: 1, flexBasis: 130 }}>
                 <Button
                   title={unread ? `Chat (${unread})` : 'Chat'}
@@ -326,7 +391,7 @@ export default function BookingDetail() {
 
       {booking.status === 'cancelled' ? (
         <>
-          <Banner tone="grey" icon="close-circle-outline" title={booking.cancelled_by === me ? 'You cancelled this booking' : 'This booking was cancelled'} body={booking.cancel_reason ?? undefined} />
+          <Banner tone="grey" icon="close-circle-outline" title={booking.cancelled_by === me ? 'You cancelled this booking' : 'This booking was cancelled'} body={booking.cancel_reason ? reasonText(booking.cancel_reason) : undefined} />
           {carerLeft ? (
             <Card tone="sage" style={{ gap: 12 }}>
               <T v="h2" header>
@@ -338,6 +403,7 @@ export default function BookingDetail() {
                   : 'The same request goes to other checked carers near you. You compare their offers and choose, as before. We can’t promise that someone is free.'}
               </T>
               <Button title={data.replaced ? 'See the request' : 'Ask other carers'} icon={data.replaced ? 'arrow-forward' : 'people-outline'} onPress={another} loading={busy === 'another'} />
+              {problem('another')}
             </Card>
           ) : null}
         </>
@@ -350,7 +416,7 @@ export default function BookingDetail() {
                 {s.label}
               </T>
               <T v="small" num>
-                {s.at ? formatTime(s.at) : 'Not yet'}
+                {s.at ? whenText(s.at) : 'Not yet'}
               </T>
             </Row>
           ))}
@@ -370,6 +436,7 @@ export default function BookingDetail() {
             Call or message first, they may be close. If you can’t reach them, other carers near you can be asked right away.
           </T>
           <Button title="Find another carer" icon="people-outline" kind="secondary" onPress={another} loading={busy === 'another'} />
+          {problem('another')}
         </Card>
       ) : null}
 
@@ -383,19 +450,18 @@ export default function BookingDetail() {
             Did the visit finish?
           </T>
           <T v="small" color={colors.ink}>
-            {first} marked it finished{booking.completed_at ? ` at ${formatTime(booking.completed_at)}` : ''}. Confirm it, or report a problem if something is not right.
+            {booking.completed_at ? trf('{0} marked it finished ({1}).', first, whenText(booking.completed_at)) : trf('{0} marked it finished.', first)} {tr('Confirm it, or report a problem if something is not right.')}
           </T>
           <Button title="Yes, it finished" icon="checkmark-circle-outline" onPress={() => act('confirm')} loading={busy === 'confirm'} />
+          {problem('confirm')}
           <View style={{ alignItems: 'center' }}>
-            <TextLink title="Something was wrong" onPress={() => setPanel('report')} />
+            <TextLink title="Something was wrong" onPress={() => openPanel('report')} />
           </View>
         </Card>
       ) : null}
       {carer && booking.status === 'completed' && !confirmed ? (
         <Banner tone="info" icon="time-outline" title={`Waiting for ${first} to confirm`} body="They get a message asking them to confirm the visit finished." />
       ) : null}
-
-      {panel === 'none' ? <ErrorText text={err} /> : null}
 
       {plan ? (
         <Section title="Weekly visits">
@@ -417,6 +483,7 @@ export default function BookingDetail() {
               : null}
             {weekly ? <ListRow icon="stop-circle-outline" title="Stop the weekly visits" onPress={stopWeekly} right={<View />} danger /> : null}
           </Group>
+          {problem('weekly')}
         </Section>
       ) : null}
 
@@ -438,7 +505,7 @@ export default function BookingDetail() {
                 : 'Agree with each other',
             },
             { icon: 'wallet-outline' as const, k: 'Payment', v: carer ? 'The family pays you in cash or bank transfer' : `Pay ${first} directly, in cash or bank transfer` },
-            ...(carer && other.emergency_phone ? [{ icon: 'alert-circle-outline' as const, k: 'Family emergency contact', v: `${other.emergency_name ?? ''} ${other.emergency_phone}`.trim() }] : []),
+            ...(carer && active && other.emergency_phone ? [{ icon: 'alert-circle-outline' as const, k: 'Family emergency contact', v: `${other.emergency_name ?? ''} ${showPhone(other.emergency_phone)}`.trim() }] : []),
           ]
             .filter((x) => x.v)
             .map((x) => (
@@ -457,8 +524,14 @@ export default function BookingDetail() {
               <Field
                 label="Note"
                 value={logText}
-                onChangeText={setLogText}
+                onChangeText={(v) => {
+                  setLogText(v);
+                  saveDraft(noteKey, v);
+                  if (err?.at === 'note') setErr(null);
+                }}
                 multiline
+                maxLength={1000}
+                error={err?.at === 'note' ? err.text : null}
                 placeholder={logKind === 'vitals' ? 'For example: BP 130/85, sugar 140 after lunch' : logKind === 'medication' ? 'For example: gave Metformin 500 mg at 8 AM' : 'What happened during the visit'}
               />
               <Button title="Add note" icon="add" size="md" onPress={addLog} loading={busy === 'log'} />
@@ -494,20 +567,30 @@ export default function BookingDetail() {
       </Section>
 
       {booking.status === 'completed' && !reviewed && (carer || confirmed) ? (
-        <Card tone="sage" style={{ gap: 12 }}>
-          <T v="h2" header>
-            How was {first}?
-          </T>
-          <StarInput value={stars} onChange={setStars} />
-          <Field
-            label="Comment (optional)"
-            value={comment}
-            onChangeText={setComment}
-            multiline
-            placeholder={carer ? 'Anything other carers should know about this family?' : 'What went well? Your words help other families.'}
-          />
-          <Button title="Send rating" onPress={review} loading={busy === 'review'} />
-        </Card>
+        <View onLayout={arrive('review')}>
+          <Card tone="sage" style={{ gap: 12 }}>
+            <T v="h2" header>
+              How was {first}?
+            </T>
+            <StarInput
+              value={stars}
+              onChange={(n) => {
+                setStars(n);
+                if (err?.at === 'review') setErr(null);
+              }}
+            />
+            <Field
+              label="Comment (optional)"
+              value={comment}
+              onChangeText={setComment}
+              multiline
+              maxLength={500}
+              placeholder={carer ? 'Anything other carers should know about this family?' : 'What went well? Your words help other families.'}
+            />
+            {problem('review')}
+            <Button title="Send rating" onPress={review} loading={busy === 'review'} />
+          </Card>
+        </View>
       ) : null}
       {booking.status === 'completed' && reviewed ? <Banner tone="ok" icon="star-outline" title="You rated this visit" body="Thank you for helping others choose." /> : null}
 
@@ -544,14 +627,14 @@ export default function BookingDetail() {
       {panel === 'none' ? (
         <Group>
           {active ? (
-            <Pressable onPress={() => setPanel('cancel')} accessibilityRole="button" accessibilityLabel={weekly ? 'Skip this visit' : 'Cancel booking'} style={({ pressed }) => [{ flexDirection: 'row', alignItems: 'center', gap: 14, minHeight: 52, paddingHorizontal: 16 }, pressed && { backgroundColor: colors.pressed }]}>
+            <Pressable onPress={() => openPanel('cancel')} accessibilityRole="button" accessibilityLabel={weekly ? 'Skip this visit' : 'Cancel booking'} style={({ pressed }) => [{ flexDirection: 'row', alignItems: 'center', gap: 14, minHeight: 52, paddingHorizontal: 16 }, pressed && { backgroundColor: colors.pressed }]}>
               <Ionicons name="close-circle-outline" size={22} color={colors.danger} />
               <T v="body" color={colors.danger} style={{ flex: 1 }}>
                 {weekly ? 'Skip this visit' : 'Cancel booking'}
               </T>
             </Pressable>
           ) : null}
-          <Pressable onPress={() => setPanel('report')} accessibilityRole="button" accessibilityLabel="Report a problem" style={({ pressed }) => [{ flexDirection: 'row', alignItems: 'center', gap: 14, minHeight: 52, paddingHorizontal: 16 }, pressed && { backgroundColor: colors.pressed }]}>
+          <Pressable onPress={() => openPanel('report')} accessibilityRole="button" accessibilityLabel="Report a problem" style={({ pressed }) => [{ flexDirection: 'row', alignItems: 'center', gap: 14, minHeight: 52, paddingHorizontal: 16 }, pressed && { backgroundColor: colors.pressed }]}>
             <Ionicons name="flag-outline" size={22} color={colors.inkSoft} />
             <T v="body" style={{ flex: 1 }}>
               Report a problem
@@ -560,48 +643,58 @@ export default function BookingDetail() {
           </Pressable>
         </Group>
       ) : (
-        <Group>
-          <View style={{ padding: 16, gap: 14 }}>
-            <T v="h3" header>
-              {panel === 'cancel' ? (weekly ? 'Why are you skipping this visit?' : 'Why are you cancelling?') : 'What happened?'}
-            </T>
-            <Chips
-              options={panel === 'cancel' ? CANCEL_REASONS.map((r) => ({ value: r, label: r })) : REPORT_REASONS.map((r) => ({ value: r.label, label: r.label }))}
-              value={reason}
-              onChange={(v) => {
-                setReason(v);
-                setErr(null);
-              }}
-            />
-            <Field
-              label={panel === 'cancel' ? 'Anything to add (optional)' : 'Tell us what happened'}
-              value={details}
-              onChangeText={setDetails}
-              multiline
-            />
-            {panel === 'cancel' ? (
-              <T v="caption">
-                {weekly ? 'Only this visit is cancelled. The other weekly visits go on. ' : ''}
-                {carer ? 'Please cancel at least 12 hours before. Later cancellations show on your profile.' : 'Please cancel at least 12 hours before, so the carer can take other work.'}
+        <View onLayout={arrive('panel')}>
+          <Group>
+            <View style={{ padding: 16, gap: 14 }}>
+              <T v="h3" header>
+                {panel === 'cancel' ? (weekly ? 'Why are you skipping this visit?' : 'Why are you cancelling?') : 'What happened?'}
               </T>
-            ) : (
-              <T v="caption">Only the Lotus Link team sees reports. If you are in danger, call 119 now.</T>
-            )}
-            <ErrorText text={err} />
-            <Row gap={12}>
-              <View style={{ flex: 1 }}>
-                <Button title="Back" kind="secondary" size="md" onPress={closePanel} />
-              </View>
-              <View style={{ flex: 1 }}>
-                {panel === 'cancel' ? (
-                  <Button title={weekly ? 'Skip this visit' : 'Cancel booking'} kind="dangerSolid" size="md" onPress={() => (reason ? act('cancel') : setErr('Choose a reason.'))} loading={busy === 'cancel'} />
-                ) : (
-                  <Button title="Send report" kind="dangerSolid" size="md" onPress={report} loading={busy === 'report'} />
-                )}
-              </View>
-            </Row>
-          </View>
-        </Group>
+              <Chips
+                options={(panel === 'cancel' ? (carer ? CARER_REASONS : FAMILY_REASONS) : carer ? CARER_REPORTS : FAMILY_REPORTS).map((r) => ({ value: r, label: r }))}
+                value={reason}
+                onChange={(v) => {
+                  setReason(v);
+                  setErr(null);
+                }}
+              />
+              <Field
+                label={panel === 'cancel' ? 'Anything to add (optional)' : 'Tell us what happened'}
+                value={details}
+                onChangeText={(v) => {
+                  setDetails(v);
+                  setErr(null);
+                }}
+                multiline
+                maxLength={600}
+              />
+              {panel === 'cancel' ? (
+                <T v="caption">
+                  {weekly ? 'Only this visit is cancelled. The other weekly visits go on. ' : ''}
+                  {!carer
+                    ? 'Please cancel at least 12 hours before, so the carer can take other work.'
+                    : repeatCare
+                      ? 'Please cancel at least 12 hours before. Later cancellations show on your profile.'
+                      : 'Please cancel as early as you can, so the family can find someone else.'}
+                </T>
+              ) : (
+                <T v="caption">Only the Lotus Link team sees reports. If you are in danger, call 119 now.</T>
+              )}
+              {problem('panel')}
+              <Row gap={12}>
+                <View style={{ flex: 2 }}>
+                  <Button title="Back" kind="secondary" size="md" onPress={closePanel} />
+                </View>
+                <View style={{ flex: 3 }}>
+                  {panel === 'cancel' ? (
+                    <Button title={weekly ? 'Skip this visit' : 'Cancel booking'} kind="dangerSolid" size="md" onPress={cancelNow} loading={busy === 'cancel'} />
+                  ) : (
+                    <Button title="Send report" kind="dangerSolid" size="md" onPress={report} loading={busy === 'report'} />
+                  )}
+                </View>
+              </Row>
+            </View>
+          </Group>
+        </View>
       )}
     </Screen>
   );
@@ -644,7 +737,7 @@ function GettingThere({ req, family }: { req: CareRequest; family: string }) {
             <T v="h3">Getting there</T>
             {written.trim() ? (
               <T v="body" raw>
-                {place}
+                {[written.trim(), tr(req.district)].filter(Boolean).join(', ')}
               </T>
             ) : null}
             <T v="small">{exact ? (hospital ? `${family} pinned the place on the map.` : `${family} pinned the home on the map.`) : `${family} did not pin the home, so directions use the address. Check the way in chat.`}</T>

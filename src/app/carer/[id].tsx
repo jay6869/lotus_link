@@ -1,5 +1,6 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { router, Stack, useLocalSearchParams } from 'expo-router';
+import { useState } from 'react';
 import { View } from 'react-native';
 
 import { ServiceTags, returning } from '@/components/care-cards';
@@ -8,6 +9,7 @@ import { useAuth } from '@/lib/auth';
 import { LANGUAGES, LEVEL_TEXT, firstName, labelOf, plural, rateText, timeAgo, typeInfo, type ProviderReview, type SearchProvider } from '@/lib/care';
 import { setSaved } from '@/lib/favourites';
 import { must, useData } from '@/lib/hooks';
+import { hasRepeatCare } from '@/lib/repeat-care';
 import { supabase } from '@/lib/supabase';
 import { tr, trf } from '@/lib/i18n';
 import { colors } from '@/theme';
@@ -22,10 +24,11 @@ const BADGE_ICONS: Record<string, React.ComponentProps<typeof Ionicons>['name']>
 export default function CarerProfile() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const { profile } = useAuth();
-  const { data, setData, error, reload } = useData<{ c: SearchProvider | null; reviews: ProviderReview[] }>(
+  const [allReviews, setAllReviews] = useState(false);
+  const { data, setData, error, reload } = useData<{ c: SearchProvider | null; reviews: ProviderReview[]; busyCanAnswer: boolean }>(
     async () => {
-      const [c, r] = await Promise.all([supabase.rpc('search_providers', { p_id: id }), supabase.rpc('provider_reviews', { p_provider: id })]);
-      return { c: (must(c) as SearchProvider[])[0] ?? null, reviews: must(r) as ProviderReview[] };
+      const [c, r, repeat] = await Promise.all([supabase.rpc('search_providers', { p_id: id }), supabase.rpc('provider_reviews', { p_provider: id }), hasRepeatCare()]);
+      return { c: (must(c) as SearchProvider[])[0] ?? null, reviews: must(r) as ProviderReview[], busyCanAnswer: repeat };
     },
     [id]
   );
@@ -44,6 +47,8 @@ export default function CarerProfile() {
   }
   const mine = c.id === profile?.id;
   const name = firstName(c.full_name);
+  // Before migration 5 a carer who is set to busy never sees a request, not even one sent only to them.
+  const canAsk = c.available_now || data.busyCanAnswer;
 
   async function toggleSave() {
     const save = !c!.is_saved;
@@ -57,7 +62,7 @@ export default function CarerProfile() {
 
   const stars = [5, 4, 3, 2, 1].map((n) => ({ n, count: reviews.filter((r) => r.stars === n).length }));
   const details = [
-    { icon: 'location-outline' as const, k: 'Area', v: `${c.town ? `${c.town}, ` : ''}${c.district}${c.distance_km != null ? ` · ${c.distance_km} km away` : ''}` },
+    { icon: 'location-outline' as const, k: 'Area', v: `${c.town ? `${c.town}, ` : ''}${tr(c.district)}${c.distance_km != null ? ` · ${c.distance_km} km away` : ''}` },
     { icon: 'chatbubbles-outline' as const, k: 'Speaks', v: c.languages.map((l) => tr(labelOf(LANGUAGES, l))).join(', ') },
     { icon: 'person-outline' as const, k: 'About', v: [c.gender === 'female' ? tr('Female') : c.gender === 'male' ? tr('Male') : null, c.age ? trf('{0} years old', c.age) : null].filter(Boolean).join(', ') },
     { icon: 'cash-outline' as const, k: 'Usual rates', v: [c.rate_hour ? rateText(c.rate_hour, 'hour') : null, c.rate_day ? rateText(c.rate_day, 'day') : null].filter(Boolean).join('  ·  ') || 'Agree with the carer' },
@@ -81,14 +86,22 @@ export default function CarerProfile() {
               {c.my_last_booking ? (
                 <Button title={`Book ${name} again`} icon="refresh" onPress={() => router.push(`/book-again/${c.my_last_booking}`)} />
               ) : (
-                <Button title={`Request ${name}`} icon="paper-plane-outline" onPress={() => router.push(`/request/new?carer=${c.id}&type=${c.types[0]}`)} />
+                <Button title={`Request ${name}`} icon="paper-plane-outline" onPress={() => router.push(`/request/new?carer=${c.id}`)} disabled={!canAsk} accessibilityLabel={canAsk ? undefined : `Request ${name}. Not possible while they are busy`} />
               )}
             </View>
           </Row>
         )
       }>
       <Stack.Screen options={{ title: mine ? tr('Your public profile') : '' }} />
-      {mine ? <Banner tone="info" title="This is how families see your profile" body="Change your photo, rates and services from Account, Edit profile." /> : null}
+      {mine ? <Banner tone="info" title="This is how families see your profile" body="Change your name and photo in Profile, Edit. Change your services, prices and area in Profile, My carer details." /> : null}
+      {!mine && !c.available_now ? (
+        <Banner
+          tone="grey"
+          icon="moon-outline"
+          title={`${name} is busy at the moment`}
+          body={canAsk ? 'You can still ask. They get an alert and say if they can come.' : 'Save them and ask later, or post a request to other checked carers near you.'}
+        />
+      ) : null}
 
       <Row gap={16} style={{ alignItems: 'center' }}>
         <Avatar name={c.full_name} url={c.avatar_url} size={80} verified={c.badges.includes('ID verified')} />
@@ -194,7 +207,7 @@ export default function CarerProfile() {
                 </Row>
               ))}
             </View>
-            {reviews.slice(0, 10).map((r, i) => (
+            {(allReviews ? reviews : reviews.slice(0, 5)).map((r, i) => (
               <View key={i} style={{ padding: 16, gap: 6 }}>
                 <Row style={{ justifyContent: 'space-between' }} gap={8}>
                   <T v="strong" style={{ flex: 1 }}>
@@ -206,6 +219,11 @@ export default function CarerProfile() {
                 {r.comment ? <T raw color={colors.inkSoft}>{r.comment}</T> : null}
               </View>
             ))}
+            {!allReviews && reviews.length > 5 ? (
+              <View style={{ padding: 12 }}>
+                <Button title="Show all reviews" kind="soft" size="md" onPress={() => setAllReviews(true)} />
+              </View>
+            ) : null}
           </Group>
         ) : (
           <T v="small">No reviews yet. Families can rate a carer after each finished visit.</T>

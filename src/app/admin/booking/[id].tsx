@@ -1,9 +1,11 @@
 import { router, useLocalSearchParams } from 'expo-router';
 import { Linking, View } from 'react-native';
 
+import { ReviewersOnly } from '@/components/reviewers-only';
 import { Avatar, Button, ErrorState, Group, KeyValue, ListRow, Loading, Pill, Row, Screen, Section, T, type IconName } from '@/components/ui';
 import { BOOKING_TEXT, BOOKING_TONE, CARE_LOG_KINDS, durationText, firstName, formatWhen, perText, timeAgo, typeInfo, whenText, type Booking, type CareLog, type CareRequest } from '@/lib/care';
 import { must, useData } from '@/lib/hooks';
+import { showPhone } from '@/lib/phone';
 import { supabase } from '@/lib/supabase';
 
 type Person = { id: string; full_name: string; phone: string | null };
@@ -11,11 +13,19 @@ type Report = { id: string; reporter_id: string; reason: string; created_at: str
 type Visit = Pick<CareRequest, 'provider_type' | 'district' | 'setting' | 'start_at' | 'pattern' | 'hours_per_day' | 'days'>;
 type Data = { booking: Booking; visit: Visit; people: Person[]; reports: Report[]; logs: CareLog[] };
 
+export default function ReviewBookingPage() {
+  return (
+    <ReviewersOnly>
+      <ReviewBooking />
+    </ReviewersOnly>
+  );
+}
+
 /**
  * What a reviewer needs to follow up a report: what was said, both phone numbers, and how
  * the visit went. Read only, and without the patient's name, condition or address.
  */
-export default function ReviewBooking() {
+function ReviewBooking() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const { data, error, reload, refreshing, refresh } = useData<Data>(async () => {
     const booking = must(await supabase.from('bookings').select('*').eq('id', id).single()) as Booking;
@@ -121,7 +131,9 @@ function Contact({ p, role }: { p?: Person; role: string }) {
         <T v="h3" raw>
           {name}
         </T>
-        <T v="small">{role}</T>
+        <T v="small" selectable>
+          {p?.phone ? `${role} · ${showPhone(p.phone)}` : role}
+        </T>
       </View>
       <Button title="Call" icon="call-outline" kind="secondary" size="sm" full={false} disabled={!p?.phone} onPress={() => Linking.openURL(`tel:${p?.phone}`)} accessibilityLabel={p?.phone ? `Call ${firstName(name)}` : `${firstName(name)} has no phone number`} />
     </Row>

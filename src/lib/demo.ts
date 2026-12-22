@@ -1109,11 +1109,17 @@ function choose(rr: Row, r: Row): Row {
 
 const EMBEDS: Record<string, Record<string, (row: Row) => any>> = {
   care_requests: {
-    request_responses: (row) => [{ count: responses.filter((x) => x.request_id === row.id && x.status === 'interested').length }],
+    request_responses: (row) => responses.filter((x) => x.request_id === row.id).map((x) => ({ status: x.status })),
     bookings: (row) => bookings.filter((b) => b.request_id === row.id).map((b) => ({ id: b.id, status: b.status })),
   },
   bookings: { care_requests: (row) => careRequests.find((r) => r.id === row.request_id) ?? null },
   providers: { profiles: (row) => profileOf(row.id) ?? null },
+  provider_documents: {
+    providers: (row) => {
+      const p = providers.find((x) => x.id === row.provider_id);
+      return p ? { ...p, profile: profileOf(p.id) ?? null } : null;
+    },
+  },
   reports: {
     profiles: (row) => profileOf(row.reported_id) ?? null,
   },
