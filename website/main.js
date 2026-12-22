@@ -1,4 +1,4 @@
-/* Homepage behaviour: language, app links, words arriving, and driving the pond (scene.js). */
+/* Homepage behaviour: language, app links, the way in, words arriving, and driving the pond (scene.js). */
 (function () {
   'use strict';
   const root = document.documentElement;
@@ -36,7 +36,10 @@
     for (const e of list) if (e.isIntersecting) e.target.classList.add('on');
     else if (e.boundingClientRect.top > 0) e.target.classList.remove('on');
   }, { rootMargin: '0px 0px -42% 0px' });
-  parts.forEach((p) => seen.observe(p));
+  function words() {
+    root.classList.add('in');
+    parts.forEach((p) => seen.observe(p));
+  }
 
   /* ---- Where in the story the page is: 0 at the top, 1 at the first step, and so on. ---- */
   let marks = [];
@@ -64,7 +67,7 @@
   }
 
   /* ---- The pond ---- */
-  const canvas = document.getElementById('pond');
+  const canvas = document.getElementById('pond'), poster = document.querySelector('.pond img');
   let pond = null;
   try { pond = window.LotusPond ? window.LotusPond(canvas) : null; } catch (e) { pond = null; }
 
@@ -84,7 +87,8 @@
     eased = still.matches ? at : eased + (at - eased) * (1 - Math.exp(-dt * 6));
     if (Math.abs(at - eased) < 0.003) eased = at; else busy = ms;
     draw(eased);
-    if (!pond || !pond.ready) return;
+    if (way) { arrive(Math.min(0.1, gap / 1000)); busy = ms; }
+    if (!pond || !pond.ready || (way && way.t < 0)) return;
     if (still.matches) {
       /* Less motion: no sway, no ripples, one new picture per scroll. */
       if (!dirty && Math.abs(at - quiet) < 0.001) return;
@@ -101,7 +105,7 @@
     pond.go(at);
     pond.draw(clock, step, Math.round(size[0] * scale), Math.round(size[1] * scale));
     /* Keep it smooth: if frames run late, draw fewer pixels, then drop the live blur. */
-    if (gap > 4 && gap < 200) { slow += gap; count++; }
+    if (gap > 4 && gap < 200 && !way) { slow += gap; count++; }
     if (count === 45) {
       const avg = slow / count;
       if (avg > 21 && scale > 0.7) scale = Math.max(0.65, scale * 0.78);
@@ -109,14 +113,99 @@
       slow = count = 0;
     }
   }
+
+  /* ---- The way in, on a visit or a refresh (the script at the top of index.html decides). The logo opens while the pond loads, and its arch
+     shows how far that is. Then the arch becomes a round window with the real flower in it, the window grows over the whole page and the
+     words arrive. With less motion, without WebGL or on a slow device, the page fades in instead. ---- */
+  const load = document.getElementById('load');
+  const ease = (x) => x * x * x * (x * (x * 6 - 15) + 10);
+  const span = (t, from, to) => Math.max(0, Math.min(1, (t - from) / (to - from)));
+  let way = null;
+  if (load && root.classList.contains('loading')) {
+    const own = way = { line: load.querySelector('.arch path'), drawn: 0, waited: 0, bloomed: false, slow: false, speed: still.matches ? 2 : 1, t: -1, words: false };
+    const moves = load.getAnimations ? load.getAnimations({ subtree: true }).filter((a) => a.effect.getComputedTiming().iterations < 9) : [];
+    Promise.all(moves.map((a) => a.finished)).catch(() => {}).then(() => { own.bloomed = true; });
+    if (document.fonts) document.fonts.load('30px Gilda').then(() => load.classList.add('named'), () => {});
+    /* Someone in a hurry gets in faster. */
+    for (const e of ['wheel', 'touchstart', 'pointerdown', 'keydown']) addEventListener(e, () => { own.speed = 2; own.bloomed = true; }, { once: true, passive: true });
+  } else {
+    words();
+    if (load) load.remove();
+  }
+
+  function leave(how) {
+    if (!way.words) words();
+    way = null;
+    if (pond) {
+      pond.door = null;
+      if (pond.ready) root.classList.add('live');
+    }
+    load.classList.add('out');
+    setTimeout(() => {
+      clearTimeout(window.LL_WAY);
+      load.remove();
+      root.classList.remove('loading');
+    }, how === 'fade' ? 650 : 0);
+  }
+  /* The window at one moment, counted in seconds from when it lights up. The numbers are the arch in the logo: its middle is at
+     (256, 261.1), it is 239.67 by 245.01, its line is 6.19 wide and it is open at the bottom. */
+  function door(t) {
+    const box = load.querySelector('.load-mark').getBoundingClientRect(), k = box.width / 512, x = box.left + 256 * k, y = box.top + 261.1 * k, r0 = 239.67 * k;
+    const far = Math.hypot(Math.max(x, size[0] - x), Math.max(y, size[1] - y)) + 4, grown = ease(span(t, 0.4, 1.7));
+    return {
+      x, y, r0, px: scale, r: r0 * (far / r0) ** grown, tall: 245.01 / 239.67, wall: grown < 1,
+      lit: 1.5 * Math.sin((span(t, 0, 0.7) * Math.PI) / 2),
+      rim: 3.1 * k, line: t > 0.4 ? 1 - span(t, 0.85, 1.4) : 0, gap: 0.764 * (1 - span(t, 0.4, 0.9)) - 0.01,
+      near: eased > 0.5 ? 1 : ease(span(t, 0.25, 2.2)),
+    };
+  }
+  /* A few frames that nobody sees, to learn how many pixels this device can draw in time. */
+  function rehearse() {
+    const time = () => pond.cost(Math.round(size[0] * scale), Math.round(size[1] * scale));
+    pond.door = door(0);
+    time();
+    const ms = Math.min(time(), time()), less = ms > 26 ? Math.max(0.65 / scale, Math.sqrt(22 / ms)) : 1;
+    way.slow = ms * less * less > 50;
+    if (less < 1) { scale *= less; pond.door = door(0); time(); }
+  }
+  function arrive(dt) {
+    if (!root.classList.contains('loading')) return leave(); /* the timer in index.html ran out */
+    if (way.t < 0) {
+      way.waited += dt;
+      /* The line never runs ahead of the loading, and never faster than the flower opens. */
+      const got = pond ? pond.loaded : poster.complete ? 1 : 0.6;
+      way.drawn = Math.min(got, way.drawn + dt * way.speed * 0.95 * (0.35 + got - way.drawn));
+      if (got - way.drawn < 0.004) way.drawn = got;
+      way.line.style.strokeDashoffset = 1.01 * (1 - way.drawn);
+      if (way.waited > 7) return leave('fade');
+      if (!way.bloomed || way.drawn < 1) return;
+      if (!pond || still.matches || way.slow) return leave('fade');
+      way.t = 0;
+      eased = story();
+      pond.go(eased, true);
+      root.classList.add('live');
+      load.classList.add('window');
+    }
+    way.t += dt * way.speed;
+    if (way.t > 2.2) return leave();
+    if (way.t > 0.4) load.classList.add('open');
+    if (way.t > 1.15 && !way.words) { way.words = true; words(); }
+    pond.door = door(way.t);
+  }
+
   function play() { cancelAnimationFrame(frame); before = performance.now(); frame = requestAnimationFrame(tick); }
 
   measure();
   eased = story();
   if (pond) {
-    const live = () => { fit(); pond.go(story(), true); requestAnimationFrame(() => root.classList.add('live')); };
-    if (pond.ready) live(); else pond.onready = live;
-    canvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); pond = null; root.classList.remove('live'); });
+    pond.onready = () => {
+      fit();
+      eased = story();
+      pond.go(eased, true);
+      if (way) { if (!still.matches) rehearse(); } else requestAnimationFrame(() => root.classList.add('live'));
+    };
+    pond.onfail = () => { pond = null; root.classList.remove('live'); if (way && way.t >= 0) leave('fade'); };
+    canvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); if (pond) pond.onfail(); });
     addEventListener('pointermove', (e) => {
       const x = (e.clientX / innerWidth) * 2 - 1, y = 1 - (e.clientY / innerHeight) * 2;
       if (!pond || still.matches) return;

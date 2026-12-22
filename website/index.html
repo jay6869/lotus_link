@@ -14,10 +14,46 @@
 <link rel="icon" href="assets/favicon-32.png" sizes="32x32" type="image/png">
 <link rel="apple-touch-icon" href="assets/apple-touch-icon.png">
 <link rel="preload" href="assets/fonts/gilda-display.woff2" as="font" type="font/woff2" crossorigin>
+<script>
+  /* The way in plays on a visit or a refresh, not when someone comes back from another page of this site. main.js runs it.
+     Whatever goes wrong, the page opens after nine seconds. */
+  (function (page) {
+    var from = document.referrer, how = (performance.getEntriesByType('navigation')[0] || {}).type;
+    if (how === 'back_forward' || (how !== 'reload' && from && from.indexOf(location.origin + '/') === 0)) return;
+    page.classList.add('loading');
+    window.LL_WAY = setTimeout(function () { page.classList.remove('loading'); }, 9000);
+  })(document.documentElement);
+</script>
 <link rel="stylesheet" href="styles.css">
+<!-- What the pond needs, fetched while the scripts are still on their way. -->
+<link rel="preload" as="image" href="assets/petal-light.webp">
+<link rel="preload" as="image" href="assets/leaf-relief.webp">
+<link rel="preload" as="image" href="assets/petal-relief.webp">
+<link rel="preload" as="image" href="assets/petal.webp">
+<link rel="preload" as="image" href="assets/floor-light.webp">
+<link rel="preload" as="image" href="assets/leaf-shadow.webp">
+<link rel="preload" as="image" href="assets/leaf.webp">
 </head>
 <body class="home">
 <a class="skip" href="#main" data-t="skip">Skip to content</a>
+
+<!-- The way in. Each part of the logo is a picture of its own, so the browser can move it without help from the page. -->
+<div class="load" id="load" aria-hidden="true">
+  <div class="load-mark">
+    <svg class="arch" viewBox="0 0 512 456"><path pathLength="1" d="M91.87 439.64A239.67 245.01 0 1 1 420.13 439.64" /></svg>
+    <div class="load-flower">
+      <svg class="cross" viewBox="0 0 512 456"><path d="M246.57 74.51h18.86v21.75h21.75v18.86h-21.75v21.75h-18.86v-21.75h-21.75v-18.86h21.75Z" /></svg>
+      <svg class="leaf" viewBox="0 0 512 456"><path d="M60.11 343.1C74.21 332.23 91.7 332.34 101.42 333.56C130.21 337.17 148.59 353.6 169.31 370.11C190.37 386.88 216.95 395.61 242.48 379.1C231.84 402.87 206.94 413.58 183.54 413.05C154.69 412.41 132.62 400.92 110.25 376.51C97.65 362.76 80.61 343.47 60.11 343.1Z" /></svg>
+      <svg class="leaf r" viewBox="0 0 512 456"><path d="M451.89 343.1C437.79 332.23 420.3 332.34 410.58 333.56C381.79 337.17 363.41 353.6 342.69 370.11C321.63 386.88 295.05 395.61 269.52 379.1C280.16 402.87 305.06 413.58 328.46 413.05C357.31 412.41 379.38 400.92 401.75 376.51C414.35 362.76 431.39 343.47 451.89 343.1Z" /></svg>
+      <svg class="outer" viewBox="0 0 512 456"><path d="M86.68 261.24C127.96 251.09 150.9 272.8 168.04 298.97C180.81 318.47 203.23 345.65 240.46 356.65C199.34 372.3 156 352.88 137.19 335.2C115.21 314.55 104.65 288.45 86.68 261.24Z" /></svg>
+      <svg class="outer r" viewBox="0 0 512 456"><path d="M425.32 261.24C384.04 251.09 361.1 272.8 343.96 298.97C331.19 318.47 308.77 345.65 271.54 356.65C312.66 372.3 356 352.88 374.81 335.2C396.79 314.55 407.35 288.45 425.32 261.24Z" /></svg>
+      <svg class="inner" viewBox="0 0 512 456"><path d="M151.91 193.53C170.65 195.95 194.02 204.79 208.14 221.58C190.39 259.21 194.28 308.27 223.48 340.38C182.39 319.36 175.01 284.89 149.72 264.24C145.01 244.86 145.32 214.32 151.91 193.53Z" /></svg>
+      <svg class="inner r" viewBox="0 0 512 456"><path d="M360.09 193.53C341.35 195.95 317.98 204.79 303.86 221.58C321.61 259.21 317.72 308.27 288.52 340.38C329.61 319.36 336.99 284.89 362.28 264.24C366.99 244.86 366.68 214.32 360.09 193.53Z" /></svg>
+      <svg class="bud" viewBox="0 0 512 456"><path d="M256 169.64C231.47 189.76 205.87 229.37 205.87 271.07C205.87 310.07 226.75 341.48 256 355.2C285.25 341.48 306.13 310.07 306.13 271.07C306.13 229.37 280.53 189.76 256 169.64Z" /></svg>
+    </div>
+  </div>
+  <p><span>Lotus Link</span></p>
+</div>
 
 <header class="bar">
   <a class="brand" href="#top" aria-label="Lotus Link">
@@ -43,7 +79,7 @@
 
 <!-- The pond. The picture shows first and stays if the browser can't draw the live one. -->
 <div class="pond" aria-hidden="true">
-  <picture><source media="(max-aspect-ratio: 86/100)" srcset="assets/pond-tall.webp"><img src="assets/pond.webp" alt="" fetchpriority="high"></picture>
+  <picture><source media="(max-aspect-ratio: 86/100)" srcset="assets/pond-tall.webp"><img src="assets/pond.webp" alt=""></picture>
   <canvas id="pond"></canvas>
 </div>
 
