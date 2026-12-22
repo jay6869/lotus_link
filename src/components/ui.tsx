@@ -976,7 +976,7 @@ export function Field({
             props.onBlur?.(e);
           }}
           // The box around it shows the focus, so the browser's own square outline isn't needed.
-          style={[s.input, WEB && { outlineWidth: 0 }, props.multiline && { minHeight: 96, textAlignVertical: 'top', paddingTop: 12 }, off && { color: colors.inkSoft }, props.style]}
+          style={[s.input, WEB && { outlineStyle: 'solid' as const, outlineWidth: 0 }, props.multiline && { minHeight: 96, textAlignVertical: 'top', paddingTop: 12 }, off && { color: colors.inkSoft }, props.style]}
         />
       </View>
       {error ? (

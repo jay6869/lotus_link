@@ -89,7 +89,7 @@ export default function Carers() {
             placeholder={tr('Search carers')}
             placeholderTextColor={colors.placeholder}
             accessibilityLabel={tr('Search carers by name, town or service')}
-            style={[fonts.regular, { flex: 1, paddingVertical: 12, fontSize: 16, color: colors.ink, minWidth: 0 }, Platform.OS === 'web' && { outlineWidth: 0 }]}
+            style={[fonts.regular, { flex: 1, paddingVertical: 12, fontSize: 16, color: colors.ink, minWidth: 0 }, Platform.OS === 'web' && { outlineStyle: 'solid' as const, outlineWidth: 0 }]}
           />
           {query ? (
             <Pressable
