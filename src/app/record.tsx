@@ -22,7 +22,7 @@ export default function Record() {
       must(
         await supabase
           .from('bookings')
-          .select('id, seeker_id, agreed_rate, agreed_unit, completed_at, request:care_requests(days, hours_per_day)')
+          .select('id, seeker_id, agreed_rate, agreed_unit, completed_at, request:care_requests!bookings_request_id_fkey(days, hours_per_day)')
           .eq('provider_id', uid)
           .eq('status', 'completed')
           .order('completed_at', { ascending: false })

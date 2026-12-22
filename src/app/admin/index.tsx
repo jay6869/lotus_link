@@ -27,7 +27,7 @@ export default function AdminHome() {
       const statuses = FILTERS.find((f) => f.value === filter)!.statuses;
       const [s, p, r] = await Promise.all([
         supabase.rpc('admin_stats'),
-        supabase.from('providers').select('*, profile:profiles(full_name, phone)').in('status', statuses).order('submitted_at', { ascending: true }).limit(100),
+        supabase.from('providers').select('*, profile:profiles!providers_id_fkey(full_name, phone)').in('status', statuses).order('submitted_at', { ascending: true }).limit(100),
         supabase.from('reports').select('*, reported:profiles!reports_reported_id_fkey(full_name)').eq('resolved', false).order('created_at', { ascending: false }).limit(50),
       ]);
       return { stats: must(s) as AdminStats, items: (must(p) ?? []) as Item[], reports: (must(r) ?? []) as Report[] };

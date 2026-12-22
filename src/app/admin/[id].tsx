@@ -40,7 +40,7 @@ export default function ReviewApplication() {
 
   const load = useCallback(async () => {
     const [a, d, r, q] = await Promise.all([
-      supabase.from('providers').select('*, profile:profiles(full_name, phone)').eq('id', id).single(),
+      supabase.from('providers').select('*, profile:profiles!providers_id_fkey(full_name, phone)').eq('id', id).single(),
       supabase.from('provider_documents').select('*').eq('provider_id', id).order('kind'),
       supabase.from('provider_references').select('*').eq('provider_id', id),
       supabase.from('qualification_types').select('*'),

@@ -1108,6 +1108,12 @@ const EMBEDS: Record<string, Record<string, (row: Row) => any>> = {
     profiles: (row) => profileOf(row.reported_id) ?? null,
   },
 };
+/**
+ * Tables that are linked in more than one way (profiles and providers also meet in favourites).
+ * The real database refuses to join them unless the query names the link, as in
+ * profiles!providers_id_fkey(...), so the demo refuses it too.
+ */
+const NEEDS_LINK_NAME = ['providers.profiles', 'reports.profiles', 'bookings.care_requests', 'care_requests.bookings'];
 
 class Query implements PromiseLike<Result> {
   private filters: ((r: Row) => boolean)[] = [];
@@ -1201,6 +1207,9 @@ class Query implements PromiseLike<Result> {
 
   private run(): Result {
     if (this.op !== 'select' && failNext.delete(this.table)) return fail('Network request failed');
+    for (const [, target, link] of this.columns.matchAll(/(\w+)(!\w+)?\(/g)) {
+      if (!link && NEEDS_LINK_NAME.includes(`${this.table}.${target}`)) return fail(`Could not embed because more than one relationship was found for '${this.table}' and '${target}'`);
+    }
     const all = this.rows();
     let affected: Row[] = [];
     if (this.op === 'insert') {
