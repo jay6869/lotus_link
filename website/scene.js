@@ -22,7 +22,7 @@
     /* end     */ { open: 1, az: 3.4, el: 0.08, d: 8.2, ty: 1.0, x: -0.62, y: -0.52 },
   ];
   const TALL = [
-    { open: 0.34, az: -0.5, el: 0.15, d: 7.0, ty: 0.6, x: 0.06, y: -0.42 },
+    { open: 0.36, az: -0.5, el: 0.15, d: 7.0, ty: 0.6, x: 0.06, y: -0.42 },
     { open: 0.52, az: -0.1, el: 0.22, d: 7.0, ty: 0.55, x: 0, y: -0.02 },
     { open: 0.7, az: 0.35, el: 0.32, d: 6.9, ty: 0.5, x: 0, y: 0 },
     { open: 0.86, az: 0.8, el: 0.44, d: 6.8, ty: 0.46, x: 0, y: 0 },
@@ -55,15 +55,22 @@
       c = mix(c, vec3(.835,.775,.715), smoothstep(2.6, -1.2, p.y) * .32);
       return c * (1. - shadow(p, 2.6) * mix(.15, .27, b) * vec3(.86, 1., 1.16));
     }`;
+  /* Light worked out beforehand by scripts/lotus-bake (see its README). Depth in both is the place in the story.
+     floorMap, seen from above: r = open sky, g = sun that gets past the flower. */
+  const FLOOR = `
+    uniform highp sampler3D floorMap; uniform float stage;
+    vec2 under(vec2 p) {
+      vec2 a = (p - vec2(-1.7, -2.5))/4.2, e = smoothstep(vec2(0.), vec2(.08), a)*smoothstep(vec2(1.), vec2(.92), a);
+      return e.x*e.y > 0. ? mix(vec2(1.), textureLod(floorMap, vec3(a, stage), 0.).rg, e.x*e.y) : vec2(1.);
+    }`;
 
   const HEAD = '#version 300 es\nprecision highp float;\nprecision highp sampler2D;\n';
 
   const BACK_V = HEAD + `out vec2 q; void main() { vec2 p = vec2((gl_VertexID << 1) & 2, gl_VertexID & 2); q = p*2. - 1.; gl_Position = vec4(q, 1., 1.); }`;
-  const BACK_F = HEAD + COMMON + `
+  const BACK_F = HEAD + COMMON + FLOOR + `
     in vec2 q; out vec4 o;
     uniform vec3 eye, right, up, fwd; uniform vec4 lens; /* 1/P0, 1/P5, shift x, shift y */
-    uniform sampler2D mirror; uniform vec4 rip[8]; uniform float grain;
-    float hash(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
+    uniform sampler2D mirror; uniform vec4 rip[8];
     void main() {
       vec3 ray = normalize(fwd + right*(q.x - lens.z)*lens.x + up*(q.y - lens.w)*lens.y);
       const float Z = -5.2;
@@ -91,89 +98,116 @@
         vec3 sky = vec3(.955,.925,.885);
         if (R.z < -.02) { vec3 W = P + R*((Z - P.z)/R.z); sky = mix(sky, wall(W.xy), smoothstep(9., 2., W.y)); }
         vec3 body = mix(vec3(.735,.755,.690), vec3(.845,.830,.775), smoothstep(5., -4., P.z));
-        body *= 1. - shadow(vec2(P.x, P.z*.8 + 1.), 3.) * .16;
         c = mix(body, sky, F);
-        vec4 m = texture(mirror, vec2(q.x, q.y)*.5 + .5 + n*vec2(1.3, 2.2)*mix(.5, 1., far));
+        /* The reflection: crisp where the flower meets the water, softer the further down it goes. */
+        vec2 at = q*.5 + .5 + n*vec2(1.3, 2.2)*mix(.5, 1., far);
+        vec4 m = textureLod(mirror, at, 4.);
+        if (m.a > .002) {
+          float blur = .2 + 2.2*smoothstep(.2, 3.2, length(P.xz - eye.xz*.04)); vec2 px = exp2(blur)*.75/vec2(textureSize(mirror, 0));
+          m = .25*(textureLod(mirror, at + px*vec2(.38, .92), blur) + textureLod(mirror, at + px*vec2(-.92, .38), blur) + textureLod(mirror, at + px*vec2(-.38, -.92), blur) + textureLod(mirror, at + px*vec2(.92, -.38), blur));
+        }
         c = mix(c, m.rgb/max(m.a, .001)*vec3(.97,.955,.93), m.a * mix(.42, .8, F));
         float glint = pow(max(0., dot(R, normalize(SUN))), 160.); c += glint*.5;
-        c *= 1. - .30*exp(-dot(P.xz, P.xz)*1.5);
+        vec2 u = under(P.xz); c *= mix(.62, 1., u.x)*mix(vec3(.80,.82,.83), vec3(1.), u.y);
         c *= 1. - .10*exp(-(P.z - Z)*2.4);
       }
-      c += (hash(gl_FragCoord.xy) - .5) * grain;
       o = vec4(c, 1.);
     }`;
+  /* The wall and the water are soft, so they are drawn at under half size and enlarged here, with a little grain against banding. */
+  const COPY_F = HEAD + `
+    in vec2 q; out vec4 o; uniform sampler2D pic;
+    float hash(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
+    void main() { o = vec4(texture(pic, q*.5 + .5).rgb + (hash(gl_FragCoord.xy) - .5)*.014, 1.); }`;
 
   /* Every petal, stamen and leaf is the same small sheet of points, bent in here. */
-  const PETAL_V = HEAD + `
+  const PETAL_V = HEAD + COMMON + `
     layout(location=0) in vec2 uv; layout(location=1) in vec4 A; layout(location=2) in vec4 B; layout(location=3) in vec4 C;
-    uniform mat4 vp; uniform float open, t, flip, spin;
-    out vec2 v; out vec3 n; out vec3 w; out vec2 kind; out float inner;
+    uniform mat4 vp; uniform float open, flip, spin;
+    out vec2 v; out vec3 n; out vec3 w; out vec2 kind; out float dapple; flat out float slot;
     /* A: turn, length, half width, order (0 = outermost ring, opens first)
        B: lean when open, curl when open, start height, random
-       C: kind (0 petal, 1 stamen, 2 the seed pod in the middle), tint, base radius, - */
+       C: kind (0 and below: a petal and its number, 1 stamen, 2 the seed pod in the middle), tint (below 0: a green sepal), base radius, shape (0..1) */
     vec3 at(vec2 p, float o) {
       if (C.x > 1.5) {
         float th = p.x*3.14159, k = min(1., p.y/.6), top = max(0., p.y - .6)/.4, r = mix(.05, .150, sqrt(k))*(1. - top);
         return vec3(cos(th)*r, mix(.14, .40, k) + .018*sin(min(1., top*3.)*1.57), sin(th)*r);
       }
-      float y = p.y, L = A.y, r3 = B.w;
+      float y = p.y, L = A.y, r3 = B.w, r4 = C.w, r5 = fract(C.w*7.31), petal = step(C.x, .5);
       float a0 = .60, b0 = -1.17;
-      float a = mix(a0, B.x + (r3 - .5)*.16 + sin(t*.7 + r3*20.)*.014, o), b = mix(b0, B.y + (r3 - .5)*.2, o);
-      float s = L * mix(.96 + .22*A.w*A.w, .90 + .16*fract(r3*7.3), o);
+      float a = mix(a0, B.x + (r3 - .5)*.05 + sin(t*.7 + r3*20.)*.014, o), b = mix(b0, B.y + (r3 - .5)*.12, o);
+      float s = L * mix(.96 + .22*A.w*A.w, (.93 + .12*fract(r3*7.3))*(1. - .09*A.w), o);
       float r = s*(cos(a) - cos(a + b*y))/b, h = s*(sin(a + b*y) - sin(a))/b;
       float ang = a + b*y;
       vec2 inn = vec2(-cos(ang), sin(ang));
-      float width = C.x > .5 ? A.z*(1. - .55*y) : A.z * pow(y + .012, .60) * pow(1. - y, .90) * 2.76 * mix(.86, 1., o);
-      float rho = mix(max(r, .09) + .055 + .012*(3. - A.w*3.), .62 + .5*y, smoothstep(0., .8, o));
+      /* No two outlines alike: where the petal is widest, and how round its tip is. */
+      float e1 = mix(.60, .86, r4), e2 = mix(mix(.86, .74, o), mix(.80, .58, o), r5), peak = e1/(e1 + e2);
+      float width = C.x > .5 ? A.z*(1. - .55*y) : A.z * pow(y + .012, e1) * pow(1. - y, e2) / (pow(peak, e1)*pow(1. - peak, e2)) * mix(.86, 1.02, o);
+      float rho = mix(max(r, .09) + .055 + .055*(3. - A.w*3.), mix(.50, .40, A.w) + .42*y, smoothstep(0., .8, o));
       float psi = p.x*width/rho;
-      float side = rho*sin(psi), cup = rho*(1. - cos(psi));
-      vec2 q = vec2(C.z + (1. - A.w)*.028*(1. - o) + r, B.z + h) + inn*cup;
-      /* a pinched crease down the middle and a tip that turns back a little */
-      q -= inn * (.030*(1. - smoothstep(0., .22, abs(p.x)))*y*step(C.x, .5) + .035*pow(y, 6.)*o);
+      float side = rho*sin(psi), cup = rho*(1. - cos(psi)), x2 = p.x*p.x, full = width/A.z;
+      vec2 q = vec2(C.z + (1. - A.w)*.16*(1. - o) + r, B.z + h) + inn*cup;
+      /* a shallow fold down the middle, edges that wave a little, and a tip that turns back */
+      q -= inn * petal * (.014*exp(-x2*14.)*y*(1. - y*y) + .034*pow(y, 5.)*o*(.4 + r5));
+      q += inn * petal * o * full * x2 * y * (.022*sin(y*8. + r4*30. + p.x*1.6) + .007*sin(y*15. - r5*20.));
+      side += petal * o * ((r5 - .5)*.20*y*y + .010*full*p.x*sin(y*11. + r3*17.));
       return vec3(q.x, q.y, side);
     }
     void main() {
       float st = mix(.0, .40, A.w), o = smoothstep(st, st + .60, open);
       if (C.x > .5) o = smoothstep(.35, 1., open);
-      vec3 p = at(uv, o), dx = at(uv + vec2(.02, 0.), o) - at(uv - vec2(.02, 0.), o), dy = at(vec2(uv.x, min(1., uv.y + .02)), o) - at(vec2(uv.x, max(0., uv.y - .02)), o);
+      float up = uv.y > .5 ? -.02 : .02;
+      vec3 p = at(uv, o), dx = at(uv + vec2(.02, 0.), o) - p, dy = (at(vec2(uv.x, uv.y + up), o) - p)*sign(up);
       vec3 N = normalize(cross(dy, dx) + vec3(1e-6));
       float turn = A.x + spin + (B.w - .5)*.14*o, c = cos(turn), s = sin(turn);
       mat2 R = mat2(c, s, -s, c);
       vec2 g = R*p.xz, gn = R*N.xz;
       w = vec3(g.x, p.y, g.y); n = vec3(gn.x, N.y, gn.y);
-      v = uv; kind = vec2(C.x, C.y); inner = A.w;
+      v = uv; kind = vec2(C.x, C.y); slot = -C.x;
+      dapple = 1. - shadow(vec2(w.x - w.z*.3, w.y + 1.1), 3.4)*.34; /* soft enough to work out once per point */
       gl_Position = vp * vec4(w.x, w.y*flip, w.z, 1.);
     }`;
   const PETAL_F = HEAD + COMMON + `
-    in vec2 v; in vec3 n; in vec3 w; in vec2 kind; in float inner; out vec4 o; uniform vec3 eye; uniform float flip, open;
+    in vec2 v; in vec3 n; in vec3 w; in vec2 kind; in float dapple; flat in float slot; out vec4 o; uniform vec3 eye; uniform float stage;
+    /* bake: r and g = open sky seen by the outside and the inside of a petal, b = sun that gets past the others.
+       skin: the painted petal, lying flat. */
+    uniform highp sampler3D bake; uniform sampler2D skin;
     void main() {
-      if (w.y < -.02) discard;
       vec3 N = normalize(n), V = normalize(eye - w), L = normalize(SUN);
-      if (dot(N, V) < 0.) N = -N;
-      float lit = dot(N, L), wrap = clamp(lit*.55 + .45, 0., 1.), through = clamp(-lit*.8 + .15, 0., 1.);
+      float side = dot(N, V) < 0. ? -1. : 1.; N *= side;
       vec3 c;
-      if (kind.x > 1.5) {
-        vec2 g = vec2(atan(w.x, w.z)*2.2, length(w.xz)*46.); float dots = smoothstep(.62, .9, sin(g.x*3.)*sin(g.y)) * step(.62, v.y);
-        c = mix(vec3(.80,.78,.50), vec3(.93,.90,.62), smoothstep(.5, .7, v.y)); c = mix(c, vec3(.62,.60,.34), dots*.7) * (.55 + .6*wrap);
-      } else if (kind.x > .5) {
-        c = mix(vec3(.90,.72,.36), vec3(1.,.90,.62), v.y) * (.55 + .6*wrap);
+      if (kind.x > .5) {
+        float wrap = clamp(dot(N, L)*.55 + .45, 0., 1.);
+        if (kind.x > 1.5) {
+          vec2 g = vec2(atan(w.x, w.z)*2.2, length(w.xz)*46.); float dots = smoothstep(.62, .9, sin(g.x*3.)*sin(g.y)) * step(.62, v.y);
+          c = mix(vec3(.76,.74,.44), vec3(.93,.90,.62), smoothstep(.5, .7, v.y)); c = mix(c, vec3(.58,.56,.30), dots*.7);
+        } else c = mix(vec3(.80,.58,.24), vec3(1.,.90,.62), v.y);
+        c *= .50 + .62*wrap*dapple;
       } else {
-        float tip = pow(v.y, 1.5), edge = pow(abs(v.x), 3.);
-        vec3 base = mix(vec3(1.,.980,.958), vec3(.957,.722,.690), clamp(tip*.72 + edge*.16 + kind.y*.16, 0., 1.));
-        base = mix(base, vec3(.985,.955,.850), smoothstep(.26, 0., v.y)*.7);
-        float veins = pow(.5 + .5*sin(v.x*38. + sin(v.y*5. + v.x*3.)*1.2), 6.) * smoothstep(.02, .3, v.y) * smoothstep(1., .7, v.y);
-        base *= 1. - veins*.045;
-        float ao = smoothstep(-.12, .52 - .12*inner, v.y);
-        base *= mix(vec3(.86,.68,.635), vec3(1.), mix(ao, 1., .14));
-        c = base*(.60 + .52*wrap) + base*vec3(1.,.80,.72)*through*.40;
-        float rim = pow(1. - abs(dot(N, V)), 3.);
-        c += rim*vec3(1.,.96,.93)*.20;
-        c += pow(max(0., dot(reflect(-L, N), V)), 22.)*.10;
+        vec3 S = texture(bake, vec3((slot + (v.x*.5 + .5)*(1. - 1./TW) + .5/TW)/PETALS, (v.y*(TH - 1.) + .5)/TH, stage)).rgb;
+        float sky = side > 0. ? S.r : S.g, back = side > 0. ? S.g : S.r, sun = S.b*dapple;
+        /* Painted veins, and the small ridges they make. */
+        vec2 uv = vec2(v.x*.5 + .5, v.y); vec3 base = texture(skin, uv).rgb;
+        float ridge = texture(skin, uv + vec2(.006, 0.)).g - base.g;
+        vec3 across = normalize(cross(vec3(0., 1., 0.), N) + vec3(1e-4)); N = normalize(N + across*ridge*2.2);
+        float deep = clamp(kind.y, 0., 1.);
+        base = mix(base, base*vec3(1., .93, .925), deep*(.25 + .75*v.y));
+        if (kind.y < 0.) base = mix(vec3(.600,.700,.480), vec3(.830,.835,.650), smoothstep(.4, 1.2, v.y + v.x*v.x*.3))*(.75 + .25*base.g);
+        float thin = smoothstep(.0, .75, v.y) * (.62 + .38*v.x*v.x);
+        float lit = dot(N, L), direct = clamp(lit*.86 + .14, 0., 1.)*sun, through = clamp(-lit*.9 + .10, 0., 1.)*sun*thin;
+        /* Light that has bounced between petals comes back pinker: the deeper, the warmer. */
+        vec3 air = mix(kind.y < 0. ? vec3(.50,.52,.40) : vec3(.62,.47,.44), vec3(1.), sky*(1.5 - .5*sky));
+        c = base*air*mix(vec3(.80,.775,.75), vec3(.92,.92,.925), N.y*.5 + .5);
+        c += base*direct*vec3(.47,.445,.405);
+        c += base*vec3(1.,.735,.665)*(through*.62 + back*(1. - sky)*thin*.14);
+        /* Satin: a broad, faint shine and a lighter edge where the petal turns away. */
+        float graze = 1. - abs(dot(N, V));
+        c += vec3(1.,.965,.94)*(pow(graze, 3.)*.16*sky + pow(max(0., dot(reflect(-L, N), V)), 14.)*.10*sun);
+        c += vec3(1.,.95,.92)*smoothstep(.955, 1., abs(v.x))*.05*sky;
       }
-      c *= 1. - shadow(vec2(w.x - w.z*.3, w.y + 1.1), 3.4)*.16;
-      c *= mix(1., smoothstep(-.35, .55, w.y), .30);
+      c = mix(c, 1. - exp(-(c - .72)/.28)*.28, step(.72, c)); /* bright petals keep their colour instead of burning out */
+      c *= mix(1., smoothstep(-.35, .45, w.y), .22);
       o = vec4(c, 1.);
-    }`;
+    }`.replace(/TW/g, '12.').replace(/TH/g, '24.').replace('PETALS', '32.');
 
   const PAD_V = HEAD + `
     layout(location=0) in vec2 uv; layout(location=1) in vec4 A; layout(location=2) in vec4 B; uniform mat4 vp; uniform float t; out vec2 v; out vec3 w; out float hue; out float cut;
@@ -184,7 +218,7 @@
       w = vec3(A.x + cos(th)*r, .012 + B.z + rim*A.z*(.05 + .035*sin(uv.x*13. + B.w*6.)) + sin(t*.6 + B.w*6. + r*2.)*.006, A.y + sin(th)*r);
       v = uv; hue = B.y; cut = gap; gl_Position = vp*vec4(w, 1.);
     }`;
-  const PAD_F = HEAD + COMMON + `
+  const PAD_F = HEAD + COMMON + FLOOR + `
     in vec2 v; in vec3 w; in float hue; out vec4 o; uniform vec3 eye;
     void main() {
       float k = v.x*21., line = abs(fract(k) - .5)*2., wide = fwidth(k)*1.4;
@@ -197,7 +231,7 @@
       vec3 V = normalize(eye - w); float graze = pow(1. - abs(V.y), 4.);
       c = mix(c, vec3(.94,.92,.87), graze*.42);
       c *= 1.10 - shadow(vec2(w.x, w.z*.8 + 1.), 3.)*.42;
-      c *= 1. - .46*exp(-dot(w.xz, w.xz)*2.3);
+      vec2 u = under(w.xz); c *= mix(vec3(.44,.42,.36), vec3(1.), u.x)*mix(vec3(.66,.70,.70), vec3(1.), u.y);
       o = vec4(c, 1.);
     }`;
 
@@ -248,16 +282,17 @@
 
     let P;
     try {
-      P = { back: program(BACK_V, BACK_F), petal: program(PETAL_V, PETAL_F), pad: program(PAD_V, PAD_F), sprig: program(SPRIG_V, SPRIG_F) };
+      P = { back: program(BACK_V, BACK_F), copy: program(BACK_V, COPY_F), petal: program(PETAL_V, PETAL_F), pad: program(PAD_V, PAD_F), sprig: program(SPRIG_V, SPRIG_F) };
     } catch (e) {
       console.warn('Lotus pond:', e.message);
       return null;
     }
 
-    /* A sheet of (u, v) points, u across -lo..1 and v along 0..1, plus one row of numbers per copy. */
-    function sheet(nu, nv, lo, copies, parts) {
+    /* A sheet of (u, v) points, u across -lo..1 and v along 0..1, plus one row of numbers per copy.
+       tight above 1 moves rows towards the tip, so it can be round. */
+    function sheet(nu, nv, lo, copies, parts, tight = 1) {
       const pts = [], idx = [];
-      for (let j = 0; j <= nv; j++) for (let i = 0; i <= nu; i++) pts.push(lo + ((1 - lo) * i) / nu, j / nv);
+      for (let j = 0; j <= nv; j++) for (let i = 0; i <= nu; i++) pts.push(lo + ((1 - lo) * i) / nu, 1 - (1 - j / nv) ** tight);
       for (let j = 0; j < nv; j++) for (let i = 0; i < nu; i++) { const a = j * (nu + 1) + i, b = a + nu + 1; idx.push(a, b, a + 1, a + 1, b, b + 1); }
       const vao = gl.createVertexArray();
       gl.bindVertexArray(vao);
@@ -267,33 +302,36 @@
       gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
       gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, gl.createBuffer());
       gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, new Uint16Array(idx), gl.STATIC_DRAW);
-      gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
-      gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(copies.flat()), gl.STATIC_DRAW);
+      const rows = gl.createBuffer();
+      gl.bindBuffer(gl.ARRAY_BUFFER, rows);
+      gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(copies.flat()), gl.DYNAMIC_DRAW);
       for (let k = 0; k < parts; k++) {
         gl.enableVertexAttribArray(k + 1);
         gl.vertexAttribPointer(k + 1, 4, gl.FLOAT, false, parts * 16, k * 16);
         gl.vertexAttribDivisor(k + 1, 1);
       }
       gl.bindVertexArray(null);
-      return { vao, n: idx.length, copies: copies.length };
+      return { vao, rows, n: idx.length, copies: copies.length };
     }
     let seed = 11;
     const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
     const TAU = Math.PI * 2;
 
-    /* The flower: four rings of petals, then a ring of gold stamens. */
-    const petals = [];
-    [
-      { n: 8, L: 1.16, W: 0.36, lean: 1.40, curl: -0.42, order: 0, tint: 0.75 },
-      { n: 8, L: 1.24, W: 0.40, lean: 1.10, curl: -0.40, order: 0.33, tint: 0.45 },
-      { n: 7, L: 1.22, W: 0.39, lean: 0.80, curl: -0.42, order: 0.66, tint: 0.2 },
-      { n: 5, L: 1.24, W: 0.37, lean: 0.50, curl: -0.44, order: 1, tint: 0.05 },
-    ].forEach((r, k) => {
-      for (let i = 0; i < r.n; i++) petals.push([(i / r.n) * TAU + k * 0.41, r.L, r.W, r.order, r.lean, r.curl, 0.1 + k * 0.012, rnd(), 0, r.tint + (rnd() - 0.5) * 0.25, 0.05, 0]);
+    /* The flower: 28 petals in one spiral from the outside in, as a real lotus grows, then gold stamens around the seed pod.
+       OWN and SHAPE give each petal its own lean and outline. They were picked by trying many until no petals cut through each other. */
+    const OWN = [0.33, 0.76, 0.81, 0.36, 0.49, 0.61, 0.79, 0.52, 0.3, 0.19, 0.45, 0.74, 0.44, 0.94, 0.88, 0.61, 0.67, 0.72, 0.94, 0.65, 0.94, 0.94, 0.94, 0.95, 0.96, 0.54, 0.13, 0.14];
+    const SHAPE = [0.89, 0.83, 0.84, 0.94, 0.98, 0.4, 0.35, 0.49, 0.99, 0.81, 0.08, 0.82, 0.33, 0.65, 0.94, 0.14, 0.91, 0.79, 0.77, 0.95, 0.68, 0.78, 0.94, 0.94, 0.92, 0.83, 0.95, 0.56];
+    const petals = OWN.map((own, i) => {
+      const k = i / (OWN.length - 1), to = (a, b) => a + (b - a) * k;
+      return [i * 2.39996, 1.16 + Math.min(0.08, 0.16 * k), to(0.38, 0.29), k, to(1.48, 0.6), -0.42, to(0.1, 0.136), own, -i, Math.max(0, to(0.75, 0) + ((own * 37) % 1 - 0.5) * 0.25), 0.05, SHAPE[i]];
     });
-    for (let i = 0; i < 64; i++) petals.push([(i / 64) * TAU * 3 + rnd() * 0.3, 0.30 + rnd() * 0.12, 0.013, 1, 0.35 + rnd() * 0.55, -0.55, 0.14, rnd(), 1, 0, 0.05 + rnd() * 0.05, 0]);
-    petals.push([0, 1, 1, 1, 0.5, -0.5, 0, 0.5, 2, 0, 0, 0]);
-    const flower = sheet(10, 16, -1, petals, 3);
+    /* four green sepals under the flower */
+    for (let i = 0; i < 4; i++) petals.push([(i / 4) * TAU + 0.55, 0.72, 0.2, 0, 1.5, -0.36, 0.075, [0.3, 0.8, 0.15, 0.6][i], -28 - i, -1, 0.07, [0.2, 0.7, 0.45, 0.9][i]]);
+    const middle = [];
+    for (let i = 0; i < 64; i++) middle.push([(i / 64) * TAU * 3 + rnd() * 0.3, 0.36 + rnd() * 0.14, 0.013, 1, 0.45 + rnd() * 0.6, -0.55, 0.14, rnd(), 1, 0, 0.05 + rnd() * 0.05, 0]);
+    const flower = sheet(14, 22, -1, petals, 3, 1.6), stamens = sheet(1, 6, -1, middle, 3), pod = [0, 1, 1, 1, 0.5, -0.5, 0, 0.5, 2, 0, 0, 0], seeds = sheet(20, 10, -1, [pod], 3);
+    /* For scripts/lotus-bake, which works out the light on exactly this flower. */
+    window.LotusPond.flower = { shader: PETAL_V, shots: WIDE, petals, pod };
 
     const pads = sheet(84, 10, 0, [
       [0.18, 0.12, 0.98, 2.2, 0.16, 0.5, 0, 0.3],
@@ -322,42 +360,65 @@
     })(0.05, 0.03, 3.62, 0.135, 8, 0.27);
     const sprig = sheet(4, 10, -1, sprigs, 2);
 
-    /* Leaf shadow picture; plain wall until it has loaded. */
-    const leaf = gl.createTexture();
-    gl.bindTexture(gl.TEXTURE_2D, leaf);
-    gl.texImage2D(gl.TEXTURE_2D, 0, gl.R8, 1, 1, 0, gl.RED, gl.UNSIGNED_BYTE, new Uint8Array([0]));
-    const img = new Image();
-    let ready = false;
-    img.onload = function () {
-      gl.bindTexture(gl.TEXTURE_2D, leaf);
+    /* Pictures made beforehand, with a plain stand-in until each has loaded: the leaf shadows, the painted petal,
+       and the light on the petals and on the water. Those last two are stacks, one layer per half step of the story. */
+    const LAYERS = 17;
+    let ready = false, waiting = 4;
+    function picture(src, unit, deep, plain) {
+      const kind = deep ? gl.TEXTURE_3D : gl.TEXTURE_2D, tex = gl.createTexture(), dot = new Uint8Array(plain);
+      const bind = () => { gl.activeTexture(gl.TEXTURE0 + unit); gl.bindTexture(kind, tex); };
+      const set = (k, v) => gl.texParameteri(kind, k, v);
+      bind();
       gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
-      gl.texImage2D(gl.TEXTURE_2D, 0, gl.R8, gl.RED, gl.UNSIGNED_BYTE, img);
-      gl.generateMipmap(gl.TEXTURE_2D);
-      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
-      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.MIRRORED_REPEAT);
-      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.MIRRORED_REPEAT);
-      ready = true;
-      if (api.onready) api.onready();
-    };
-    img.onerror = function () { ready = true; if (api.onready) api.onready(); };
-    img.src = 'assets/leaf-shadow.webp';
-
-    /* The flower upside down, at half size, for the water to reflect. */
-    const mirror = gl.createTexture(), depth = gl.createRenderbuffer(), fbo = gl.createFramebuffer();
-    let mw = 0, mh = 0;
-    function sizeMirror(w, h) {
-      if (w === mw && h === mh) return;
-      mw = w; mh = h;
-      gl.bindTexture(gl.TEXTURE_2D, mirror);
-      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, w, h, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
-      for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, k, v);
-      gl.bindRenderbuffer(gl.RENDERBUFFER, depth);
-      gl.renderbufferStorage(gl.RENDERBUFFER, gl.DEPTH_COMPONENT16, w, h);
-      gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
-      gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, mirror, 0);
-      gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.RENDERBUFFER, depth);
-      gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+      if (deep) gl.texImage3D(kind, 0, gl.RGB8, 1, 1, 1, 0, gl.RGB, gl.UNSIGNED_BYTE, dot);
+      else gl.texImage2D(kind, 0, gl.RGB8, 1, 1, 0, gl.RGB, gl.UNSIGNED_BYTE, dot);
+      set(gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+      const img = new Image(), done = () => { if (!--waiting) { ready = true; if (api.onready) api.onready(); } };
+      img.onload = function () {
+        bind();
+        gl.pixelStorei(gl.UNPACK_COLORSPACE_CONVERSION_WEBGL, gl.NONE);
+        if (deep) {
+          gl.texImage3D(kind, 0, gl.RGB8, img.width, img.height / LAYERS, LAYERS, 0, gl.RGB, gl.UNSIGNED_BYTE, img);
+          for (const k of [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T, gl.TEXTURE_WRAP_R]) set(k, gl.CLAMP_TO_EDGE);
+          /* A browser that can't take a stack keeps the plain stand-in: no shadows, but still a flower. */
+          if (gl.getError()) gl.texImage3D(kind, 0, gl.RGB8, 1, 1, 1, 0, gl.RGB, gl.UNSIGNED_BYTE, dot);
+        } else {
+          gl.texImage2D(kind, 0, gl.RGB8, gl.RGB, gl.UNSIGNED_BYTE, img);
+          gl.generateMipmap(kind);
+          set(gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
+          for (const k of [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T]) set(k, gl.MIRRORED_REPEAT);
+        }
+        done();
+      };
+      img.onerror = done;
+      img.src = 'assets/' + src;
     }
+
+    /* Two smaller pictures drawn every frame: the flower upside down for the water to reflect, and the wall and water. */
+    function layer(unit, depth) {
+      const tex = gl.createTexture(), box = depth && gl.createRenderbuffer(), fbo = gl.createFramebuffer();
+      const it = { fbo, w: 0, h: 0, size(w, h) {
+        if (w === it.w && h === it.h) return;
+        it.w = w; it.h = h;
+        gl.activeTexture(gl.TEXTURE0 + unit);
+        gl.bindTexture(gl.TEXTURE_2D, tex);
+        gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, w, h, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+        for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, depth ? gl.LINEAR_MIPMAP_LINEAR : gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, k, v);
+        if (depth) gl.generateMipmap(gl.TEXTURE_2D);
+        gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
+        gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tex, 0);
+        if (depth) {
+          gl.bindRenderbuffer(gl.RENDERBUFFER, box);
+          gl.renderbufferStorage(gl.RENDERBUFFER, gl.DEPTH_COMPONENT16, w, h);
+          gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.RENDERBUFFER, box);
+        }
+      }, /* A picture can't be read while it is being drawn, so it comes off its unit first. */
+      draw() { gl.activeTexture(gl.TEXTURE0 + unit); gl.bindTexture(gl.TEXTURE_2D, null); gl.bindFramebuffer(gl.FRAMEBUFFER, fbo); gl.viewport(0, 0, it.w, it.h); },
+      read() { gl.activeTexture(gl.TEXTURE0 + unit); gl.bindTexture(gl.TEXTURE_2D, tex); if (depth) gl.generateMipmap(gl.TEXTURE_2D); } };
+      return it;
+    }
+    const mirror = layer(1, true), back = layer(2, false);
+    const UNITS = { leaf: 0, mirror: 1, pic: 2, skin: 3, bake: 4, floorMap: 5 };
 
     /* Ripples: x, z, start time, strength. */
     const rip = new Float32Array(32);
@@ -408,8 +469,21 @@
 
     function light(prog) {
       gl.useProgram(prog.p);
-      gl.uniform1f(prog.u.t, now);
-      if (prog.u.leaf) gl.uniform1i(prog.u.leaf, 0);
+      if (prog.u.t) gl.uniform1f(prog.u.t, now);
+      if (prog.u.stage) gl.uniform1f(prog.u.stage, (0.5 + (Math.max(0, Math.min(WIDE.length - 1, pos)) / (WIDE.length - 1)) * (LAYERS - 1)) / LAYERS);
+      for (const k in UNITS) if (prog.u[k]) gl.uniform1i(prog.u[k], UNITS[k]);
+    }
+    /* Nearest petals first, so the ones hidden behind them cost nothing. */
+    const order = petals.map((p) => ({ p, d: 0 })), sorted = new Float32Array(petals.length * 12);
+    function sortPetals() {
+      for (const it of order) {
+        const [turn, , , k, lean] = it.p, x = (cam.open - 0.4 * k) / 0.6, o = smooth(Math.max(0, Math.min(1, x))), a = 0.3 + (lean - 0.3) * o, r = 0.6 * Math.sin(a), y = 0.1 + 0.6 * Math.cos(a);
+        /* turned like the shader's mat2(c, s, -s, c) */
+        it.d = Math.hypot(Math.cos(turn + cam.turn) * r - cam.eye[0], y - cam.eye[1], Math.sin(turn + cam.turn) * r - cam.eye[2]);
+      }
+      order.sort((a, b) => a.d - b.d).forEach((it, i) => sorted.set(it.p, i * 12));
+      gl.bindBuffer(gl.ARRAY_BUFFER, flower.rows);
+      gl.bufferSubData(gl.ARRAY_BUFFER, 0, sorted);
     }
     function petalsPass(flip) {
       const { u } = P.petal;
@@ -419,8 +493,10 @@
       gl.uniform1f(u.spin, cam.turn);
       gl.uniform1f(u.flip, flip);
       gl.uniform3fv(u.eye, [cam.eye[0], cam.eye[1] * flip, cam.eye[2]]);
-      gl.bindVertexArray(flower.vao);
-      gl.drawElementsInstanced(gl.TRIANGLES, flower.n, gl.UNSIGNED_SHORT, 0, flower.copies);
+      for (const part of flip > 0 ? [flower, stamens, seeds] : [flower]) {
+        gl.bindVertexArray(part.vao);
+        gl.drawElementsInstanced(gl.TRIANGLES, part.n, gl.UNSIGNED_SHORT, 0, part.copies);
+      }
     }
 
     const api = {
@@ -446,34 +522,33 @@
         aim(w, h);
         if (now > nextDrop) { nextDrop = now + 4 + rnd() * 3; ripple((rnd() - 0.5) * 3.4, (rnd() - 0.3) * 2.4, 0.5); }
 
-        gl.activeTexture(gl.TEXTURE1);
-        sizeMirror(Math.max(2, w >> 1), Math.max(2, h >> 1));
-        gl.bindTexture(gl.TEXTURE_2D, null);
-        gl.activeTexture(gl.TEXTURE0);
-        gl.bindTexture(gl.TEXTURE_2D, leaf);
+        mirror.size(Math.max(2, Math.round(w / 3)), Math.max(2, Math.round(h / 3)));
+        back.size(Math.max(2, Math.round(w * 0.42)), Math.max(2, Math.round(h * 0.42)));
 
-        gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
-        gl.viewport(0, 0, mw, mh);
+        sortPetals();
+        mirror.draw();
         gl.enable(gl.DEPTH_TEST);
         gl.disable(gl.BLEND);
         gl.depthMask(true);
         gl.clearColor(0, 0, 0, 0);
         gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
         petalsPass(-1);
+        mirror.read();
+
+        back.draw();
+        gl.disable(gl.DEPTH_TEST);
+        light(P.back);
+        const b = P.back.u;
+        gl.uniform3fv(b.eye, cam.eye); gl.uniform3fv(b.right, cam.right); gl.uniform3fv(b.up, cam.up); gl.uniform3fv(b.fwd, cam.fwd);
+        gl.uniform4fv(b.lens, cam.lens); gl.uniform4fv(b.rip, rip);
+        gl.bindVertexArray(null);
+        gl.drawArrays(gl.TRIANGLES, 0, 3);
+        back.read();
 
         gl.bindFramebuffer(gl.FRAMEBUFFER, null);
         gl.viewport(0, 0, w, h);
         gl.clear(gl.DEPTH_BUFFER_BIT);
-        gl.disable(gl.DEPTH_TEST);
-        light(P.back);
-        const b = P.back.u;
-        gl.activeTexture(gl.TEXTURE1);
-        gl.bindTexture(gl.TEXTURE_2D, mirror);
-        gl.uniform1i(b.mirror, 1);
-        gl.activeTexture(gl.TEXTURE0);
-        gl.uniform3fv(b.eye, cam.eye); gl.uniform3fv(b.right, cam.right); gl.uniform3fv(b.up, cam.up); gl.uniform3fv(b.fwd, cam.fwd);
-        gl.uniform4fv(b.lens, cam.lens); gl.uniform4fv(b.rip, rip); gl.uniform1f(b.grain, 0.014);
-        gl.bindVertexArray(null);
+        light(P.copy);
         gl.drawArrays(gl.TRIANGLES, 0, 3);
 
         gl.enable(gl.DEPTH_TEST);
@@ -494,13 +569,18 @@
           gl.uniform1f(u.asp, cam.asp);
           gl.uniform1f(u.show, smooth(show));
           const small = cam.asp < 0.86;
-          gl.uniform3fv(u.place, [0.05 + (1 - smooth(show)) * 0.25, 0.09 + (1 - smooth(show)) * 0.2, small ? 0.5 : 1.06]);
+          gl.uniform3fv(u.place, [0.05 + (1 - smooth(show)) * 0.25, 0.23 + (1 - smooth(show)) * 0.2, small ? 0.5 : 1.06]);
           gl.bindVertexArray(sprig.vao);
           gl.drawElementsInstanced(gl.TRIANGLES, sprig.n, gl.UNSIGNED_SHORT, 0, sprig.copies);
         }
         gl.bindVertexArray(null);
       },
     };
+    picture('leaf-shadow.webp', UNITS.leaf, false, [0, 0, 0]);
+    picture('petal.webp', UNITS.skin, false, [250, 222, 215]);
+    picture('petal-light.webp', UNITS.bake, true, [205, 205, 225]);
+    picture('floor-light.webp', UNITS.floorMap, true, [215, 240, 0]);
     return api;
   };
+
 })();

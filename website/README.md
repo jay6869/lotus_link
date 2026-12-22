@@ -8,11 +8,12 @@ The public homepage. Plain HTML, CSS and JavaScript with no build step and no li
 - `styles.css`: colours from the logo, Gilda Display (the logo's lettering) and Instrument Sans.
 - `i18n.js`: Sinhala and Tamil for every `data-t` key. Machine-made, like the app's, so have a native speaker check it before launch.
 - `assets/pond.webp`, `assets/pond-tall.webp`: still pictures of the first shot. They show before the live scene is ready, and stay if the browser can't draw it.
+- `assets/petal.webp`, `petal-light.webp`, `floor-light.webp`: the painted petal, and shadows worked out beforehand by `scripts/lotus-bake`. Run that again after changing the flower.
 - `assets/fonts/`: hosted here, so no request goes to Google. All under the SIL Open Font License.
 
 ## Smoothness
 
-`main.js` times its own frames. If they run late it draws fewer pixels, then turns off the live blur (`.lite` in `styles.css`). When nobody is scrolling it draws every second frame. People who ask for less motion get still pictures that change only as they scroll.
+The wall and water are soft, so they are drawn at under half size and enlarged; only the flower and leaves are drawn sharp. `main.js` times its own frames. If they run late it draws fewer pixels, then turns off the live blur (`.lite` in `styles.css`). When nobody is scrolling it draws every second frame. People who ask for less motion get still pictures that change only as they scroll.
 
 ## Try it
 
