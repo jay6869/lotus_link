@@ -18,6 +18,7 @@ import {
   openUntil,
   personText,
   perText,
+  placeText,
   plural,
   rateText,
   timeAgo,
@@ -175,8 +176,7 @@ export default function RequestDetail() {
   }
 
   const lost = booking?.status === 'cancelled';
-  const where =
-    req.setting === 'hospital' ? `${req.hospital_name}${req.ward ? `, ${req.ward}` : ''}, ${tr(req.district)}` : `${req.address_line ? `${req.address_line}, ` : ''}${tr(req.district)}`;
+  const where = placeText(req.setting === 'hospital' ? [req.hospital_name, req.ward] : [req.address_line], req.district);
 
   return (
     <Screen refreshing={refreshing} onRefresh={refresh}>

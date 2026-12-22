@@ -36,6 +36,7 @@ import { LotusLoader } from '@/components/lotus';
 import { SlidingThumb, Springy } from '@/components/motion';
 import { HIDDEN, spaceKey, stateProps } from '@/lib/a11y';
 import { ask } from '@/lib/dialogs';
+import { useOnce } from '@/lib/double-press';
 import { GONE, OFFLINE } from '@/lib/errors';
 import { currentLang, tr } from '@/lib/i18n';
 import { avatarTints, colors, fonts, maxContentWidth, radius, shadow, space, spring, tabular } from '@/theme';
@@ -568,9 +569,10 @@ export function TextLink({
   role?: 'button' | 'link';
   disabled?: boolean;
 }) {
+  const once = useOnce(onPress);
   return (
     <Pressable
-      onPress={onPress}
+      onPress={once}
       disabled={disabled}
       accessibilityRole={role}
       accessibilityLabel={tr(accessibilityLabel ?? title)}
@@ -591,6 +593,7 @@ export function IconButton({
   size = 44,
   label,
   disabled,
+  repeats,
 }: {
   name: IconName;
   onPress: () => void;
@@ -600,6 +603,8 @@ export function IconButton({
   size?: number;
   label: string;
   disabled?: boolean;
+  /** Pressed quickly many times, such as + and −. */
+  repeats?: boolean;
 }) {
   const slop = Math.max(0, Math.ceil((48 - size) / 2));
   return (
@@ -608,6 +613,7 @@ export function IconButton({
       accessibilityRole="button"
       accessibilityLabel={badge ? tr(`${label}, ${badge} unread`) : tr(label)}
       onPress={onPress}
+      repeats={repeats}
       disabled={disabled}
       hitSlop={slop}
       style={({ pressed }) => [
@@ -736,7 +742,7 @@ export function Figures({ items }: { items: { value: string; label: string; acce
   return (
     <View style={s.figures}>
       {items.map((x) => (
-        <View key={x.label} style={s.figure} accessible accessibilityLabel={tr(x.accessibilityLabel) ?? `${x.value} ${tr(x.label)}`}>
+        <View key={x.label} style={[s.figure, { flexBasis: Math.max(84, roughWidth(x.value) * 1.35) }]} accessible accessibilityLabel={tr(x.accessibilityLabel) ?? `${x.value} ${tr(x.label)}`}>
           <T v="number">{x.value}</T>
           <T v="caption">{x.label}</T>
         </View>
@@ -772,9 +778,10 @@ export function ListRow({
   accessibilityLabel?: string;
   role?: 'button' | 'link';
 }) {
+  const once = useOnce(onPress);
   return (
     <Pressable
-      onPress={onPress}
+      onPress={once}
       disabled={!onPress}
       accessibilityRole={onPress ? role : undefined}
       accessibilityLabel={tr(accessibilityLabel) ?? [title, subtitle, value].filter(Boolean).map((x) => tr(x)).join(', ')}
@@ -1127,6 +1134,13 @@ export function Chips<V extends string | number>({
   );
 }
 
+/** About how wide a short label is at 15 px. Tamil letters are much wider than Latin ones, and vowel signs add little. */
+const roughWidth = (label: string) =>
+  [...label.replace(/[\u0B82\u0BBE-\u0BCD\u0D81-\u0D83\u0DCA-\u0DDF\u200D]/g, '')].reduce(
+    (sum, c) => sum + (c >= '\u0B80' && c <= '\u0BFF' ? 14.5 : c >= '\u0D80' && c <= '\u0DFF' ? 11 : c === ' ' || c === '·' ? 4.2 : 8.8),
+    0
+  );
+
 export function Segmented<V extends string>({
   options,
   value,
@@ -1141,7 +1155,7 @@ export function Segmented<V extends string>({
   const { width, fontScale } = useWindowDimensions();
   // When a label and its count can't share one line, put each count under its label.
   const avail = (width / fontScale - 46) / options.length;
-  const stack = options.some((o) => o.count && (o.label.length + String(o.count).length + 3) * 8.2 + 18 > avail);
+  const stack = options.some((o) => o.count && roughWidth(`${tr(o.label)} · ${o.count}`) + 8 > avail);
   const [track, setTrack] = useState(0);
   return (
     <View style={s.segment} accessibilityRole="tablist" accessibilityLabel={tr(label)}>
@@ -1163,7 +1177,7 @@ export function Segmented<V extends string>({
             {stack ? (
               <>
                 <Text style={text}>{o.label}</Text>
-                <Text style={[text, { fontSize: 13, lineHeight: 18 }]}>{o.count ? String(o.count) : ' '}</Text>
+                {o.count ? <Text style={[text, { fontSize: 13, lineHeight: 18 }]}>{String(o.count)}</Text> : null}
               </>
             ) : (
               <Text style={text}>
@@ -1391,8 +1405,8 @@ const s = StyleSheet.create({
     borderColor: colors.white,
   },
   pill: { flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 8, paddingVertical: 2, borderRadius: radius.pill, alignSelf: 'flex-start' },
-  figures: { flexDirection: 'row', flexWrap: 'wrap', rowGap: 12, columnGap: 8 },
-  figure: { flexGrow: 1, flexBasis: 92, gap: 2 },
+  figures: { flexDirection: 'row', flexWrap: 'wrap', rowGap: 12, columnGap: 14 },
+  figure: { flexGrow: 1, gap: 2 },
   listRow: { flexDirection: 'row', alignItems: 'center', gap: 14, minHeight: 52, paddingVertical: 12, paddingHorizontal: 16 },
   banner: { flexDirection: 'row', gap: 10, padding: space.md, borderRadius: radius.md, alignItems: 'flex-start' },
   inputWrap: {
@@ -1424,7 +1438,7 @@ const s = StyleSheet.create({
   chipOn: { backgroundColor: colors.primarySoft, borderColor: colors.primary },
   chipText: { color: colors.ink, fontSize: 15, lineHeight: 20, flexShrink: 1 },
   segment: { flexDirection: 'row', backgroundColor: colors.sunken, borderRadius: radius.pill, padding: 3 },
-  segmentItem: { flex: 1, alignItems: 'center', justifyContent: 'center', minHeight: 40, paddingVertical: 8, paddingHorizontal: 8, borderRadius: radius.pill },
+  segmentItem: { flex: 1, alignItems: 'center', justifyContent: 'center', minHeight: 40, paddingVertical: 8, paddingHorizontal: 4, borderRadius: radius.pill },
   segmentTrack: { position: 'absolute', top: 3, bottom: 3, left: 3, right: 3 },
   segmentOn: { backgroundColor: 'rgba(255,255,255,0.92)', borderRadius: radius.pill, boxShadow: '0px 2px 8px rgba(70,58,42,0.14), inset 0px 1px 0px rgba(255,255,255,1)' },
   switchTrack: { width: 51, height: 31, borderRadius: 16, padding: 1, borderWidth: 1, borderColor: colors.control, backgroundColor: 'rgba(255,255,255,0.55)' },

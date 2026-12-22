@@ -2,6 +2,7 @@ import { useEffect, useRef, type ReactNode } from 'react';
 import { Platform, Pressable, StyleSheet, type PressableProps, type StyleProp, type ViewStyle } from 'react-native';
 import Animated, { useAnimatedStyle, useSharedValue, withSpring } from 'react-native-reanimated';
 
+import { REPEATS, useOnce } from '@/lib/double-press';
 import { spring } from '@/theme';
 
 /** A button that gives a little under the finger. Springs jump straight to the end when "Reduce motion" is on. */
@@ -9,16 +10,21 @@ export function Springy({
   children,
   outer,
   to = 0.965,
+  repeats,
+  onPress,
   onPressIn,
   onPressOut,
   ...props
-}: Omit<PressableProps, 'children'> & { children?: ReactNode; /** Layout of the whole control (flex, alignSelf). */ outer?: StyleProp<ViewStyle>; to?: number }) {
+}: Omit<PressableProps, 'children'> & { children?: ReactNode; /** Layout of the whole control (flex, alignSelf). */ outer?: StyleProp<ViewStyle>; to?: number; /** Meant to be pressed quickly many times, such as + and −. */ repeats?: boolean }) {
+  const once = useOnce(onPress);
   const scale = useSharedValue(1);
   const move = useAnimatedStyle(() => ({ transform: [{ scale: scale.get() }] }));
   return (
     <Animated.View style={[outer, move]}>
       <Pressable
         {...props}
+        {...(repeats ? REPEATS : null)}
+        onPress={repeats ? onPress : once}
         onPressIn={(e) => {
           scale.set(withSpring(to, spring.press));
           onPressIn?.(e);

@@ -1,20 +1,22 @@
 import { GildaDisplay_400Regular } from '@expo-google-fonts/gilda-display';
 import { useFonts } from 'expo-font';
-import { Stack, router, useGlobalSearchParams, usePathname, useSegments, type Href } from 'expo-router';
+import { Stack, router, useGlobalSearchParams, usePathname, useSegments, type ErrorBoundaryProps, type Href } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, type ReactNode } from 'react';
 import { Platform, useWindowDimensions, View } from 'react-native';
 
 import { ConnectionNote } from '@/components/connection-note';
 import { DialogHost } from '@/components/dialog';
 import { Launch } from '@/components/launch';
-import { Button, ErrorPage, HeaderButton } from '@/components/ui';
+import { PageGuard, PageProblem } from '@/components/page-guard';
+import { Button, ErrorPage, HeaderButton, Loading } from '@/components/ui';
 import { goInside, isSigningIn, openLater, setSigningIn } from '@/lib/after-sign-in';
 import { AuthProvider, useAuth } from '@/lib/auth';
+import { ignoreSecondClick } from '@/lib/double-press';
 import { tr, useLang } from '@/lib/i18n';
 import { usePushTaps } from '@/lib/push';
-import { UnreadProvider } from '@/lib/unread';
+import { UnreadProvider, useUnread } from '@/lib/unread';
 import { colors, fonts, maxContentWidth } from '@/theme';
 
 SplashScreen.preventAutoHideAsync().catch(() => {});
@@ -67,6 +69,47 @@ function PushTaps() {
   return null;
 }
 
+/** What a page is called in the browser's tab and history. Never someone's name: other people use the same computer. */
+function pageName(path: string): string {
+  const is = (start: string) => path === start || path.startsWith(`${start}/`);
+  if (is('/sign-in')) return tr('Sign in');
+  if (is('/reset-password')) return tr('New password');
+  if (is('/carers')) return tr('Carers');
+  if (is('/carer')) return tr('Carer');
+  if (is('/work')) return tr('Jobs');
+  if (is('/job')) return tr('Care request');
+  if (is('/bookings')) return tr('Bookings');
+  if (is('/booking') || is('/admin/booking')) return tr('Booking');
+  if (is('/book-again')) return tr('Book again');
+  if (is('/inbox')) return tr('Inbox');
+  if (is('/chat')) return tr('Chat');
+  if (is('/account')) return tr('Profile');
+  if (is('/profile')) return tr('Edit profile');
+  if (is('/saved')) return tr('Saved carers');
+  if (is('/request/new')) return tr('Ask for help');
+  if (is('/request')) return tr('Your request');
+  if (is('/provider')) return tr('My carer details');
+  if (is('/record')) return tr('My work record');
+  if (is('/help')) return tr('Help and safety');
+  if (is('/privacy')) return tr('Privacy');
+  if (is('/terms')) return tr('Terms of use');
+  if (is('/admin')) return tr(path === '/admin' ? 'Review' : 'Application');
+  return '';
+}
+
+/** "(2) Bookings · Lotus Link": with several tabs open, the right one is easy to find, and a new message shows from another tab. */
+function TabTitle() {
+  const path = usePathname();
+  const lang = useLang();
+  const { alerts, messages } = useUnread();
+  const count = alerts + messages;
+  useEffect(() => {
+    if (Platform.OS !== 'web') return;
+    document.title = `${count ? `(${count > 99 ? '99+' : count}) ` : ''}${[pageName(path), 'Lotus Link'].filter(Boolean).join(' · ')}`;
+  }, [path, lang, count]);
+  return null;
+}
+
 /** The opening animation stays until the app knows who is signed in. */
 function Opening() {
   const { loading } = useAuth();
@@ -95,6 +138,13 @@ function BackButton({ canGoBack }: { canGoBack?: boolean }) {
   );
 }
 
+/** Pages that need an account open once we know whose it is, so a page opened from a link never starts without one. */
+function Page({ name, children }: { name: string; children: ReactNode }) {
+  const { loading, profile } = useAuth();
+  if ((loading || !profile) && name !== 'index' && !PUBLIC.includes(name)) return <Loading />;
+  return <PageGuard>{children}</PageGuard>;
+}
+
 /** The screens, or one page that says why the account could not be opened. */
 function Screens() {
   // A new language remounts the screens so every text is read again.
@@ -106,6 +156,7 @@ function Screens() {
       <View style={{ flex: 1, display: problem ? 'none' : 'flex' }}>
         <Stack
           key={lang}
+          screenLayout={({ route, children }) => <Page name={route.name}>{children}</Page>}
           screenOptions={({ navigation }) => ({
             // No header bar: the title and round glass buttons float over the page (iOS 26 draws them as Liquid Glass).
             headerTransparent: true,
@@ -152,10 +203,22 @@ function Screens() {
   );
 }
 
+/** For a problem outside the pages themselves, which their own guard can't catch. */
+export function ErrorBoundary({ retry }: ErrorBoundaryProps) {
+  return (
+    <>
+      <PageProblem onRetry={retry} />
+      {/* In a browser the opening page is still on top. */}
+      {Platform.OS === 'web' ? <Launch ready /> : null}
+    </>
+  );
+}
+
 export default function RootLayout() {
   // Everyday text uses the phone's own font. Gilda Display (the logo's lettering) is for the wordmark and titles;
   // if it fails to load, the app still starts with the system font.
   const [loaded, failed] = useFonts({ GildaDisplay_400Regular });
+  useEffect(ignoreSecondClick, []);
 
   if (!loaded && !failed) return null;
 
@@ -164,6 +227,7 @@ export default function RootLayout() {
       <UnreadProvider>
         <AuthGate />
         <PushTaps />
+        <TabTitle />
         <StatusBar style="dark" />
         <Screens />
         <ConnectionNote />

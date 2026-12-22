@@ -231,8 +231,11 @@ export const DOC_LABELS: Record<Exclude<DocKind, 'qualification'>, string> = {
 /** Old NIC: 9 digits + V/X. New NIC: 12 digits. */
 export const isValidNic = (nic: string) => /^([0-9]{9}[VvXx]|[0-9]{12})$/.test(nic.trim());
 
+/** An amount or a time stays in one piece at the end of a line. */
+const inOnePiece = (text: string) => text.replace(/ /g, '\u00A0');
+
 export const formatLkr = (n?: number | null) =>
-  n == null ? '' : 'Rs. ' + n.toLocaleString('en-LK', { maximumFractionDigits: 0 });
+  n == null ? '' : inOnePiece('Rs. ' + n.toLocaleString('en-LK', { maximumFractionDigits: 0 }));
 
 const pad = (n: number) => String(n).padStart(2, '0');
 
@@ -245,7 +248,7 @@ export const formatWhen = (iso: string) => {
 export const formatTime = (iso: string) => {
   const d = new Date(iso);
   const h = d.getHours();
-  return trf(h < 12 ? '{0} AM' : '{0} PM', `${h % 12 || 12}:${pad(d.getMinutes())}`);
+  return inOnePiece(trf(h < 12 ? '{0} AM' : '{0} PM', `${h % 12 || 12}:${pad(d.getMinutes())}`));
 };
 
 export const formatDay = (iso: string) => {
@@ -256,6 +259,12 @@ export const formatDay = (iso: string) => {
   if (diff === 1) return tr('Tomorrow');
   if (diff === -1) return tr('Yesterday');
   return `${tr(WEEKDAYS[d.getDay()])} ${d.getDate()} ${tr(MONTHS[d.getMonth()])}`;
+};
+
+/** "2 May 1990" for a date kept as 1990-05-02. */
+export const dateText = (ymd: string) => {
+  const [y, m, d] = ymd.split('-').map(Number);
+  return `${d} ${tr(MONTHS[m - 1])} ${y}`;
 };
 
 /** "just now", "5 min ago", "3 h ago", "2 d ago", then a date. */
@@ -356,7 +365,7 @@ export const payPerDay = (r: Pick<CareRequest, 'budget_amount' | 'budget_unit' |
   !r.budget_amount ? 0 : r.budget_unit === 'hour' ? r.budget_amount * (r.hours_per_day ?? 8) : r.budget_unit === 'total' ? r.budget_amount / Math.max(1, r.days) : r.budget_amount;
 
 export const rateText = (amount?: number | null, unit?: string | null) =>
-  amount ? `${formatLkr(amount)}${unit === 'hour' ? tr(' / h') : unit === 'day' ? tr(' / day') : ''}` : 'Rate to agree';
+  amount ? `${formatLkr(amount)}${inOnePiece(unit === 'hour' ? tr(' / h') : unit === 'day' ? tr(' / day') : '')}` : 'Rate to agree';
 
 /** "Rs. 3,000 per day", already in the chosen language. */
 export const perText = (amount: number | null | undefined, unit?: string | null) => (amount ? `${formatLkr(amount)} ${tr(labelOf(BUDGET_UNITS, unit))}` : '');
@@ -372,11 +381,34 @@ export const personText = (p: { name?: string | null; age?: number | string | nu
 // "K." and "K.M." and "Mrs": part of a name, but not what anyone is called.
 const notCalled = (word: string) => /^\p{L}$/u.test(word) || word.includes('.') || /^(mr|mrs|ms|miss|dr|rev|prof)$/i.test(word);
 
+/** "Nugegoda, Colombo", and only "Colombo" when what stands before already ends in the district's name. */
+export function placeText(before: (string | null | undefined | false)[], district: string) {
+  const start = before
+    .map((p) => (p || '').trim())
+    .filter(Boolean)
+    .join(', ');
+  const end = start.split(/,\s*/).pop()?.toLowerCase();
+  if (end === district.toLowerCase() || end === tr(district).toLowerCase()) return start;
+  return start ? `${start}, ${tr(district)}` : tr(district);
+}
+
 /** The name to use for someone: "Dilani" for "Dilani Fernando", "Perera" for "K. M. Perera". */
 export const firstName = (name: string) => {
   const words = name.trim().split(/\s+/);
   return words.find((w) => !notCalled(w)) ?? words[0];
 };
+
+/** A typed name as others will see it: single spaces, and "Kamal de Silva" for "kamal de silva". */
+export const tidyName = (name: string) =>
+  name
+    .trim()
+    .split(/\s+/)
+    .map((w, i) =>
+      w !== w.toLowerCase() || (i > 0 && /^(de|da|der|van|von|bin|binti|ibn|al|el)$/.test(w))
+        ? w
+        : w.replace(/(^|[.'’-])([a-z])/g, (_, before: string, letter: string) => before + letter.toUpperCase())
+    )
+    .join(' ');
 
 /** What is wrong with a typed name, if anything. Others see its first word all over the app. */
 export const nameProblem = (name: string) =>
@@ -393,6 +425,8 @@ export const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n ==
 
 /** "Today, 4:52 PM". */
 export const whenText = (iso: string) => `${formatDay(iso)}, ${formatTime(iso)}`;
+/** The same inside a sentence: "It is planned for today, 4:52 PM". */
+export const whenInside = (iso: string) => whenText(iso).replace(/^(Today|Tomorrow|Yesterday)/, (day) => day.toLowerCase());
 
 /**
  * Visits happen in Sri Lanka. For someone whose phone or computer is on another country's

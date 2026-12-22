@@ -804,11 +804,11 @@ function Stepper({ label, value, onChange }: { label: string; value: number; onC
     <Row style={{ justifyContent: 'space-between' }} gap={12}>
       <T v="label">{label}</T>
       <Row gap={12}>
-        <IconButton name="remove" label={`Fewer ${label.toLowerCase()}`} onPress={() => onChange(Math.max(1, value - 1))} disabled={value <= 1} bg={colors.surface} size={44} />
+        <IconButton name="remove" label={`Fewer ${label.toLowerCase()}`} onPress={() => onChange(Math.max(1, value - 1))} disabled={value <= 1} bg={colors.surface} size={44} repeats />
         <T v="h2" num style={{ minWidth: 32, textAlign: 'center' }} accessibilityLabel={`${value} ${label.toLowerCase()}`}>
           {value}
         </T>
-        <IconButton name="add" label={`More ${label.toLowerCase()}`} onPress={() => onChange(Math.min(90, value + 1))} disabled={value >= 90} bg={colors.surface} size={44} />
+        <IconButton name="add" label={`More ${label.toLowerCase()}`} onPress={() => onChange(Math.min(90, value + 1))} disabled={value >= 90} bg={colors.surface} size={44} repeats />
       </Row>
     </Row>
   );

@@ -1,14 +1,14 @@
 import { Image } from 'expo-image';
 import * as Linking from 'expo-linking';
-import { router } from 'expo-router';
+import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
 import { Platform, View } from 'react-native';
 
 import { LanguageSwitch } from '@/components/language';
 import { Banner, Button, Card, ChoiceCard, ErrorText, Field, Row, Screen, Segmented, T, TextLink, type InputRef } from '@/components/ui';
-import { goInside, openLater, setSigningIn } from '@/lib/after-sign-in';
+import { comesToApply, goInside, openLater, setSigningIn } from '@/lib/after-sign-in';
 import { useAuth, type Mode } from '@/lib/auth';
-import { nameProblem } from '@/lib/care';
+import { nameProblem, tidyName } from '@/lib/care';
 import { demoSignIn } from '@/lib/demo';
 import { useProblems } from '@/lib/form';
 import { cleanPhone, PHONE_HINT, toE164 } from '@/lib/phone';
@@ -26,13 +26,16 @@ const isEmail = (v: string) => /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(v);
 
 export default function SignIn() {
   const { setMode: setAppMode } = useAuth();
-  const [mode, setMode] = useState<'sign_in' | 'sign_up'>('sign_in');
+  // Someone new, from "Get started" or the homepage's "Apply as a carer", starts with a new account.
+  const { new: getStarted } = useLocalSearchParams<{ new?: string }>();
+  const [newCarer] = useState(comesToApply);
+  const [mode, setMode] = useState<'sign_in' | 'sign_up'>(newCarer || getStarted ? 'sign_up' : 'sign_in');
   const [method, setMethod] = useState<'email' | 'phone'>('email');
   const [codeSentTo, setCodeSentTo] = useState<string | null>(null);
   const [code, setCode] = useState('');
   const [canResend, setCanResend] = useState(false);
   const [sentCount, setSentCount] = useState(0);
-  const [goal, setGoal] = useState<'family' | 'carer'>('family');
+  const [goal, setGoal] = useState<'family' | 'carer'>(newCarer ? 'carer' : 'family');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [show, setShow] = useState(false);
@@ -88,12 +91,12 @@ export default function SignIn() {
         const { data, error } = await supabase.auth.signUp({
           email: email.trim(),
           password,
-          options: { data: { full_name: fullName.trim(), phone: number! } },
+          options: { data: { full_name: tidyName(fullName), phone: number! } },
         });
         if (error) throw error;
         if (!data.session) {
           setSigningIn(false);
-          setInfo('Check your email to confirm your account, then sign in.');
+          setInfo('Check your email to confirm your account, then sign in. If no email comes, you may already have an account: sign in, or use "Forgot password?".');
           setMode('sign_in');
           return;
         }
@@ -132,7 +135,7 @@ export default function SignIn() {
     setBusy('main');
     const { error } = await supabase.auth.signInWithOtp({
       phone: e164!,
-      options: { shouldCreateUser: isNew, ...(isNew ? { data: { full_name: fullName.trim(), phone: cleanPhone(phone) } } : {}) },
+      options: { shouldCreateUser: isNew, ...(isNew ? { data: { full_name: tidyName(fullName), phone: cleanPhone(phone) } } : {}) },
     });
     setBusy(null);
     if (error) {

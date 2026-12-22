@@ -18,6 +18,25 @@ export function markWelcomeSeen() {
   }
 }
 
+const KNOWN_KEY = 'lotus.signed.in.before';
+
+/** True once anyone has signed in on this device, so they have an account already. */
+export function signedInBefore(): boolean {
+  try {
+    return globalThis.localStorage?.getItem(KNOWN_KEY) === '1';
+  } catch {
+    return true;
+  }
+}
+
+export function markSignedInBefore() {
+  try {
+    globalThis.localStorage?.setItem(KNOWN_KEY, '1');
+  } catch {
+    // Not important if it fails: "Apply as a carer" offers a new account first.
+  }
+}
+
 const AWAY_KEY = 'lotus.reviewer.away';
 
 /** True while this reviewer has switched to the family or carer side on this device. */

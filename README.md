@@ -6,7 +6,7 @@ Spec: [Lotus Link Care: care workers module spec](https://claude.ai/artifact/UHq
 
 The pharmacy stock finder is on hold and is not in this code yet.
 
-## What's in the app (version 0.5.1)
+## What's in the app (version 0.5.2)
 
 **For families**
 - Home with quick "Find a care worker / attendant / helper" tiles, upcoming visits, open requests and top-rated carers nearby.
@@ -36,7 +36,7 @@ The pharmacy stock finder is on hold and is not in this code yet.
 **For everyone**
 - Sign in with **email and password** or with a **mobile number and SMS code**. Forgot password opens a **set-new-password** screen from the email link.
 - **Alerts when the app is closed** (push notifications), including urgent requests. Chat text, care notes and report reasons are never put in the push itself.
-- **Sinhala, Tamil and English**: pick on the welcome screen, sign-in screen or Profile.
+- **Sinhala, Tamil and English**: starts in the language of the phone or browser if it is one of these; change it on the welcome screen, sign-in screen or Profile.
 - Inbox with alerts and messages, unread badges, live updates.
 - Account: edit profile and photo, emergency contact, switch between family and carer mode, saved carers, help and safety (1990, 119, 1929), privacy (PDPA summary), delete account.
 - Reviewer side (only for `is_admin` accounts, which start there): the **Review** tab shows the carers waiting for a decision, open safety reports, and family requests that still have no carer, without patient names or addresses. On an application: verify or reject each document, approve, ask for changes or reject, and a warning when the NIC does not match the date of birth. On a report: both phone numbers and how the visit went. Reviewers get an alert for every new application and report.

@@ -1,7 +1,7 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { router } from 'expo-router';
 import { useEffect, useState } from 'react';
-import { useWindowDimensions, View } from 'react-native';
+import { ScrollView, useWindowDimensions, View } from 'react-native';
 import Animated, { Easing, FadeIn, useReducedMotion, useSharedValue, withTiming } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -37,6 +37,11 @@ export default function Welcome() {
   const side = useSide();
   const still = useReducedMotion();
   const { height } = useWindowDimensions();
+  const [card, setCard] = useState(0);
+  const top = Math.max(insets.top, 12);
+  const bottom = Math.max(insets.bottom, 12);
+  // On a small phone, or one held sideways, the flower gives way so that Next stays on the screen.
+  const flower = height >= 480 && (!card || height - top - 48 - card - bottom > 60);
   const [i, setI] = useState(0);
   const slide = SLIDES[i];
   const last = i === SLIDES.length - 1;
@@ -46,50 +51,58 @@ export default function Welcome() {
     open.set(withTiming(SLIDES[i].open, { duration: 1100, easing: Easing.bezier(0.3, 0.6, 0.2, 1) }));
   }, [i, open]);
 
-  function done() {
+  /** "Get started" opens a new account; "Skip" the sign-in page, for people who have one. */
+  function done(isNew: boolean) {
     markWelcomeSeen();
-    router.replace('/sign-in');
+    router.replace(isNew ? '/sign-in?new=1' : '/sign-in');
   }
 
   return (
     <View style={{ flex: 1 }}>
       <Wall />
-      <View style={{ flex: 1, paddingTop: Math.max(insets.top, 12), paddingBottom: Math.max(insets.bottom, 12), paddingHorizontal: 12 }}>
-        <View style={{ flex: 1, width: '100%', maxWidth: maxContentWidth, alignSelf: 'center' }}>
+      <ScrollView
+        style={{ flex: 1 }}
+        contentContainerStyle={{ flexGrow: 1, paddingTop: top, paddingBottom: bottom, paddingHorizontal: 12 }}
+        showsVerticalScrollIndicator={false}>
+        <View style={{ flexGrow: 1, width: '100%', maxWidth: maxContentWidth, alignSelf: 'center' }}>
           <Row style={{ minHeight: 48, justifyContent: 'space-between', paddingHorizontal: side - 12 }}>
             <T v="display" style={{ fontSize: 22, lineHeight: 28 }} color={colors.primary}>
               Lotus Link
             </T>
-            {!last ? <TextLink title="Skip" accessibilityLabel="Skip the introduction" onPress={done} color={colors.inkSoft} /> : null}
+            {!last ? <TextLink title="Skip" accessibilityLabel="Skip the introduction" onPress={() => done(false)} color={colors.inkSoft} /> : null}
           </Row>
 
-          <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', minHeight: 120 }}>
-            <Lotus open={open} archFrom={0.74} size={Math.min(300, Math.max(150, height * 0.3))} />
-          </View>
-
-          <Glass radius={36} style={{ padding: side, gap: 20 }}>
-            <Animated.View key={i} entering={FadeIn.duration(320)} style={{ gap: 10, minHeight: 132 }}>
-              <T v="title" header>
-                {slide.title}
-              </T>
-              <T color={colors.inkSoft}>{slide.body}</T>
-            </Animated.View>
-            {i === 0 ? <LanguageSwitch /> : null}
-            <View style={{ flexDirection: 'row', gap: 6 }} accessible accessibilityRole="progressbar" accessibilityLabel={tr(`Page ${i + 1} of ${SLIDES.length}`)}>
-              {SLIDES.map((_, k) => (
-                <View key={k} style={{ width: k === i ? 24 : 8, height: 8, borderRadius: 4, backgroundColor: k === i ? colors.primary : colors.quietBorder }} />
-              ))}
+          {flower ? (
+            <View style={{ flexGrow: 1, alignItems: 'center', justifyContent: 'center', minHeight: 120 }}>
+              <Lotus open={open} archFrom={0.74} size={Math.min(300, Math.max(120, height * 0.3))} />
             </View>
-            <Button title={last ? 'Get started' : 'Next'} icon={last ? undefined : 'arrow-forward'} onPress={() => (last ? done() : setI(i + 1))} />
-            <Row gap={8} style={{ alignItems: 'flex-start' }}>
-              <Ionicons name="lock-closed-outline" size={16} color={colors.muted} style={{ marginTop: 1 }} />
-              <T v="caption" style={{ flex: 1 }}>
-                Your details stay private. Carers see the patient’s name and address only after you book them.
-              </T>
-            </Row>
-          </Glass>
+          ) : null}
+
+          <View onLayout={(e) => setCard(Math.round(e.nativeEvent.layout.height))}>
+            <Glass radius={36} style={{ padding: side, gap: 20 }}>
+              <Animated.View key={i} entering={FadeIn.duration(320)} style={{ gap: 10, minHeight: height < 480 ? 0 : 132 }}>
+                <T v="title" header>
+                  {slide.title}
+                </T>
+                <T color={colors.inkSoft}>{slide.body}</T>
+              </Animated.View>
+              {i === 0 ? <LanguageSwitch /> : null}
+              <View style={{ flexDirection: 'row', gap: 6 }} accessible accessibilityRole="progressbar" accessibilityLabel={tr(`Page ${i + 1} of ${SLIDES.length}`)}>
+                {SLIDES.map((_, k) => (
+                  <View key={k} style={{ width: k === i ? 24 : 8, height: 8, borderRadius: 4, backgroundColor: k === i ? colors.primary : colors.quietBorder }} />
+                ))}
+              </View>
+              <Button title={last ? 'Get started' : 'Next'} icon={last ? undefined : 'arrow-forward'} onPress={() => (last ? done(true) : setI(i + 1))} />
+              <Row gap={8} style={{ alignItems: 'flex-start' }}>
+                <Ionicons name="lock-closed-outline" size={16} color={colors.muted} style={{ marginTop: 1 }} />
+                <T v="caption" style={{ flex: 1 }}>
+                  Your details stay private. Carers see the patient’s name and address only after you book them.
+                </T>
+              </Row>
+            </Glass>
+          </View>
         </View>
-      </View>
+      </ScrollView>
     </View>
   );
 }

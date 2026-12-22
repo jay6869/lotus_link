@@ -18,6 +18,7 @@ import {
   lankaTime,
   nextDays,
   personText,
+  placeText,
   toLankaDays,
   typeInfo,
   whenText,
@@ -26,7 +27,7 @@ import {
   type SearchProvider,
 } from '@/lib/care';
 import { must, useData } from '@/lib/hooks';
-import { tr, trf } from '@/lib/i18n';
+import { trf } from '@/lib/i18n';
 import { bookingContact, hasRepeatCare, useRepeatCare, type Contact } from '@/lib/repeat-care';
 import { errorText, supabase } from '@/lib/supabase';
 
@@ -149,7 +150,7 @@ function Form({ data }: { data: Data }) {
     router.replace(`/request/${(made as { id: string }).id}`);
   }
 
-  const where = (req.setting === 'hospital' ? [req.hospital_name, req.ward, tr(req.district)] : [req.address_line, tr(req.district)]).filter(Boolean).join(', ');
+  const where = placeText(req.setting === 'hospital' ? [req.hospital_name, req.ward] : [req.address_line], req.district);
 
   return (
     <Screen

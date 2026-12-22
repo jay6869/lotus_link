@@ -7,6 +7,7 @@ import { clearDrafts } from './draft';
 import { errorText, isOffline } from './errors';
 import { reviewerAway, setReviewerAway } from './prefs';
 import { forgetPushOnSignOut } from './push';
+import { hasRepeatCare } from './repeat-care';
 import { supabase } from './supabase';
 
 /** The side of the app someone is using. Only reviewers (is_admin) can be on the review side, and they start there. */
@@ -71,6 +72,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       setProblem(null);
       return;
     }
+    hasRepeatCare(); // Asked now, so pages don't change their words a moment after they open.
     const [me, prov] = await Promise.all([
       supabase
         .from('profiles')

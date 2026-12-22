@@ -27,6 +27,7 @@ import {
   timeAgo,
   timeLeft,
   typeInfo,
+  whenInside,
   whenText,
   type CareRequest,
   type MyBooking,
@@ -36,6 +37,7 @@ import {
 } from '@/lib/care';
 import { colors, radius, space, shadow } from '@/theme';
 import type { useAvailability } from '@/lib/availability';
+import { useOnce } from '@/lib/double-press';
 import { tr, trf } from '@/lib/i18n';
 import { saidNo } from '@/lib/visits';
 import { Avatar, Button, IconButton, Pill, Row, Stars, T, Toggle, UrgentLabel, type IconName } from './ui';
@@ -94,8 +96,9 @@ function Chevron() {
 
 /** A pressable row that lives inside a Group. Feedback on touch-down. */
 function RowPress({ onPress, label, children, style }: { onPress: () => void; label: string; children: ReactNode; style?: object }) {
+  const once = useOnce(onPress);
   return (
-    <Pressable onPress={onPress} accessibilityRole="button" accessibilityLabel={label} style={({ pressed }) => [st.row, style, pressed && { backgroundColor: colors.pressed }]}>
+    <Pressable onPress={once} accessibilityRole="button" accessibilityLabel={label} style={({ pressed }) => [st.row, style, pressed && { backgroundColor: colors.pressed }]}>
       {children}
     </Pressable>
   );
@@ -141,7 +144,7 @@ export function BookingRow({ b, lead }: { b: MyBooking; lead?: string }) {
           <T v="small">{what}</T>
           <Row style={{ justifyContent: 'space-between', flexWrap: 'wrap' }} gap={8}>
             <T v="small" num>
-              {live ? `Booked for ${when}` : duration}
+              {live ? `Booked for ${whenInside(b.start_at)}` : duration}
             </T>
             {b.unread ? (
               <Row gap={4}>
@@ -234,7 +237,7 @@ export function RequestRow({ r, responses }: { r: CareRequest; responses: number
       ? `Review ${plural(responses, 'offer')}`
       : saidNo(r)
         ? 'They can’t come. Ask other carers.'
-        : `${r.target_provider_id ? 'Sent to one carer' : 'Alert sent'} · ${timeLeft(openUntil(r))}`
+        : `${r.target_provider_id ? 'Sent to one carer' : 'No offers yet'} · ${timeLeft(openUntil(r))}`
     : status === 'expired'
       ? 'Not booked in time. You can post it again.'
       : null;

@@ -8,6 +8,7 @@ import { Avatar, EmptyState, ErrorState, Group, Loading, Row, ScreenList, Segmen
 import { HIDDEN } from '@/lib/a11y';
 import { useAuth } from '@/lib/auth';
 import { alertBody, NOTIFICATION_ICONS, plural, timeAgo, typeInfo, type AppNotification, type MyBooking } from '@/lib/care';
+import { useOnce } from '@/lib/double-press';
 import { must, useData } from '@/lib/hooks';
 import { nextOfEachPlan } from '@/lib/order';
 import { supabase } from '@/lib/supabase';
@@ -116,9 +117,10 @@ export default function Inbox() {
 function AlertRow({ n, onPress }: { n: AppNotification; onPress: () => void }) {
   const unread = !n.read_at;
   const body = alertBody(n);
+  const once = useOnce(onPress);
   return (
     <Pressable
-      onPress={onPress}
+      onPress={once}
       accessibilityRole="button"
       accessibilityLabel={[unread ? 'Unread' : null, n.title, body, timeAgo(n.created_at)].filter(Boolean).join(', ')}
       style={({ pressed }) => [s.row, pressed && { backgroundColor: colors.pressed }]}>
@@ -130,7 +132,7 @@ function AlertRow({ n, onPress }: { n: AppNotification; onPress: () => void }) {
           <T v={unread ? 'strong' : 'body'} style={{ flex: 1 }} lines={3}>
             {n.title}
           </T>
-          <T v="caption" num>
+          <T v="caption" num style={{ flexShrink: 0 }}>
             {timeAgo(n.created_at)}
           </T>
         </Row>
@@ -147,9 +149,10 @@ function AlertRow({ n, onPress }: { n: AppNotification; onPress: () => void }) {
 
 function ThreadRow({ b }: { b: MyBooking }) {
   const preview = b.last_message ?? `${typeInfo(b.provider_type).title} booking. Say hello.`;
+  const open = useOnce(() => router.push(`/chat/${b.id}`));
   return (
     <Pressable
-      onPress={() => router.push(`/chat/${b.id}`)}
+      onPress={open}
       accessibilityRole="button"
       accessibilityLabel={[b.other_name, b.unread ? plural(b.unread, 'unread message') : null, preview, b.last_message_at ? timeAgo(b.last_message_at) : null].filter(Boolean).join(', ')}
       style={({ pressed }) => [s.row, { alignItems: 'center' }, pressed && { backgroundColor: colors.pressed }]}>
@@ -159,7 +162,7 @@ function ThreadRow({ b }: { b: MyBooking }) {
           <T v={b.unread ? 'strong' : 'body'} lines={2} style={{ flex: 1 }} raw>
             {b.other_name}
           </T>
-          <T v="caption" num>
+          <T v="caption" num style={{ flexShrink: 0 }}>
             {b.last_message_at ? timeAgo(b.last_message_at) : ''}
           </T>
         </Row>

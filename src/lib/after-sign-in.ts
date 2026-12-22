@@ -2,6 +2,8 @@
 // the sign-in screen, and someone who joins to work goes straight to the application.
 import { router, type Href } from 'expo-router';
 
+import { markSignedInBefore, signedInBefore } from './prefs';
+
 let wanted: { path: string; uid: string | null } | null = null;
 let leaving = false;
 let busy = false;
@@ -12,16 +14,21 @@ export function openLater(path: string | null, uid: string | null = null) {
   wanted = path && path.startsWith('/') && !path.startsWith('//') ? { path, uid } : null;
 }
 
+/** "Apply as a carer" on the homepage, on a device nobody has signed in on: they need a new account first. */
+export const comesToApply = () => !!wanted?.path.startsWith('/provider/apply') && !wanted.uid && !signedInBefore();
+
 const TABS = ['/', '/carers', '/work', '/bookings', '/inbox', '/account'];
 
 /** Someone pressed "Sign out": whoever signs in next starts on Home, not on the page this person left. */
 export function forgetPages() {
+  markSignedInBefore();
   wanted = null;
   leaving = true;
 }
 
 /** Opens Home, or the remembered page with Home behind it, so Back always leads somewhere. */
 export function goInside(uid: string) {
+  markSignedInBefore();
   const to = wanted && (!wanted.uid || wanted.uid === uid) ? wanted.path : '/';
   wanted = null;
   leaving = false;

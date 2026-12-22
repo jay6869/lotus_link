@@ -1,0 +1,52 @@
+<!DOCTYPE html>
+<html lang="en" data-app="/app">
+<!-- The host shows this page for any address that does not exist, also /a/b/c, so every link here starts with a slash. -->
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Page not found · Lotus Link</title>
+<meta name="robots" content="noindex">
+<meta name="theme-color" content="#F3EBE1">
+<link rel="icon" href="/assets/icon.svg" type="image/svg+xml">
+<link rel="icon" href="/assets/favicon-32.png" sizes="32x32" type="image/png">
+<link rel="apple-touch-icon" href="/assets/apple-touch-icon.png">
+<link rel="preload" href="/assets/fonts/gilda-display.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="/styles.css">
+</head>
+<body class="plain">
+<a class="skip" href="#main" data-t="skip">Skip to content</a>
+
+<header class="bar">
+  <a class="brand" href="/" aria-label="Lotus Link">
+      <svg class="mark nav-mark" viewBox="0 0 512 456" aria-hidden="true" focusable="false">
+        <path class="arch" pathLength="1" d="M91.87 439.64A239.67 245.01 0 1 1 420.13 439.64" />
+        <path class="cross" d="M246.57 74.51h18.86v21.75h21.75v18.86h-21.75v21.75h-18.86v-21.75h-21.75v-18.86h21.75Z" />
+        <path class="leaf l" d="M60.11 343.1C74.21 332.23 91.7 332.34 101.42 333.56C130.21 337.17 148.59 353.6 169.31 370.11C190.37 386.88 216.95 395.61 242.48 379.1C231.84 402.87 206.94 413.58 183.54 413.05C154.69 412.41 132.62 400.92 110.25 376.51C97.65 362.76 80.61 343.47 60.11 343.1Z" /><path class="leaf r" d="M451.89 343.1C437.79 332.23 420.3 332.34 410.58 333.56C381.79 337.17 363.41 353.6 342.69 370.11C321.63 386.88 295.05 395.61 269.52 379.1C280.16 402.87 305.06 413.58 328.46 413.05C357.31 412.41 379.38 400.92 401.75 376.51C414.35 362.76 431.39 343.47 451.89 343.1Z" />
+        <path class="petal o l" d="M86.68 261.24C127.96 251.09 150.9 272.8 168.04 298.97C180.81 318.47 203.23 345.65 240.46 356.65C199.34 372.3 156 352.88 137.19 335.2C115.21 314.55 104.65 288.45 86.68 261.24Z" /><path class="petal o r" d="M425.32 261.24C384.04 251.09 361.1 272.8 343.96 298.97C331.19 318.47 308.77 345.65 271.54 356.65C312.66 372.3 356 352.88 374.81 335.2C396.79 314.55 407.35 288.45 425.32 261.24Z" />
+        <path class="petal i l" d="M151.91 193.53C170.65 195.95 194.02 204.79 208.14 221.58C190.39 259.21 194.28 308.27 223.48 340.38C182.39 319.36 175.01 284.89 149.72 264.24C145.01 244.86 145.32 214.32 151.91 193.53Z" /><path class="petal i r" d="M360.09 193.53C341.35 195.95 317.98 204.79 303.86 221.58C321.61 259.21 317.72 308.27 288.52 340.38C329.61 319.36 336.99 284.89 362.28 264.24C366.99 244.86 366.68 214.32 360.09 193.53Z" />
+        <path class="petal" d="M256 169.64C231.47 189.76 205.87 229.37 205.87 271.07C205.87 310.07 226.75 341.48 256 355.2C285.25 341.48 306.13 310.07 306.13 271.07C306.13 229.37 280.53 189.76 256 169.64Z" />
+      </svg>
+    <span>Lotus Link</span>
+  </a>
+  <div class="bar-end">
+    <div class="langs glass" role="group" aria-label="සිංහල / தமிழ் / English">
+      <button type="button" data-lang="si" lang="si" aria-label="සිංහල (Sinhala)">සිං</button>
+      <button type="button" data-lang="ta" lang="ta" aria-label="தமிழ் (Tamil)">த</button>
+      <button type="button" data-lang="en" lang="en" aria-label="English">EN</button>
+    </div>
+    <a class="pill glass" href="/app/" data-app-path="/" data-t="nav.app">Open app</a>
+  </div>
+</header>
+
+<main id="main">
+  <h1 data-t="lost.h">This page isn’t here</h1>
+  <p class="lost" data-t="lost.p">The link may be old, or it was typed with a mistake.</p>
+  <p class="ways">
+    <a class="pill glass" href="/" data-t="lost.home">Go to the homepage</a>
+    <a class="pill glass" href="/app/" data-app-path="/" data-t="nav.app">Open app</a>
+  </p>
+</main>
+<script src="/i18n.js"></script>
+<script src="/main.js"></script>
+</body>
+</html>

@@ -6,7 +6,7 @@ import { View } from 'react-native';
 import { ServiceTags, returning } from '@/components/care-cards';
 import { Avatar, Banner, Button, EmptyState, ErrorState, Figures, Group, IconButton, KeyValue, Loading, notify, Pill, Row, Screen, Section, Stars, T } from '@/components/ui';
 import { useAuth } from '@/lib/auth';
-import { LANGUAGES, LEVEL_TEXT, firstName, labelOf, plural, rateText, timeAgo, typeInfo, type ProviderReview, type SearchProvider } from '@/lib/care';
+import { LANGUAGES, LEVEL_TEXT, firstName, labelOf, placeText, plural, rateText, timeAgo, typeInfo, type ProviderReview, type SearchProvider } from '@/lib/care';
 import { setSaved } from '@/lib/favourites';
 import { must, useData } from '@/lib/hooks';
 import { hasRepeatCare } from '@/lib/repeat-care';
@@ -62,7 +62,7 @@ export default function CarerProfile() {
 
   const stars = [5, 4, 3, 2, 1].map((n) => ({ n, count: reviews.filter((r) => r.stars === n).length }));
   const details = [
-    { icon: 'location-outline' as const, k: 'Area', v: `${c.town ? `${c.town}, ` : ''}${tr(c.district)}${c.distance_km != null ? ` · ${c.distance_km} km away` : ''}` },
+    { icon: 'location-outline' as const, k: 'Area', v: `${placeText([c.town], c.district)}${c.distance_km != null ? ` · ${c.distance_km} km away` : ''}` },
     { icon: 'chatbubbles-outline' as const, k: 'Speaks', v: c.languages.map((l) => tr(labelOf(LANGUAGES, l))).join(', ') },
     { icon: 'person-outline' as const, k: 'About', v: [c.gender === 'female' ? tr('Female') : c.gender === 'male' ? tr('Male') : null, c.age ? trf('{0} years old', c.age) : null].filter(Boolean).join(', ') },
     { icon: 'cash-outline' as const, k: 'Usual rates', v: [c.rate_hour ? rateText(c.rate_hour, 'hour') : null, c.rate_day ? rateText(c.rate_day, 'day') : null].filter(Boolean).join('  ·  ') || 'Agree with the carer' },

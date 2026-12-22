@@ -39,11 +39,26 @@ const fetchInTime: typeof fetch = async (input, init) => {
   }
 };
 
+/** Where the sign-in is kept. A browser told to save nothing for this site refuses, so then it lasts until the page is closed. */
+function signInStorage(): Pick<Storage, 'getItem' | 'setItem' | 'removeItem'> {
+  try {
+    localStorage.getItem('');
+    return localStorage;
+  } catch {
+    const kept = new Map<string, string>();
+    return {
+      getItem: (key) => kept.get(key) ?? null,
+      setItem: (key, value) => void kept.set(key, value),
+      removeItem: (key) => void kept.delete(key),
+    };
+  }
+}
+
 export const supabase: SupabaseClient = isDemo
   ? (createDemoClient() as unknown as SupabaseClient)
   : createClient(supabaseUrl!, supabaseKey!, {
       auth: {
-        storage: localStorage,
+        storage: signInStorage(),
         autoRefreshToken: true,
         persistSession: true,
         detectSessionInUrl: false,

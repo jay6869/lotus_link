@@ -132,7 +132,7 @@ function Contact({ p, role }: { p?: Person; role: string }) {
           {name}
         </T>
         <T v="small" selectable>
-          {p?.phone ? `${role} · ${showPhone(p.phone)}` : role}
+          {p?.phone ? `${role} · ${showPhone(p.phone).replace(/ /g, '\u00A0')}` : role}
         </T>
       </View>
       <Button title="Call" icon="call-outline" kind="secondary" size="sm" full={false} disabled={!p?.phone} onPress={() => Linking.openURL(`tel:${p?.phone}`)} accessibilityLabel={p?.phone ? `Call ${firstName(name)}` : `${firstName(name)} has no phone number`} />

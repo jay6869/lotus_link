@@ -11,6 +11,7 @@ import {
   DOC_LABELS,
   GENDERS,
   LANGUAGES,
+  dateText,
   formatLkr,
   labelOf,
   nicInfo,
@@ -103,9 +104,9 @@ function ReviewApplication() {
   const verified = docs.filter((d) => d.status === 'verified').length;
   const facts = [
     { icon: 'id-card-outline' as const, k: 'NIC', v: p.nic },
-    { icon: 'person-outline' as const, k: 'Gender, age', v: [labelOf(GENDERS, p.gender), age != null ? plural(age, 'year') : ''].filter(Boolean).join(', ') },
+    { icon: 'person-outline' as const, k: 'Gender, age', v: [labelOf(GENDERS, p.gender), p.date_of_birth && age != null ? `${plural(age, 'year')} (born ${dateText(p.date_of_birth)})` : ''].filter(Boolean).join(', ') },
     { icon: 'call-outline' as const, k: 'Phone', v: showPhone(p.profile.phone) },
-    { icon: 'location-outline' as const, k: 'Area', v: `${p.town ? p.town + ', ' : ''}${p.district}, travels ${p.radius_km} km` },
+    { icon: 'location-outline' as const, k: 'Area', v: `${p.town && p.town.trim().toLowerCase() !== p.district.toLowerCase() ? p.town + ', ' : ''}${p.district}, travels ${p.radius_km} km` },
     { icon: 'chatbubbles-outline' as const, k: 'Languages', v: p.languages.map((l) => labelOf(LANGUAGES, l)).join(', ') },
     { icon: 'time-outline' as const, k: 'Experience', v: p.years_experience ? plural(p.years_experience, 'year') : 'New' },
     { icon: 'list-outline' as const, k: 'Services', v: p.services.map(serviceLabel).join(', ') },
@@ -133,7 +134,7 @@ function ReviewApplication() {
         </Row>
       </View>
 
-      {nicMismatch ? <Banner tone="danger" icon="alert-circle-outline" title="Date of birth does not match the NIC" body={`The NIC gives ${fromNic.dob}. Check the NIC photo.`} /> : null}
+      {nicMismatch ? <Banner tone="danger" icon="alert-circle-outline" title="Date of birth does not match the NIC" body={`The NIC number says ${dateText(fromNic.dob)}. Check the NIC photo.`} /> : null}
 
       <Section title="Details">
         <Group>
@@ -280,7 +281,7 @@ function DocReview({ doc, title, onChange }: { doc: ProviderDocument; title: str
         ) : null}
         {doc.status === 'rejected' && doc.review_note ? <T v="small" color={colors.danger}>Reason: {doc.review_note}</T> : null}
         {url ? <Image source={{ uri: url }} style={{ width: '100%', height: 260, borderRadius: 8 }} contentFit="contain" accessibilityLabel={`${title}, document photo`} /> : null}
-        <Row gap={8} wrap>
+        <Row gap={8} wrap style={{ marginLeft: -14 }}>
           <Button title={url ? 'Hide document' : 'View document'} icon="eye-outline" kind="ghost" size="sm" full={false} onPress={view} />
           {url ? <Button title="Open full size" icon="expand-outline" kind="ghost" size="sm" full={false} onPress={() => Linking.openURL(url)} /> : null}
         </Row>

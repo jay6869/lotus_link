@@ -19,10 +19,12 @@ import {
   PROVIDER_TYPES,
   RADII,
   SERVICES,
+  dateText,
   isExactSpot,
   isValidNic,
   labelOf,
   nicInfo,
+  placeText,
   plural,
   rateText,
   typeInfo,
@@ -168,8 +170,15 @@ export default function Apply() {
     if (status && status !== providerStatus) refreshProfile();
   }, [status, providerStatus, refreshProfile]);
 
-  if (!data && error) return <ErrorState message={error} onRetry={reload} />;
-  if (!data || !uid) return <Loading label="Loading your application" />;
+  if (!data || !uid) {
+    const known = providerStatus && !OPEN.includes(providerStatus);
+    return (
+      <>
+        <Stack.Screen options={{ title: tr(providerStatus === 'approved' ? 'My carer details' : known ? 'My application' : 'Become a carer') }} />
+        {error ? <ErrorState message={error} onRetry={reload} /> : <Loading label="Loading your application" />}
+      </>
+    );
+  }
   if (!status || OPEN.includes(status)) return <ApplicationForm key="all" uid={uid} a={data} reload={reload} />;
   if (part != null && status === 'approved') return <ApplicationForm key={part} uid={uid} a={data} reload={reload} only={part} onDone={() => setPart(null)} />;
   return <Summary a={data} p={data.provider!} onEdit={status === 'approved' ? setPart : undefined} />;
@@ -690,7 +699,7 @@ function ApplicationForm({ uid, a, reload, only, onDone }: { uid: string; a: App
   );
 }
 
-const areaText = (p: Provider) => trf('{0}, up to {1} km away', [p.town, tr(p.district)].filter(Boolean).join(', '), p.radius_km);
+const areaText = (p: Provider) => trf('{0}, up to {1} km away', placeText([p.town], p.district), p.radius_km);
 
 // ---------------------------------------------------------------------------
 // Reading it: after it was sent, and for a carer who is approved
@@ -708,7 +717,7 @@ function Summary({ a, p, onEdit }: { a: Application; p: Provider; onEdit?: (part
     { icon: 'cash-outline' as const, k: 'Usual prices', v: [p.rate_hour ? rateText(p.rate_hour, 'hour') : null, p.rate_day ? rateText(p.rate_day, 'day') : null].filter(Boolean).join('  ·  ') || 'Not given' },
     { icon: 'moon-outline' as const, k: 'Can do', v: [p.overnight ? tr('Overnight stays') : null, p.live_in ? tr('Live-in') : null].filter(Boolean).join(', ') || 'Day visits' },
     { icon: 'chatbubbles-outline' as const, k: 'Speaks', v: p.languages.map((l) => tr(labelOf(LANGUAGES, l))).join(', ') },
-    { icon: 'person-outline' as const, k: 'Born', v: [p.date_of_birth, tr(labelOf(GENDERS, p.gender))].filter(Boolean).join(', ') },
+    { icon: 'person-outline' as const, k: 'Born', v: [p.date_of_birth ? dateText(p.date_of_birth) : null, tr(labelOf(GENDERS, p.gender))].filter(Boolean).join(', ') },
     { icon: 'id-card-outline' as const, k: 'NIC number', v: p.nic },
   ].filter((x) => x.v);
 
@@ -868,7 +877,8 @@ function DocCard({ doc, title, onChange }: { doc: ProviderDocument; title?: stri
       {doc.review_note ? <T v="small" color={colors.danger}>{doc.review_note}</T> : null}
       {url ? <Image source={{ uri: url }} style={{ width: '100%', height: 240, borderRadius: 12 }} contentFit="contain" accessibilityLabel={tr(title ?? 'Your photo')} onError={() => setErr('The photo could not be opened. Try again.')} /> : null}
       <ErrorText text={err} />
-      <Row>
+      {/* Text buttons have room around them; without this their words would not line up with the lines above. */}
+      <Row style={{ marginLeft: -14 }}>
         <Button title={url ? 'Hide' : 'View'} kind="ghost" size="sm" full={false} onPress={view} loading={busy === 'view'} />
         {onChange && doc.status !== 'verified' ? (
           <Button title="Remove" kind="ghost" size="sm" full={false} accessibilityLabel={title ? `Remove ${title}` : 'Remove this photo'} onPress={remove} loading={busy === 'remove'} />

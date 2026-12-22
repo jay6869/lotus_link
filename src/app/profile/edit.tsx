@@ -4,7 +4,7 @@ import { Pressable, View } from 'react-native';
 
 import { Avatar, Button, ErrorText, Field, Loading, Row, Screen, Section, T, useReveal, type InputRef } from '@/components/ui';
 import { useAuth, type Profile } from '@/lib/auth';
-import { nameProblem } from '@/lib/care';
+import { nameProblem, tidyName } from '@/lib/care';
 import { useProblems } from '@/lib/form';
 import { tr } from '@/lib/i18n';
 import { useLeaveGuard } from '@/lib/leave-guard';
@@ -77,7 +77,7 @@ function Form({ profile }: { profile: Profile }) {
     setBusy('save');
     const { error } = await supabase
       .from('profiles')
-      .update({ full_name: name.trim(), phone: number, avatar_url: avatar, emergency_name: eName.trim() || null, emergency_phone: other })
+      .update({ full_name: tidyName(name), phone: number, avatar_url: avatar, emergency_name: eName.trim() || null, emergency_phone: other })
       .eq('id', profile.id);
     if (error) {
       setBusy(null);

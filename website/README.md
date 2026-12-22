@@ -3,6 +3,7 @@
 The public homepage. Plain HTML, CSS and JavaScript with no build step and no libraries.
 
 - `index.html`: the homepage. One scene, about 200 words. Everything longer lives in `questions.html`.
+- `404.html`: what an address that doesn't exist shows. Vercel finds it by its name.
 - `scene.js`: the pond, drawn live with WebGL2: the wall, the water, the lily pads and a lotus that opens as you scroll. `WIDE` and `TALL` at the top hold one camera shot per part of the page (computers, then phones).
 - `main.js`: app links, language switch, the loading page, the words arriving, and driving the pond.
 - `styles.css`: colours from the logo, Gilda Display (the logo's lettering) and Instrument Sans.

@@ -10,6 +10,7 @@
 // Changing the language remounts the app (see _layout.tsx), so nothing needs
 // to subscribe to it except the root.
 import { useSyncExternalStore } from 'react';
+import { Platform } from 'react-native';
 
 import 'expo-sqlite/localStorage/install';
 
@@ -26,10 +27,18 @@ const KEY = 'lotus.lang';
 type Entry = { si?: string; ta?: string };
 const table = strings as Record<string, Entry>;
 
+/** The language chosen before, or else the first one this phone or browser is set to that we have. */
 function stored(): Lang {
   try {
     const v = globalThis.localStorage?.getItem(KEY);
-    return v === 'si' || v === 'ta' ? v : 'en';
+    if (v === 'si' || v === 'ta' || v === 'en') return v;
+  } catch {
+    // Nothing is kept in this browser.
+  }
+  try {
+    const device = Platform.OS === 'web' ? navigator.languages : [Intl.DateTimeFormat().resolvedOptions().locale];
+    const known = device.map((l) => l.slice(0, 2)).find((l) => l === 'si' || l === 'ta' || l === 'en');
+    return (known as Lang | undefined) ?? 'en';
   } catch {
     return 'en';
   }
@@ -53,9 +62,16 @@ export function useLang(): Lang {
   return useSyncExternalStore(subscribe, snapshot, snapshot);
 }
 
+/** Tells the browser which language the page is in, so that it is read aloud with the right voice. */
+function markPage() {
+  if (typeof document !== 'undefined') document.documentElement.lang = lang;
+}
+markPage();
+
 export function setLang(next: Lang) {
   if (next === lang) return;
   lang = next;
+  markPage();
   cache.clear();
   try {
     globalThis.localStorage?.setItem(KEY, next);

@@ -54,8 +54,10 @@ import {
   personText,
   reasonText,
   perText,
+  placeText,
   timeAgo,
   typeInfo,
+  whenInside,
   whenText,
   everyText,
   fromLankaDays,
@@ -215,7 +217,7 @@ export default function BookingDetail() {
     setErr(null);
     if (action === 'finish' && !(await confirm('Finish this visit?', `${first} will be asked to confirm and rate the visit.`, 'Finish'))) return;
     if (action === 'start' && startsAt - Date.now() > EARLY) {
-      if (!(await confirm('Start this visit now?', trf('It is planned for {0}. Start it only if you are there now.', whenText(req.start_at)), 'Start now'))) return;
+      if (!(await confirm('Start this visit now?', trf('It is planned for {0}. Start it only if you are there now.', whenInside(req.start_at)), 'Start now'))) return;
     }
     setBusy(action);
     // Arrival check: only against a pinned home, and never blocking. If the phone
@@ -318,7 +320,7 @@ export default function BookingDetail() {
   ];
   // Once it is over, the carer no longer needs the door, the ward or the emergency contact.
   const exact = family || active;
-  const where = [req.setting === 'hospital' ? req.hospital_name : exact && req.address_line, exact && req.setting === 'hospital' && req.ward, tr(req.district)].filter(Boolean).join(', ');
+  const where = placeText([req.setting === 'hospital' ? req.hospital_name : exact && req.address_line, exact && req.setting === 'hospital' && req.ward], req.district);
 
   return (
     <Screen
@@ -441,7 +443,7 @@ export default function BookingDetail() {
       ) : null}
 
       {carer && active ? <GettingThere req={req} family={first} /> : null}
-      {carer && active ? <ShareLocation bookingId={id} family={first} near={{ lat: req.lat, lng: req.lng }} /> : null}
+      {carer && active ? <ShareLocation bookingId={id} family={first} near={{ lat: req.lat, lng: req.lng }} there={booking.status === 'in_progress' && (req.days <= 1 || req.pattern === 'live_in')} /> : null}
       {!carer && active ? <CarerLocation bookingId={id} name={first} home={{ lat: req.lat, lng: req.lng }} /> : null}
 
       {!carer && booking.status === 'completed' && !confirmed && panel === 'none' ? (
@@ -450,7 +452,7 @@ export default function BookingDetail() {
             Did the visit finish?
           </T>
           <T v="small" color={colors.ink}>
-            {booking.completed_at ? trf('{0} marked it finished ({1}).', first, whenText(booking.completed_at)) : trf('{0} marked it finished.', first)} {tr('Confirm it, or report a problem if something is not right.')}
+            {booking.completed_at ? trf('{0} marked it finished ({1}).', first, whenInside(booking.completed_at)) : trf('{0} marked it finished.', first)} {tr('Confirm it, or report a problem if something is not right.')}
           </T>
           <Button title="Yes, it finished" icon="checkmark-circle-outline" onPress={() => act('confirm')} loading={busy === 'confirm'} />
           {problem('confirm')}
@@ -516,55 +518,65 @@ export default function BookingDetail() {
         </Group>
       </Section>
 
-      <Section title="Care notes">
-        {carer && active ? (
-          <Group>
-            <View style={{ padding: 16, gap: 12 }}>
-              <Chips label="Kind of note" scroll options={CARE_LOG_KINDS.map((k) => ({ value: k.value, label: k.label }))} value={logKind} onChange={setLogKind} />
-              <Field
-                label="Note"
-                value={logText}
-                onChangeText={(v) => {
-                  setLogText(v);
-                  saveDraft(noteKey, v);
-                  if (err?.at === 'note') setErr(null);
-                }}
-                multiline
-                maxLength={1000}
-                error={err?.at === 'note' ? err.text : null}
-                placeholder={logKind === 'vitals' ? 'For example: BP 130/85, sugar 140 after lunch' : logKind === 'medication' ? 'For example: gave Metformin 500 mg at 8 AM' : 'What happened during the visit'}
-              />
-              <Button title="Add note" icon="add" size="md" onPress={addLog} loading={busy === 'log'} />
-            </View>
-          </Group>
-        ) : null}
-        {logs.length ? (
-          <Group>
-            {logs.map((l) => {
-              const k = CARE_LOG_KINDS.find((x) => x.value === l.kind) ?? CARE_LOG_KINDS[0];
-              const [bg, fg] = toneColors[k.tone as Tone];
-              return (
-                <Row key={l.id} gap={12} style={{ alignItems: 'flex-start', padding: 16 }}>
-                  <View style={{ width: 32, height: 32, borderRadius: 16, backgroundColor: bg, alignItems: 'center', justifyContent: 'center' }}>
-                    <Ionicons name={`${k.icon}-outline` as typeof k.icon} size={17} color={fg} />
-                  </View>
-                  <View style={{ flex: 1, gap: 2 }}>
-                    <Row style={{ justifyContent: 'space-between' }} gap={8}>
-                      <T v="strong" style={{ flex: 1 }}>
-                        {k.label}
-                      </T>
-                      <T v="caption">{timeAgo(l.created_at)}</T>
-                    </Row>
-                    <T raw color={colors.inkSoft}>{l.body}</T>
-                  </View>
-                </Row>
-              );
-            })}
-          </Group>
-        ) : (
-          <T v="small">{carer ? 'Add what you did, meals, medicines and BP or sugar readings. The family sees them right away.' : `${first}'s notes about each visit (meals, medicines, BP and sugar) show here.`}</T>
-        )}
-      </Section>
+      {booking.status === 'cancelled' && !logs.length ? null : (
+        <Section title="Care notes">
+          {carer && active ? (
+            <Group>
+              <View style={{ padding: 16, gap: 12 }}>
+                <Chips label="Kind of note" scroll options={CARE_LOG_KINDS.map((k) => ({ value: k.value, label: k.label }))} value={logKind} onChange={setLogKind} />
+                <Field
+                  label="Note"
+                  value={logText}
+                  onChangeText={(v) => {
+                    setLogText(v);
+                    saveDraft(noteKey, v);
+                    if (err?.at === 'note') setErr(null);
+                  }}
+                  multiline
+                  maxLength={1000}
+                  error={err?.at === 'note' ? err.text : null}
+                  placeholder={logKind === 'vitals' ? 'For example: BP 130/85, sugar 140 after lunch' : logKind === 'medication' ? 'For example: gave Metformin 500 mg at 8 AM' : 'What happened during the visit'}
+                />
+                <Button title="Add note" icon="add" size="md" onPress={addLog} loading={busy === 'log'} />
+              </View>
+            </Group>
+          ) : null}
+          {logs.length ? (
+            <Group>
+              {logs.map((l) => {
+                const k = CARE_LOG_KINDS.find((x) => x.value === l.kind) ?? CARE_LOG_KINDS[0];
+                const [bg, fg] = toneColors[k.tone as Tone];
+                return (
+                  <Row key={l.id} gap={12} style={{ alignItems: 'flex-start', padding: 16 }}>
+                    <View style={{ width: 32, height: 32, borderRadius: 16, backgroundColor: bg, alignItems: 'center', justifyContent: 'center' }}>
+                      <Ionicons name={`${k.icon}-outline` as typeof k.icon} size={17} color={fg} />
+                    </View>
+                    <View style={{ flex: 1, gap: 2 }}>
+                      <Row style={{ justifyContent: 'space-between' }} gap={8}>
+                        <T v="strong" style={{ flex: 1 }}>
+                          {k.label}
+                        </T>
+                        <T v="caption">{timeAgo(l.created_at)}</T>
+                      </Row>
+                      <T raw color={colors.inkSoft}>{l.body}</T>
+                    </View>
+                  </Row>
+                );
+              })}
+            </Group>
+          ) : (
+            <T v="small">
+              {booking.status === 'completed'
+                ? carer
+                  ? 'You wrote no notes for this visit.'
+                  : `${first} wrote no notes for this visit.`
+                : carer
+                  ? 'Add what you did, meals, medicines and BP or sugar readings. The family sees them right away.'
+                  : `${first}'s notes about each visit (meals, medicines, BP and sugar) show here.`}
+            </T>
+          )}
+        </Section>
+      )}
 
       {booking.status === 'completed' && !reviewed && (carer || confirmed) ? (
         <View onLayout={arrive('review')}>
@@ -758,10 +770,12 @@ function GettingThere({ req, family }: { req: CareRequest; family: string }) {
 }
 
 /** Carer: share where you are with the family while on the way (only while the app is open). */
-function ShareLocation({ bookingId, family, near }: { bookingId: string; family: string; near: { lat: number; lng: number } }) {
+function ShareLocation({ bookingId, family, near, there }: { bookingId: string; family: string; near: { lat: number; lng: number }; there: boolean }) {
   const share = useLocationShare();
   const mine = share.bookingId === bookingId;
   const on = mine && share.status === 'on';
+  // Arrived, with no other day to travel to: nothing left to share, only to stop.
+  if (there && !mine) return null;
   return (
     <Group>
       <View style={{ padding: 16, gap: 12 }}>

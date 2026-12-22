@@ -1,9 +1,13 @@
 <!doctype html>
-<html lang="%LANG_ISO_CODE%">
+<!-- The app has its own Sinhala and Tamil. A browser that translates the page as well would leave old times and prices standing when they change. -->
+<html lang="%LANG_ISO_CODE%" translate="no">
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, shrink-to-fit=no, viewport-fit=cover" />
     <meta name="theme-color" content="#F6F0E8" />
+    <!-- There is no dark version yet, and "only" stops browsers from making one up. -->
+    <meta name="color-scheme" content="only light" />
+    <meta name="google" content="notranslate" />
     <title>%WEB_TITLE%</title>
     <style id="expo-reset">
       html,
@@ -24,7 +28,53 @@
         height: 100%;
         flex: 1;
       }
+      /* Browsers paint a box they fill in (a saved email and password) pale blue. Waiting a day before
+         that colour starts keeps the app's own look. */
+      input:-webkit-autofill,
+      input:-webkit-autofill:hover,
+      input:-webkit-autofill:focus {
+        -webkit-text-fill-color: #23271f;
+        transition: background-color 1s 86400s, color 1s 86400s;
+      }
     </style>
+    <script>
+      // Stand-ins for what older browsers don't have (iPhones on iOS 15, Chrome before 110). Without
+      // them the app opens there, but stops when it moves between pages or shows the map.
+      (function () {
+        function add(where, name, value) {
+          if (where && !where[name]) Object.defineProperty(where, name, { value: value, writable: true, configurable: true });
+        }
+        function at(i) {
+          i = Math.trunc(i) || 0;
+          return this[i < 0 ? this.length + i : i];
+        }
+        add(Array.prototype, 'at', at);
+        add(String.prototype, 'at', at);
+        add(Array.prototype, 'findLastIndex', function (test, self) {
+          for (var i = this.length - 1; i >= 0; i--) if (test.call(self, this[i], i, this)) return i;
+          return -1;
+        });
+        add(Array.prototype, 'findLast', function (test, self) {
+          return this[this.findLastIndex(test, self)];
+        });
+        add(Array.prototype, 'toSpliced', function () {
+          var copy = this.slice();
+          copy.splice.apply(copy, arguments);
+          return copy;
+        });
+        add(Object, 'hasOwn', function (o, key) {
+          return Object.prototype.hasOwnProperty.call(o, key);
+        });
+        add(window, 'structuredClone', function (v) {
+          return v === undefined ? v : JSON.parse(JSON.stringify(v));
+        });
+        add(window.crypto, 'randomUUID', function () {
+          return '10000000-1000-4000-8000-100000000000'.replace(/[018]/g, function (c) {
+            return (+c ^ (crypto.getRandomValues(new Uint8Array(1))[0] & (15 >> (+c / 4)))).toString(16);
+          });
+        });
+      })();
+    </script>
     <style>
       /* Opening animation: the lotus unfolds into the logo while the app downloads.
          Transform and opacity only, so it stays smooth while the scripts are being read.
@@ -121,19 +171,35 @@
         var still = matchMedia('(prefers-reduced-motion: reduce)').matches;
         // The first visit sees the flower open; a refresh goes straight in as soon as the app is ready.
         var least = seen || still ? 0 : 1650;
-        var slow = setTimeout(function () {
+        function say(en, si, ta) {
           var lang = null;
           try { lang = localStorage.getItem('lotus.lang'); } catch (e) {}
-          var p = document.createElement('p');
-          p.textContent =
-            lang === 'si' ? 'තවම පූරණය වෙමින් පවතී. ඔබේ සම්බන්ධතාවය පරීක්ෂා කර පිටුව නැවුම් කරන්න.'
-            : lang === 'ta' ? 'இன்னும் ஏற்றப்படுகிறது. உங்கள் இணைப்பைச் சரிபார்த்து பக்கத்தைப் புதுப்பிக்கவும்.'
-            : 'Still loading. Check your connection, then refresh the page.';
-          page.appendChild(p);
+          if (!lang) lang = String(navigator.language).slice(0, 2);
+          var p = page.querySelector('p') || page.appendChild(document.createElement('p'));
+          p.textContent = lang === 'si' ? si : lang === 'ta' ? ta : en;
+        }
+        var slow = setTimeout(function () {
+          say(
+            'Still loading. Check your connection, then refresh the page.',
+            'තවම පූරණය වෙමින් පවතී. ඔබේ සම්බන්ධතාවය පරීක්ෂා කර පිටුව නැවුම් කරන්න.',
+            'இன்னும் ஏற்றப்படுகிறது. உங்கள் இணைப்பைச் சரிபார்த்து பக்கத்தைப் புதுப்பிக்கவும்.'
+          );
         }, 15000);
+        // A part that did not arrive, or a browser too old to read it. The wait is for a problem that doesn't stop the app.
+        var failed = 0;
+        addEventListener('error', function (e) {
+          if (failed || !(e.error || (e.target && e.target.tagName === 'SCRIPT'))) return;
+          clearTimeout(slow);
+          failed = setTimeout(say, 2500,
+            'The app could not open. Refresh the page. If that does not help, update this browser or try another one.',
+            'යෙදුම විවෘත කළ නොහැකි විය. පිටුව නැවුම් කරන්න. එයින් විසඳුණේ නැත්නම්, මෙම බ්‍රව්සරය යාවත්කාලීන කරන්න, නැතිනම් වෙනත් එකක් උත්සාහ කරන්න.',
+            'செயலியைத் திறக்க முடியவில்லை. பக்கத்தைப் புதுப்பிக்கவும். அது உதவவில்லை என்றால், இந்த உலாவியைப் புதுப்பிக்கவும் அல்லது வேறொன்றை முயலவும்.'
+          );
+        }, true);
         window.lotusReady = function () {
           window.lotusReady = function () {};
           clearTimeout(slow);
+          clearTimeout(failed);
           setTimeout(function () {
             page.className = 'out';
             setTimeout(function () { page.remove(); }, 460);

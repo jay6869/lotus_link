@@ -20,24 +20,25 @@ const MAX_SIDE = 2000;
  * This makes it a normal JPEG, which also drops the place and time phones write into photos.
  */
 async function browserPhoto(uri: string): Promise<PickedFile> {
-  const original = await (await fetch(uri)).blob();
-  let photo: ImageBitmap;
-  try {
-    photo = await createImageBitmap(original, { imageOrientation: 'from-image' });
-  } catch {
+  // An <img> turns a photo the right way up in every browser. createImageBitmap needs an option for
+  // that, and browsers from before 2023 refuse the whole photo because of it.
+  const photo = new window.Image();
+  photo.src = uri;
+  await photo.decode().catch(() => {
     throw new Error(NOT_A_PHOTO);
-  }
-  const k = Math.min(1, MAX_SIDE / Math.max(photo.width, photo.height));
+  });
+  const { naturalWidth: w, naturalHeight: h } = photo;
+  if (!w || !h) throw new Error(NOT_A_PHOTO);
+  const k = Math.min(1, MAX_SIDE / Math.max(w, h));
   const canvas = document.createElement('canvas');
-  canvas.width = Math.max(1, Math.round(photo.width * k));
-  canvas.height = Math.max(1, Math.round(photo.height * k));
+  canvas.width = Math.max(1, Math.round(w * k));
+  canvas.height = Math.max(1, Math.round(h * k));
   const ctx = canvas.getContext('2d');
   if (!ctx) throw new Error(NOT_A_PHOTO);
   ctx.fillStyle = '#fff'; // JPEG has no see-through parts
   ctx.fillRect(0, 0, canvas.width, canvas.height);
   ctx.imageSmoothingQuality = 'high';
   ctx.drawImage(photo, 0, 0, canvas.width, canvas.height);
-  photo.close();
   const jpeg = await new Promise<Blob | null>((done) => canvas.toBlob(done, 'image/jpeg', 0.82));
   if (!jpeg) throw new Error(NOT_A_PHOTO);
   return { uri: URL.createObjectURL(jpeg), mimeType: 'image/jpeg', ext: 'jpg' };

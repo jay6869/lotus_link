@@ -23,8 +23,9 @@
   }
   for (const b of document.querySelectorAll('[data-lang]')) b.addEventListener('click', () => setLang(b.dataset.lang, true));
   let lang = '';
-  try { lang = localStorage.getItem('ll-lang') || ''; } catch (e) {}
-  if (!lang) lang = (navigator.languages || [navigator.language]).map((l) => String(l).slice(0, 2)).find((l) => l === 'si' || l === 'ta') || 'en';
+  /* The last choice made here or in the app, or else the first language of this browser that we have. */
+  try { lang = localStorage.getItem('lotus.lang') || localStorage.getItem('ll-lang') || ''; } catch (e) {}
+  if (!lang) lang = (navigator.languages || [navigator.language]).map((l) => String(l).slice(0, 2)).find((l) => l === 'si' || l === 'ta' || l === 'en') || 'en';
   setLang(lang, false);
 
   const parts = [...document.querySelectorAll('[data-shot]')];

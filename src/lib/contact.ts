@@ -64,10 +64,11 @@ export function hasContactDetails(text?: string | null): boolean {
     .replace(/(^|[^a-z])o(?=[^0-9a-z]{0,2}[0-9])/g, (_, before) => `${before}0`)
     .replace(/([0-9])o(?![a-z])/g, (_, digit) => `${digit}0`)
     .replace(/([0-9][^0-9a-z]{0,2})[il|](?=[0-9])/g, (_, before) => `${before}1`)
-    // Dates and times are runs of digits too, but not phone numbers.
-    .replace(/(?<![0-9])(0?[1-9]|[12][0-9]|3[01])[./-](0?[1-9]|1[0-2])[./-](20[0-9]{2}|[0-9]{2})(?![.-]?[0-9])/g, ' x ')
-    .replace(/(?<![0-9])20[0-9]{2}[./-](0?[1-9]|1[0-2])[./-](0?[1-9]|[12][0-9]|3[01])(?![0-9])/g, ' x ')
-    .replace(/(?<![0-9.:])([01]?[0-9]|2[0-4])[:.][0-5][0-9](?![.:]?[0-9])/g, ' x ');
+    // Dates and times are runs of digits too, but not phone numbers. No lookbehind (?<!…) here:
+    // iPhones before iOS 16.4 can't read it, and the whole web app would stay blank.
+    .replace(/(^|[^0-9])(?:0?[1-9]|[12][0-9]|3[01])[./-](?:0?[1-9]|1[0-2])[./-](?:20[0-9]{2}|[0-9]{2})(?![.-]?[0-9])/g, '$1 x ')
+    .replace(/(^|[^0-9])20[0-9]{2}[./-](?:0?[1-9]|1[0-2])[./-](?:0?[1-9]|[12][0-9]|3[01])(?![0-9])/g, '$1 x ')
+    .replace(/(^|[^0-9.:])(?:[01]?[0-9]|2[0-4])[:.][0-5][0-9](?![.:]?[0-9])/g, '$1 x ');
   return PHONES.some((re) => re.test(t));
 }
 

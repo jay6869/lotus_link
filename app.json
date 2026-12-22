@@ -2,7 +2,7 @@
   "expo": {
     "name": "Lotus Link",
     "slug": "lotus-link",
-    "version": "0.5.1",
+    "version": "0.5.2",
     "orientation": "portrait",
     "icon": "./assets/images/icon.png",
     "scheme": "lotuslink",
@@ -29,7 +29,8 @@
       [
         "expo-router",
         {
-          "sitemap": false
+          "sitemap": false,
+          "asyncRoutes": { "web": false }
         }
       ],
       "expo-sqlite",

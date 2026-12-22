@@ -5,6 +5,7 @@ import type { ComponentProps, ReactNode } from 'react';
 import { Platform, View } from 'react-native';
 
 import { Wall, WallProvider } from '@/components/glass';
+import { PageGuard } from '@/components/page-guard';
 import { TabBar, useSidebar, useTabBarSpace } from '@/components/tab-bar';
 import { Loading, TabBarSpace } from '@/components/ui';
 import { useAuth } from '@/lib/auth';
@@ -46,7 +47,11 @@ export default function TabsLayout() {
         <TabBarSpace value={space}>
           <Tabs
             tabBar={(props) => <TabBar {...props} hidden={hidden} />}
-            screenLayout={({ children }) => <Scene>{children}</Scene>}
+            screenLayout={({ children }) => (
+              <Scene>
+                <PageGuard>{children}</PageGuard>
+              </Scene>
+            )}
             screenOptions={{
               headerShown: false,
               tabBarPosition: sidebar ? 'left' : 'bottom',

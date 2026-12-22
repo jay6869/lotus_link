@@ -106,7 +106,7 @@ export function FamilyHome() {
       <TabHeader subtitle={greeting()} title={firstName(profile?.full_name ?? '')} right={<BellButton count={alerts + messages} onPress={() => router.push('/inbox')} />} />
 
       {live.length ? (
-        <Section title="Visit in progress">
+        <Section title="Right now">
           <Group>
             {live.map((b) => (
               <BookingRow key={b.id} b={b} />
