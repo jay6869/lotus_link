@@ -5,6 +5,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Linking, View, type LayoutChangeEvent } from 'react-native';
 
 import { ServiceTags } from '@/components/care-cards';
+import { LinkedDoctorVisit } from '@/components/doctor-cards';
 import { MAP_AVAILABLE, PinMap } from '@/components/map';
 import { Press } from '@/components/motion';
 import {
@@ -430,6 +431,8 @@ export default function BookingDetail() {
           ))}
         </Group>
       )}
+
+      {booking.status !== 'cancelled' && req.services.includes('clinic_escort') ? <LinkedDoctorVisit requestId={booking.request_id} carer={carer} /> : null}
 
       {carer && booking.status === 'confirmed' ? (
         <Banner tone="info" icon="information-circle-outline" title="When you reach, tap Start" body="The family gets a message that you have arrived. Add care notes during the visit." />

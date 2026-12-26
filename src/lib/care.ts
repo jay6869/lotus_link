@@ -864,6 +864,7 @@ export const NOTIFICATION_ICONS: Record<string, IconName> = {
   care_log: 'document-text-outline',
   location: 'navigate-outline',
   review: 'flag-outline',
+  doctor: 'medkit-outline',
 };
 
 export const HELPLINES = [

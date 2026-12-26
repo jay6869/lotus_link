@@ -5,9 +5,11 @@ import { Linking, View } from 'react-native';
 
 import { AlertsPrompt } from '@/components/alerts';
 import { BellButton, BookAgainRow, BookingRow, CarerRow, NoCarerRow, RequestRow, TabHeader, ToConfirmRow, TypeTile } from '@/components/care-cards';
+import { VisitRow } from '@/components/doctor-cards';
 import { Button, ErrorState, Group, ListRow, Loading, notify, Row, Screen, Section, T, TextLink } from '@/components/ui';
 import { useAuth } from '@/lib/auth';
 import { PROVIDER_TYPES, effectiveStatus, firstName, greeting, openUntil, type CareRequest, type MyBooking, type SearchProvider } from '@/lib/care';
+import { doctorVisits, splitVisits, useDoctors, type DoctorVisit } from '@/lib/doctors';
 import { setSaved } from '@/lib/favourites';
 import { must, useData, useEvery } from '@/lib/hooks';
 import { carersToBookAgain, orderActiveBookings, visitsWithoutCarer } from '@/lib/order';
@@ -29,6 +31,9 @@ type HomeData = {
   /** Ended in the last days without a booking, and not posted again. */
   ended: Req[];
   carers: SearchProvider[];
+  /** Doctor visits still to come. */
+  doctor: DoctorVisit[];
+  now: number;
 };
 
 const SHOW_ENDED = 3 * 86400000;
@@ -38,9 +43,10 @@ export function FamilyHome() {
   const { alerts, messages } = useUnread();
   const uid = profile?.id ?? null;
 
+  const doctors = useDoctors();
   const { data, setData, error, refreshing, refresh, reload } = useData<HomeData>(
     async () => {
-      const [mine, r, c] = await Promise.all([
+      const [mine, r, c, dv] = await Promise.all([
         familyVisits(uid!),
         supabase
           .from('care_requests')
@@ -49,6 +55,7 @@ export function FamilyHome() {
           .eq('status', 'open')
           .order('created_at', { ascending: false }),
         supabase.rpc('search_providers', {}),
+        doctors ? doctorVisits() : [],
       ]);
       const asked = must(r) as Req[];
       /** Already asked again: a newer request or booking for the same kind of help. */
@@ -60,14 +67,16 @@ export function FamilyHome() {
         finished: mine.filter((x) => x.to_confirm),
         requests: asked.filter((x) => effectiveStatus(x) === 'open'),
         ended: asked.filter((x) => effectiveStatus(x) === 'expired' && Date.now() - new Date(openUntil(x)).getTime() < SHOW_ENDED && !later(x)),
+        doctor: splitVisits(dv, Date.now()).up.slice(0, 3),
+        now: Date.now(),
         carers: (must(c) as SearchProvider[]).filter((x) => x.id !== uid).slice(0, 3),
       };
     },
-    [uid],
+    [uid, doctors],
     { live: uid, wait: !uid }
   );
 
-  useEvery(data?.requests.length ? 60000 : null, reload);
+  useEvery(data?.requests.length || data?.doctor.length ? 60000 : null, reload);
 
   const [finding, setFinding] = useState<string | null>(null);
   const repeatCare = useRepeatCare();
@@ -130,6 +139,18 @@ export function FamilyHome() {
             {data.ended.map((r) => (
               <RequestRow key={r.id} r={r} responses={0} />
             ))}
+          </Group>
+        </Section>
+      ) : null}
+
+      {doctors ? (
+        <Section title="See a doctor" action={data.doctor.length ? 'All doctors' : undefined} actionLabel="See all doctors" onAction={() => router.push('/doctors')}>
+          <Group>
+            {data.doctor.length ? (
+              data.doctor.map((v) => <VisitRow key={v.id} v={v} now={data.now} />)
+            ) : (
+              <ListRow icon="medkit-outline" title="Take a number and wait at home" subtitle="See when to leave, and send a carer along if you can’t go" onPress={() => router.push('/doctors')} />
+            )}
           </Group>
         </Section>
       ) : null}

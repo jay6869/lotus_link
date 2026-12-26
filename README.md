@@ -28,6 +28,12 @@ The pharmacy stock finder is on hold and is not in this code yet.
 - **My work record**: finished visits, families, families who came back and earnings by month, to keep or share.
 - A carer is **paused automatically** for review after any safety report about them, or after 3 ratings of 2 stars or less. Reviewers get an alert.
 
+**Doctor visits** (new, needs migration 10; how it works and why: [docs/doctor-visits.md](docs/doctor-visits.md))
+- Take a number at a doctor's own clinic, or add a number booked anywhere else (any hospital, any app).
+- The live turn, and **when to leave home**, worked out from how fast the clinic really moves.
+- Ask a checked patient attendant to go along. They see the turn and the family's questions, and write down what the doctor said if the patient agrees.
+- Doctors run their clinic from a phone: sessions, walk-ins, "The doctor is here", "Next", running late. Reviewers check the SLMC number before a doctor is listed.
+
 **Keeping bookings in the app** (the reasons to stay, and the rules that protect both sides)
 - Phone numbers, emails and chat apps are refused in offers, requests, carer profiles, reviews and names (`src/lib/contact.ts` in the app, `has_contact_details()` in the database). The examples in `scripts/contact-cases.json` test both.
 - The phone number is shared from booking until a day after the visit. The chat stays open.
@@ -79,6 +85,7 @@ As soon as you add `.env.local` with real Supabase settings, the app uses Supaba
    7. `supabase/migrations/20261222200000_care_v7_fixes.sql` (a request for a later day stays open until its start, alerts when an offer is taken back, a request is cancelled or another carer is chosen, limits on uploaded files)
    8. `supabase/migrations/20261226000000_care_v8_security.sql` (the safety rules above, and speed: the carer search, the unread counter and the access rules). The app works without it, but the weaknesses it closes stay open, so run it before real people sign up.
    9. `supabase/migrations/20261228000000_care_v9_leaving.sql` (a carer whom a family had asked directly can delete the account)
+   10. `supabase/migrations/20261229000000_doctor_visits_v10.sql` (doctor visits). It needs number 8 first. Until this one is run, the app hides everything about doctors and the rest works as before.
 
    (Or with the Supabase CLI: `npx supabase link` then `npx supabase db push`.)
 5. Copy `.env.example` to `.env.local` and fill in the two values from **Project Settings > API** (Project URL and publishable key).
@@ -222,4 +229,8 @@ npx expo export --platform android   # makes sure the Android bundle builds
 node scripts/i18n.mjs # text that still needs Sinhala or Tamil
 node --experimental-strip-types scripts/check-booking-order.mjs   # which visits Home and Bookings show first
 node --experimental-strip-types scripts/check-contact-filter.mjs  # phone numbers, emails and chat apps that must be caught, and text that must not
+node --experimental-strip-types scripts/check-turns.mjs           # turn and leaving times for doctor visits
+bash scripts/check-doctor-visits.sh   # migration 10 on a throwaway Postgres on this computer (Linux or WSL, not as root)
+npm install --no-save jsdom           # once, for the next line only
+node scripts/check-click-through.mjs  # builds the sample-data app and taps through doctor visits in English, Sinhala and Tamil
 ```

@@ -20,7 +20,7 @@ const SKIP_ATTRS = new Set(['name', 'icon', 'kind', 'v', 'tone', 'size', 'testID
 const SKIP_PROPS = new Set(['icon', 'kind', 'tone', 'value', 'href', 'route', 'path', 'link', 'table', 'column', 'id', 'key', 'type', 'status', 'urgency', 'provider_type', 'mode', 'fontFamily', 'color', 'backgroundColor', 'borderColor', 'name']);
 
 // Found by the search but never shown as text.
-const NOT_TEXT = /-outline$|=eq\.|^INSERT$|^https?:|PushToken|avatar-|^Lotus Link$|^Rs\.$|^AM$|^PM$|^(approved carer|unread alert|unread message|finished job|finished visit)$|^\((?:prefers-|hover: |any-pointer)|^(?:chat|note|request)\.\{0\}|^lotus\.|^linear-gradient|^bottom left$|deg$|^NFKC$|^Lotus Link \{0\}\{1\}$|^Lotus Link uses|^<svg |^width:\d|^M-?\d[\d\s.,A-Za-z-]*$|rgba\(|\dpx|\{0\}px|^\{0\}ms$|^cubic-bezier\(|^(?:rotate|scale)\(|^(?:width|color), /;
+const NOT_TEXT = /-outline$|=eq\.|^INSERT$|^https?:|PushToken|avatar-|^Lotus Link$|^Rs\.$|^AM$|^PM$|^(approved carer|unread alert|unread message|finished job|finished visit|person waiting|people waiting|number left|numbers left)$|^PGRST\d+$|^Run \d+_|^doctor\.\{0\}|^\((?:prefers-|hover: |any-pointer)|^(?:chat|note|request)\.\{0\}|^lotus\.|^linear-gradient|^bottom left$|deg$|^NFKC$|^Lotus Link \{0\}\{1\}$|^Lotus Link uses|^<svg |^width:\d|^M-?\d[\d\s.,A-Za-z-]*$|rgba\(|\dpx|\{0\}px|^\{0\}ms$|^cubic-bezier\(|^(?:rotate|scale)\(|^(?:width|color), /;
 const letters = (s) => (s.match(/\p{L}/gu) ?? []).length;
 function looksLikeText(s) {
   const t = s.trim();
@@ -61,7 +61,7 @@ export function extract() {
   };
 
   // The reviewer screens (src/app/admin) are for the Lotus Link team and stay in English.
-  const list = files(path.join(root, 'src')).filter((f) => !/src\/(i18n\/|app\/admin\/|lib\/demo\.ts$|lib\/i18n\.ts$|theme\.ts$|components\/language\.tsx$)/.test(f));
+  const list = files(path.join(root, 'src')).filter((f) => !/src\/(i18n\/|app\/admin\/|lib\/demo(?:-doctors)?\.ts$|lib\/i18n\.ts$|theme\.ts$|components\/language\.tsx$)/.test(f));
   for (const file of list) {
     const src = ts.createSourceFile(file, fs.readFileSync(file, 'utf8'), ts.ScriptTarget.Latest, true, file.endsWith('x') ? ts.ScriptKind.TSX : ts.ScriptKind.TS);
     const rel = path.relative(root, file);
