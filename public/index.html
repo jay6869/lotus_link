@@ -37,7 +37,21 @@
         transition: background-color 1s 86400s, color 1s 86400s;
       }
     </style>
-    <script>
+    <!-- The site build moves both scripts of this page into files of their own (scripts/harden-site.mjs),
+         because the site's security headers let browsers run scripts from our own files only.
+         "defer" then keeps them from holding up the opening picture; they still run in this order, before the app. -->
+    <script defer>
+      // A "new password" link carries the keys to an account after the # sign. They are taken out of
+      // the address bar here, before the app starts (later the app's own address keeping would write
+      // them back), and handed to the page in memory only. So they are not in a copied address, not
+      // in the browser's history and not readable by anything that looks at the address later.
+      (function () {
+        try {
+          if (!/\/reset-password\/?$/.test(location.pathname) || (!location.hash && !location.search)) return;
+          window.lotusLink = location.href;
+          history.replaceState(null, '', location.pathname);
+        } catch (e) {}
+      })();
       // Stand-ins for what older browsers don't have (iPhones on iOS 15, Chrome before 110). Without
       // them the app opens there, but stops when it moves between pages or shows the map.
       (function () {
@@ -160,7 +174,7 @@
         <svg class="bud" viewBox="0 0 512 456"><path d="M256 169.64C231.47 189.76 205.87 229.37 205.87 271.07C205.87 310.07 226.75 341.48 256 355.2C285.25 341.48 306.13 310.07 306.13 271.07C306.13 229.37 280.53 189.76 256 169.64Z" /></svg>
       </div>
     </div>
-    <script>
+    <script defer>
       (function () {
         var page = document.getElementById('lotus');
         var seen = false;

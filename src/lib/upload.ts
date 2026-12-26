@@ -1,3 +1,4 @@
+import { ImageManipulator, SaveFormat } from 'expo-image-manipulator';
 import * as ImagePicker from 'expo-image-picker';
 import { Platform } from 'react-native';
 
@@ -14,12 +15,14 @@ export const canTakePhoto = !WEB || (typeof window !== 'undefined' && !!window.m
 const NOT_A_PHOTO = 'This file can’t be opened as a photo. Choose a JPG or PNG photo, or take a new one.';
 /** Long side of an uploaded photo. Enough to read the small print on a NIC, and quick to send on mobile data. */
 const MAX_SIDE = 2000;
+/** A face in a circle of 80 points at most: this is plenty, and a list of carers loads many of them. */
+export const AVATAR_SIDE = 640;
 
 /**
  * A browser hands over the file as it is: often 5 MB or more, sometimes not a photo at all.
  * This makes it a normal JPEG, which also drops the place and time phones write into photos.
  */
-async function browserPhoto(uri: string): Promise<PickedFile> {
+async function browserPhoto(uri: string, maxSide: number): Promise<PickedFile> {
   // An <img> turns a photo the right way up in every browser. createImageBitmap needs an option for
   // that, and browsers from before 2023 refuse the whole photo because of it.
   const photo = new window.Image();
@@ -29,7 +32,7 @@ async function browserPhoto(uri: string): Promise<PickedFile> {
   });
   const { naturalWidth: w, naturalHeight: h } = photo;
   if (!w || !h) throw new Error(NOT_A_PHOTO);
-  const k = Math.min(1, MAX_SIDE / Math.max(w, h));
+  const k = Math.min(1, maxSide / Math.max(w, h));
   const canvas = document.createElement('canvas');
   canvas.width = Math.max(1, Math.round(w * k));
   canvas.height = Math.max(1, Math.round(h * k));
@@ -44,8 +47,25 @@ async function browserPhoto(uri: string): Promise<PickedFile> {
   return { uri: URL.createObjectURL(jpeg), mimeType: 'image/jpeg', ext: 'jpg' };
 }
 
-/** Lets the user take a photo or pick one from the gallery. Returns null if they cancel. */
-export async function pickPhoto(source: 'camera' | 'library', front = false): Promise<PickedFile | null> {
+/**
+ * The same on a phone. A phone's camera writes where and when the photo was taken into the file,
+ * and Android's picker keeps that. Writing the photo anew leaves it out, so a profile photo never
+ * tells anyone where a person lives. Opened at the size we keep, so a big photo can't use up the memory.
+ */
+async function phonePhoto(uri: string, maxSide: number): Promise<PickedFile> {
+  try {
+    const opened = await ImageManipulator.manipulate(uri, { maxWidth: maxSide, maxHeight: maxSide }).renderAsync();
+    const saved = await opened.saveAsync({ compress: 0.82, format: SaveFormat.JPEG });
+    opened.release();
+    return { uri: saved.uri, mimeType: 'image/jpeg', ext: 'jpg' };
+  } catch {
+    // Never fall back to the file as the camera wrote it.
+    throw new Error(NOT_A_PHOTO);
+  }
+}
+
+/** Lets the user take a photo or pick one from the gallery. Returns null if they cancel. `maxSide`: the long side we keep. */
+export async function pickPhoto(source: 'camera' | 'library', front = false, maxSide = MAX_SIDE): Promise<PickedFile | null> {
   const perm =
     source === 'camera'
       ? await ImagePicker.requestCameraPermissionsAsync()
@@ -54,17 +74,17 @@ export async function pickPhoto(source: 'camera' | 'library', front = false): Pr
 
   const options: ImagePicker.ImagePickerOptions = {
     mediaTypes: ['images'],
-    quality: 0.6,
+    // The photo is written anew below, once, at the size and quality we keep.
+    quality: 1,
     cameraType: front ? ImagePicker.CameraType.front : ImagePicker.CameraType.back,
   };
   const result =
     source === 'camera' ? await ImagePicker.launchCameraAsync(options) : await ImagePicker.launchImageLibraryAsync(options);
   if (result.canceled || !result.assets?.length) return null;
   const asset = result.assets[0];
-  if (WEB) return browserPhoto(asset.uri);
-  const mimeType = asset.mimeType ?? 'image/jpeg';
-  if (!mimeType.startsWith('image/')) throw new Error(NOT_A_PHOTO);
-  return { uri: asset.uri, mimeType, ext: mimeType.split('/')[1]?.replace('jpeg', 'jpg') ?? 'jpg' };
+  if (WEB) return browserPhoto(asset.uri, maxSide);
+  if (asset.mimeType && !asset.mimeType.startsWith('image/')) throw new Error(NOT_A_PHOTO);
+  return phonePhoto(asset.uri, maxSide);
 }
 
 /** Uploads to the private provider-docs bucket under the user's own folder. Returns the storage path. */
@@ -84,6 +104,22 @@ export async function uploadProviderFile(userId: string, file: PickedFile, label
 export async function signedUrl(path: string): Promise<string | null> {
   const { data } = await supabase.storage.from('provider-docs').createSignedUrl(path, 60 * 10);
   return data?.signedUrl ?? null;
+}
+
+/**
+ * Removes someone's older profile photos, all but the ones in `keep`. Each new photo is a new
+ * file, and without this the old faces would stay readable for anyone who kept their address.
+ * Best effort: a photo that could not be removed is removed next time.
+ */
+export async function tidyAvatars(userId: string, keep: (string | null)[]) {
+  if (isDemo) return;
+  try {
+    const { data } = await supabase.storage.from('avatars').list(userId, { limit: 100 });
+    const old = (data ?? []).map((f) => `${userId}/${f.name}`).filter((path) => !keep.some((url) => url?.endsWith(`/avatars/${path}`)));
+    if (old.length) await supabase.storage.from('avatars').remove(old);
+  } catch {
+    // Nothing the person can do about it.
+  }
 }
 
 /** Uploads a profile photo to the public avatars bucket and returns its URL. */

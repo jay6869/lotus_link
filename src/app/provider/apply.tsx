@@ -194,6 +194,7 @@ type NewQualification = { code: string | null; institution: string; year: string
 type NewReference = { name: string; relationship: string; phone: string };
 const noQualification: NewQualification = { code: null, institution: '', year: '', number: '' };
 const noReference: NewReference = { name: '', relationship: '', phone: '' };
+const STILL_SENDING = 'The photo is still being sent. Tap again when it is done.';
 
 /** The whole application, or with `only` a single step of it for a carer who is already approved. */
 function ApplicationForm({ uid, a, reload, only, onDone }: { uid: string; a: Application; reload: () => Promise<void>; only?: number; onDone?: () => void }) {
@@ -210,10 +211,17 @@ function ApplicationForm({ uid, a, reload, only, onDone }: { uid: string; a: App
   const [step, setStep] = useState(start);
   const [newQual, setNewQual] = useState(noQualification);
   const [newRef, setNewRef] = useState(noReference);
+  // A certificate photo on its way. On a slow connection that takes a while, and until it has arrived
+  // the certificate still counts as "picked, no photo yet".
+  const sending = useRef(0);
   const [busy, setBusy] = useState(false);
   const [sent, setSent] = useState(false);
   const [errors, setErrors] = useState<Errors>({});
   const [err, setErr] = useState<string | null>(null);
+
+  // What our team checked against the NIC stays as it is; the server refuses a change too.
+  const checked = !!provider && ['submitted', 'under_review', 'approved', 'suspended'].includes(provider.status);
+  const CHECKED_HINT = 'Checked by our team. Write to support if it is wrong.';
 
   const dirty = JSON.stringify(form) !== saved;
   const set = (patch: Partial<Form>) => {
@@ -333,7 +341,7 @@ function ApplicationForm({ uid, a, reload, only, onDone }: { uid: string; a: App
     // The second tap of a double tap would land on the new step.
     if (busy || Date.now() - movedAt.current < 500) return;
     const left = leftOver();
-    if (left) return setErr(left);
+    if (left) return setErr(step === 2 && sending.current > 0 ? STILL_SENDING : left);
     if (step <= 1 && !(await save())) return;
     if (onDone) return onDone();
     go(step + 1);
@@ -459,8 +467,9 @@ function ApplicationForm({ uid, a, reload, only, onDone }: { uid: string; a: App
               autoCapitalize="characters"
               autoCorrect={false}
               placeholder="199012345678"
-              hint="12 digits, or 9 digits and a V. Families never see it."
+              hint={checked ? CHECKED_HINT : '12 digits, or 9 digits and a V. Families never see it.'}
               error={errors.nic}
+              editable={!checked}
             />
           </View>
           <View onLayout={at('dob')}>
@@ -475,21 +484,26 @@ function ApplicationForm({ uid, a, reload, only, onDone }: { uid: string; a: App
               }}
               keyboardType="number-pad"
               placeholder="1990-05-21"
-              hint={agrees ? 'Year, month, day. You must be 18 or older.' : trf('Your NIC number says {0}. Check both.', nicHint!.dob)}
+              hint={checked ? CHECKED_HINT : agrees ? 'Year, month, day. You must be 18 or older.' : trf('Your NIC number says {0}. Check both.', nicHint!.dob)}
               error={errors.dob}
+              editable={!checked}
             />
           </View>
           <View onLayout={at('gender')}>
-            <Chips
-              label="Gender"
-              options={GENDERS}
-              value={form.gender}
-              onChange={(v) => {
-                set({ gender: v });
-                fix('gender');
-              }}
-              error={errors.gender}
-            />
+            {checked ? (
+              <Field label="Gender" value={tr(GENDERS.find((g) => g.value === form.gender)?.label ?? '')} hint={CHECKED_HINT} editable={false} />
+            ) : (
+              <Chips
+                label="Gender"
+                options={GENDERS}
+                value={form.gender}
+                onChange={(v) => {
+                  set({ gender: v });
+                  fix('gender');
+                }}
+                error={errors.gender}
+              />
+            )}
           </View>
           <View onLayout={at('languages')}>
             <Chips
@@ -616,7 +630,18 @@ function ApplicationForm({ uid, a, reload, only, onDone }: { uid: string; a: App
           {qualDocs.map((d) => (
             <DocCard key={d.id} doc={d} title={catalogue.find((q) => q.code === d.qualification_code)?.name ?? 'Certificate'} onChange={reload} />
           ))}
-          <AddQualification uid={uid} options={quals} value={newQual} onChange={(v) => type(() => setNewQual(v))} onAdded={reload} />
+          <AddQualification
+            uid={uid}
+            options={quals}
+            value={newQual}
+            onChange={(v) => type(() => setNewQual(v))}
+            onAdded={reload}
+            onSending={(on) => {
+              sending.current += on ? 1 : -1;
+              // The photo has arrived (or failed with its own message): "still being sent" is no longer true.
+              if (!on) setErr((e) => (e === STILL_SENDING ? null : e));
+            }}
+          />
         </>
       ) : null}
 
@@ -891,7 +916,7 @@ function DocCard({ doc, title, onChange }: { doc: ProviderDocument; title?: stri
 type Photo = NonNullable<Awaited<ReturnType<typeof pickPhoto>>>;
 
 /** `ready` can stop the photo window from opening while something else is still missing. */
-function PhotoButtons({ onPicked, front, ready }: { onPicked: (f: Photo) => Promise<void>; front?: boolean; ready?: () => boolean }) {
+function PhotoButtons({ onPicked, front, ready, onSending }: { onPicked: (f: Photo) => Promise<void>; front?: boolean; ready?: () => boolean; onSending?: (on: boolean) => void }) {
   const [busy, setBusy] = useState<'camera' | 'library' | null>(null);
   const [err, setErr] = useState<string | null>(null);
   async function go(source: 'camera' | 'library') {
@@ -901,7 +926,12 @@ function PhotoButtons({ onPicked, front, ready }: { onPicked: (f: Photo) => Prom
       const f = await pickPhoto(source, front);
       if (!f) return;
       setBusy(source);
-      await onPicked(f);
+      onSending?.(true);
+      try {
+        await onPicked(f);
+      } finally {
+        onSending?.(false);
+      }
     } catch (e) {
       setErr(errorText(e));
     } finally {
@@ -945,12 +975,14 @@ function AddQualification({
   value: v,
   onChange,
   onAdded,
+  onSending,
 }: {
   uid: string;
   options: QualificationType[];
   value: NewQualification;
   onChange: (v: NewQualification) => void;
   onAdded: () => Promise<void>;
+  onSending?: (on: boolean) => void;
 }) {
   const [errors, setErrors] = useState<{ year?: string; number?: string }>({});
   const q = options.find((o) => o.code === v.code);
@@ -1027,6 +1059,7 @@ function AddQualification({
           <T v="small">Now add a clear photo of the certificate. That puts it in your application.</T>
           <PhotoButtons
             ready={ready}
+            onSending={onSending}
             onPicked={async (photo) => {
               await addDocument(uid, photo, {
                 kind: 'qualification',

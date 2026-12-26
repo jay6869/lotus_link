@@ -11,6 +11,7 @@ import { useAuth, type Mode } from '@/lib/auth';
 import { nameProblem, tidyName } from '@/lib/care';
 import { demoSignIn } from '@/lib/demo';
 import { useProblems } from '@/lib/form';
+import { PASSWORD_MIN } from '@/lib/password';
 import { cleanPhone, PHONE_HINT, toE164 } from '@/lib/phone';
 import { setReviewerAway } from '@/lib/prefs';
 import { errorText, isDemo, supabase } from '@/lib/supabase';
@@ -77,7 +78,7 @@ export default function SignIn() {
       name: isNew ? nameProblem(fullName) : undefined,
       phone: isNew && !number ? PHONE_HINT : undefined,
       email: isEmail(email.trim()) ? undefined : 'Enter your email address, for example you@example.com.',
-      password: !password ? 'Enter your password.' : isNew && password.length < 6 ? 'Your password needs at least 6 characters.' : undefined,
+      password: !password ? 'Enter your password.' : isNew && password.length < PASSWORD_MIN ? 'Your password needs at least 8 characters.' : undefined,
     });
     if (!fine) return;
     setBusy('main');
@@ -363,7 +364,7 @@ export default function SignIn() {
               onChangeText={typing(setPassword, 'password')}
               secureTextEntry={!show}
               autoComplete={mode === 'sign_in' ? 'current-password' : 'new-password'}
-              hint={mode === 'sign_up' ? 'At least 6 characters.' : undefined}
+              hint={mode === 'sign_up' ? 'At least 8 characters.' : undefined}
               maxLength={72}
               error={bad.password}
               returnKeyType="go"

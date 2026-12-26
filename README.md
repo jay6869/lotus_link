@@ -6,7 +6,7 @@ Spec: [Lotus Link Care: care workers module spec](https://claude.ai/artifact/UHq
 
 The pharmacy stock finder is on hold and is not in this code yet.
 
-## What's in the app (version 0.5.5)
+## What's in the app (version 0.6.0)
 
 **For families**
 - Home with quick "Find a care worker / attendant / helper" tiles, upcoming visits, open requests and top-rated carers nearby.
@@ -38,8 +38,16 @@ The pharmacy stock finder is on hold and is not in this code yet.
 - **Alerts when the app is closed** (push notifications), including urgent requests. Chat text, care notes and report reasons are never put in the push itself.
 - **Sinhala, Tamil and English**: starts in the language of the phone or browser if it is one of these; change it on the welcome screen, sign-in screen or Profile.
 - Inbox with alerts and messages, unread badges, live updates.
-- Account: edit profile and photo, emergency contact, switch between family and carer mode, saved carers, help and safety (1990, 119, 1929), privacy (PDPA summary), delete account.
+- Account: edit profile and photo, emergency contact, **change password** (asks for the current one), switch between family and carer mode, saved carers, help and safety (1990, 119, 1929), privacy (PDPA summary), delete account.
 - Reviewer side (only for `is_admin` accounts, which start there): the **Review** tab shows the carers waiting for a decision, open safety reports, and family requests that still have no carer, without patient names or addresses. On an application: verify or reject each document, approve, ask for changes or reject, and a warning when the NIC does not match the date of birth. On a report: both phone numbers and how the visit went. Reviewers get an alert for every new application and report.
+
+**Safety rules the database keeps** (since 0.6.0, migration 8; the app only shows what the database allows)
+- "3 km away" is worked out from the middle of a square of about one kilometre, for families and carers alike, so nobody can find a home by asking from many places. The exact pin, the address and the patient's name come with the booking.
+- A carer's name, NIC, date of birth and gender are locked once a reviewer has checked them. A second account with the same NIC cannot be approved, and reviewers get an alert about it. Nobody can review their own application.
+- Limits on how fast one account can post requests, send offers, messages and reports. A report needs a booking shared with the person reported.
+- Reviewers read a chat or care notes only where a report was made.
+- An account cannot be deleted while a visit is booked or while the team is looking at a report or an application. A photo taken on a phone is saved again without the place and time the camera wrote into it.
+- Passwords need 8 characters. A new password signs the other devices out.
 
 **Not built yet:** in-app payments (PayHere). Families pay carers directly in cash or by bank transfer.
 
@@ -69,10 +77,11 @@ As soon as you add `.env.local` with real Supabase settings, the app uses Supaba
    5. `supabase/migrations/20261222000000_care_v5_repeat_care.sql` (Book again, weekly visits, find another carer, contact details filter). Until this one is run, the app hides weekly visits and the rest works as before.
    6. `supabase/migrations/20261222140000_care_v6_reviewer_alerts.sql` (reviewers get an alert when a carer applies)
    7. `supabase/migrations/20261222200000_care_v7_fixes.sql` (a request for a later day stays open until its start, alerts when an offer is taken back, a request is cancelled or another carer is chosen, limits on uploaded files)
+   8. `supabase/migrations/20261226000000_care_v8_security.sql` (the safety rules above, and speed: the carer search, the unread counter and the access rules). The app works without it, but the weaknesses it closes stay open, so run it before real people sign up.
 
    (Or with the Supabase CLI: `npx supabase link` then `npx supabase db push`.)
 5. Copy `.env.example` to `.env.local` and fill in the two values from **Project Settings > API** (Project URL and publishable key).
-6. For testing, turn off email confirmation: **Authentication > Sign In / Providers > Email > Confirm email** off.
+6. For testing, turn off email confirmation: **Authentication > Sign In / Providers > Email > Confirm email** off. On the same page set the **minimum password length to 8** (the app asks for 8; Supabase starts at 6).
 7. Run `npx expo start` and scan the QR code with Expo Go, or press `w` for the browser.
 
 ## Going live: the switches only you can flip
@@ -81,7 +90,7 @@ The code for everything above is done. These steps need your own accounts, so th
 
 ### 1. Password reset link
 
-Supabase > **Authentication > URL Configuration > Redirect URLs**: add `lotuslink://reset-password` (and `http://localhost:8081/reset-password` for testing in the browser). Without it, the reset email opens a page that cannot set the password.
+Supabase > **Authentication > URL Configuration > Redirect URLs**: add `lotuslink://reset-password` for the phone app and `https://<your-site>/app/reset-password` for the web version (and `http://localhost:8081/reset-password` for testing in the browser). Without it, the reset email opens a page that cannot set the password. List whole addresses, no `*`: a wildcard would let a reset link be sent to somebody else's page.
 
 ### 2. Phone number sign-in (SMS)
 
@@ -122,6 +131,18 @@ Open it in Excel or Google Sheets, fix the wording, then put the fixes into `src
 
 Not built yet. See the decision in the project chat.
 
+### 7. Sign-in safety
+
+Supabase > **Authentication > Sign In / Providers > Email** (the names may read a little differently):
+
+1. **Minimum password length: 8.** The app refuses shorter ones itself, but only this setting stops somebody who talks to Supabase directly.
+2. **Require current password when changing password: on.** The app's Change password page sends it. Without the setting, anyone who gets hold of an unlocked phone can set a new password. Reset links from email keep working.
+3. **Confirm email: on** before real people sign up, with your own SMTP (**Authentication > Emails > SMTP Settings**), because the built-in sender only writes to your team.
+4. On a paid plan: **Prevent use of leaked passwords**.
+5. Leave **Secure password change** (a code by email before a change) off: the app has no page for that code. Leave CAPTCHA off too until the app sends its token, or nobody can sign in.
+
+**Authentication > Sessions**: the access token's lifetime (one hour to start with) is how long a stolen session keeps working after its owner signs out everywhere. Shorter is safer and costs a few more refreshes.
+
 ### Make someone a reviewer
 
 Sign up in the app first, then in the Supabase SQL editor:
@@ -143,6 +164,8 @@ npm run build:site
 ```
 
 It reads the two Supabase values from `.env.local` (or the host's environment variables) and stops if they are missing, so a public site never ends up on sample data. To try it locally, serve `dist-site/` with any static server that sends `/app/...` paths to `/app/index.html`.
+
+**Security headers.** `vercel.json` tells browsers what the site may do: run scripts from its own files only, talk only to the Supabase project and the map tiles, never be shown inside another site's frame. The last build step (`scripts/harden-site.mjs`) makes the pages fit: it moves every script written into a page to a file of its own, and stops the build if a page has an `onclick="…"`. So when you add something to the homepage, attach it from a script file. **If you move to another Supabase project**, put its address in `vercel.json` in place of the old one (three places in the `Content-Security-Policy` line); the build stops and says so if you forget. A new outside service (a font host, analytics, a video) needs its address in that line too, or the browser blocks it without a word. On Netlify the same rules are written into `_headers` during the build.
 
 Maps on the web version use [OpenFreeMap](https://openfreemap.org) tiles with MapLibre: free, no key, no billing account. Families can pin their home when they post a request; the carer they choose gets a map and a **Directions** button (a plain Google Maps link, also free), and starting a visit more than about 300 m from the pin asks the carer to check. The phone app has no map yet and uses the same Google Maps links.
 

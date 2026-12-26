@@ -326,6 +326,9 @@ const km = (aLat: number, aLng: number, bLat: number, bLng: number) => {
   return Math.round(2 * 6371 * Math.asin(Math.sqrt(h)) * 10) / 10;
 };
 
+/** Like the server: other people's places are only ever told in whole kilometres, at least 1, so nobody can be found by measuring. */
+const rough = (d: number) => Math.max(1, Math.round(d));
+
 const qual = (code: string | null) => qualificationTypes.find((q) => q.code === code);
 const verifiedDocs = (pid: string) => documents.filter((d) => d.provider_id === pid && d.status === 'verified');
 const profileOf = (id: string) => profiles.find((p) => p.id === id);
@@ -473,7 +476,7 @@ function publicCarer(p: Row, lat?: number | null, lng?: number | null): Row {
     rating_count: p.rating_count,
     badges: badges(p.id),
     level: level(p.id),
-    distance_km: lat != null && lng != null && p.lat != null ? km(lat, lng, p.lat, p.lng) : null,
+    distance_km: lat != null && lng != null && p.lat != null ? rough(km(lat, lng, p.lat, p.lng)) : null,
     completed_jobs: completedJobs(p.id),
     ...trackRecord(p.id),
     my_last_booking: bookings.filter((b) => b.seeker_id === ME && b.provider_id === p.id && b.status === 'completed').sort((a, b) => (a.completed_at < b.completed_at ? 1 : -1))[0]?.id ?? null,
@@ -666,18 +669,18 @@ const triggers: Record<string, { before?: (row: Row) => string | null; after?: (
 // --- RPCs ----------------------------------------------------------------------------
 
 const rpcs: Record<string, (args: Row) => Result> = {
-  nearby_requests() {
+  nearby_requests({ p_id }) {
     const p = providers.find((x) => x.id === ME);
     if (!p) return ok([]);
     const rows = careRequests
-      .filter((r) => matches(p, r))
+      .filter((r) => (!p_id || r.id === p_id) && matches(p, r))
       .map((r) => {
         const { address_line, ward, patient_label, lat, lng, seeker_id, target_provider_id, ...safe } = r;
         void address_line; void ward; void patient_label;
         const mine = responses.find((x) => x.request_id === r.id && x.provider_id === ME);
         return {
           ...safe,
-          distance_km: km(p.lat, p.lng, lat, lng),
+          distance_km: rough(km(p.lat, p.lng, lat, lng)),
           my_response: mine?.status ?? null,
           is_direct: target_provider_id != null,
           known_family: known(seeker_id, target_provider_id) ? firstName(seeker_id) : null,
@@ -955,6 +958,16 @@ const rpcs: Record<string, (args: Row) => Result> = {
         .sort((a, b) => (a.created_at < b.created_at ? 1 : -1))
         .map((r) => ({ stars: r.stars, comment: r.comment, author: firstName(r.author_id), created_at: r.created_at }))
     );
+  },
+
+  my_unread() {
+    const mine = new Set(bookings.filter((b) => b.seeker_id === ME || b.provider_id === ME).map((b) => b.id));
+    return ok([
+      {
+        alerts: notifications.filter((n) => n.user_id === ME && !n.read_at && n.kind !== 'message').length,
+        messages: messages.filter((m) => mine.has(m.booking_id) && m.sender_id !== ME && !m.read_at).length,
+      },
+    ]);
   },
 
   my_bookings() {
@@ -1413,7 +1426,7 @@ export function createDemoClient() {
       setSession: async () => signIn('demo@lotuslink.lk'),
       exchangeCodeForSession: async () => signIn('demo@lotuslink.lk'),
       updateUser: async ({ password }: { password?: string }) =>
-        password && password.length >= 6 ? { data: { user: session?.user ?? null }, error: null } : { data: null, error: { message: 'Password should be at least 6 characters.' } },
+        password && password.length >= 8 ? { data: { user: session?.user ?? null }, error: null } : { data: null, error: { message: 'Password should be at least 8 characters.' } },
       signOut: async () => {
         signOutNow();
         return { error: null };

@@ -2,6 +2,7 @@
 // the sign-in screen, and someone who joins to work goes straight to the application.
 import { router, type Href } from 'expo-router';
 
+import { ownLink } from './links';
 import { markSignedInBefore, signedInBefore } from './prefs';
 
 let wanted: { path: string; uid: string | null } | null = null;
@@ -11,7 +12,8 @@ let busy = false;
 /** Remember a page for after signing in. `uid`: whose page it was, when we know; nobody else is sent there. */
 export function openLater(path: string | null, uid: string | null = null) {
   if (leaving && path) return;
-  wanted = path && path.startsWith('/') && !path.startsWith('//') ? { path, uid } : null;
+  const own = ownLink(path);
+  wanted = own ? { path: own, uid } : null;
 }
 
 /** "Apply as a carer" on the homepage, on a device nobody has signed in on: they need a new account first. */

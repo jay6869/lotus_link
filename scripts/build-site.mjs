@@ -33,4 +33,6 @@ execSync(`npx expo export --platform web --output-dir ${out}${base}`, {
   env: { ...env, WEB_BASE_URL: base, ...(live ? {} : { EXPO_PUBLIC_SUPABASE_URL: '', EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY: '' }) },
 });
 cpSync('website', out, { recursive: true, filter: (src) => !src.endsWith('README.md') });
+// The pages as the security headers in vercel.json need them (see scripts/harden-site.mjs).
+execSync(`node scripts/harden-site.mjs ${out}`, { stdio: 'inherit', env });
 console.log(`\nBuilt ${out}/ (homepage) and ${out}${base}/ (web app, ${live ? 'real database' : 'DEMO data'}).`);

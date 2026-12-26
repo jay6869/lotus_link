@@ -11,7 +11,7 @@ import { useLeaveGuard } from '@/lib/leave-guard';
 import { cleanPhone, PHONE_HINT, showPhone } from '@/lib/phone';
 import { errorText, supabase } from '@/lib/supabase';
 import { useRepeatCare } from '@/lib/repeat-care';
-import { canTakePhoto, pickPhoto, uploadAvatar } from '@/lib/upload';
+import { AVATAR_SIDE, canTakePhoto, pickPhoto, tidyAvatars, uploadAvatar } from '@/lib/upload';
 
 export default function EditProfile() {
   const { profile } = useAuth();
@@ -20,8 +20,12 @@ export default function EditProfile() {
   return <Form key={profile.id} profile={profile} />;
 }
 
+/** From here on the name is the one our team checked against the NIC. */
+const NAME_CHECKED = ['submitted', 'under_review', 'approved', 'suspended'];
+
 function Form({ profile }: { profile: Profile }) {
-  const { refreshProfile } = useAuth();
+  const { refreshProfile, providerStatus } = useAuth();
+  const nameLocked = !!providerStatus && NAME_CHECKED.includes(providerStatus);
   const [name, setName] = useState(profile.full_name);
   const [phone, setPhone] = useState(showPhone(profile.phone));
   const [avatar, setAvatar] = useState<string | null>(profile.avatar_url);
@@ -45,10 +49,13 @@ function Form({ profile }: { profile: Profile }) {
     if (busy) return;
     setErr(null);
     try {
-      const f = await pickPhoto(source, source === 'camera');
+      const f = await pickPhoto(source, source === 'camera', AVATAR_SIDE);
       if (!f) return;
       setBusy('photo');
-      setAvatar(await uploadAvatar(profile.id, f));
+      const added = await uploadAvatar(profile.id, f);
+      setAvatar(added);
+      // A photo that was tried and not kept goes away again; the saved one stays until "Save changes".
+      void tidyAvatars(profile.id, [profile.avatar_url, added]);
     } catch (e) {
       setErr(errorText(e));
     } finally {
@@ -62,7 +69,7 @@ function Form({ profile }: { profile: Profile }) {
     const number = cleanPhone(phone);
     const other = cleanPhone(ePhone);
     const p: typeof bad = {
-      name: nameProblem(name),
+      name: nameLocked ? undefined : nameProblem(name),
       phone: number ? undefined : PHONE_HINT,
       eName: other && !eName.trim() ? 'Add their name too, so your carer knows who to ask for.' : undefined,
       ePhone: ePhone.trim() && !other ? PHONE_HINT : eName.trim() && !ePhone.trim() ? 'Add their phone number too, or clear the name.' : undefined,
@@ -77,12 +84,13 @@ function Form({ profile }: { profile: Profile }) {
     setBusy('save');
     const { error } = await supabase
       .from('profiles')
-      .update({ full_name: tidyName(name), phone: number, avatar_url: avatar, emergency_name: eName.trim() || null, emergency_phone: other })
+      .update({ ...(nameLocked ? {} : { full_name: tidyName(name) }), phone: number, avatar_url: avatar, emergency_name: eName.trim() || null, emergency_phone: other })
       .eq('id', profile.id);
     if (error) {
       setBusy(null);
       return setErr(errorText(error));
     }
+    void tidyAvatars(profile.id, [avatar]);
     await refreshProfile();
     letGo();
     if (router.canGoBack()) router.back();
@@ -122,7 +130,18 @@ function Form({ profile }: { profile: Profile }) {
       </Row>
       <View onLayout={at('you')}>
         <Section title="Your details">
-          <Field ref={nameBox} label="Full name" icon="person-outline" value={name} onChangeText={typing(setName, 'name')} autoComplete="name" maxLength={80} error={bad.name} />
+          <Field
+            ref={nameBox}
+            label="Full name"
+            icon="person-outline"
+            value={name}
+            onChangeText={typing(setName, 'name')}
+            autoComplete="name"
+            maxLength={80}
+            error={bad.name}
+            editable={!nameLocked}
+            hint={nameLocked ? 'Checked against your NIC. Write to support if it needs to change.' : undefined}
+          />
           <Field
             ref={phoneBox}
             label="Mobile number"

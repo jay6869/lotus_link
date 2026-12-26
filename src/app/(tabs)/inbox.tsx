@@ -10,6 +10,7 @@ import { useAuth } from '@/lib/auth';
 import { alertBody, NOTIFICATION_ICONS, plural, timeAgo, typeInfo, type AppNotification, type MyBooking } from '@/lib/care';
 import { useOnce } from '@/lib/double-press';
 import { must, useData } from '@/lib/hooks';
+import { ownLink } from '@/lib/links';
 import { nextOfEachPlan } from '@/lib/order';
 import { supabase } from '@/lib/supabase';
 import { useUnread } from '@/lib/unread';
@@ -53,7 +54,8 @@ export default function Inbox() {
       if (e) setData((d) => d && { ...d, items: d.items.map((x) => (x.id === n.id ? { ...x, read_at: null } : x)) });
       refreshUnread();
     }
-    if (n.link) router.push(n.link as Href);
+    const to = ownLink(n.link);
+    if (to) router.push(to as Href);
   }
 
   async function readAll() {

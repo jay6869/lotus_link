@@ -46,6 +46,22 @@ type Data = {
 /** Below this somebody meant thousands. */
 const MIN_RATE = 100;
 
+/** false once we know the database is from before update 8: it can only send the whole list of jobs. */
+let askByJob: boolean | undefined;
+
+/** This one job, if it is still open and for me. The page asks again every 20 seconds, so it asks for one job, not for all of them. */
+async function thisJob(id: string) {
+  if (askByJob !== false) {
+    const one = await supabase.rpc('nearby_requests', { p_id: id });
+    if (one.error?.code !== 'PGRST202') {
+      if (!one.error) askByJob = true;
+      return one;
+    }
+    askByJob = false;
+  }
+  return supabase.rpc('nearby_requests');
+}
+
 export default function Job() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const { profile } = useAuth();
@@ -61,7 +77,7 @@ export default function Job() {
     async () => {
       // A failed load shows "Try again"; only a successful load that lacks the job means it closed.
       const [list, me, offer] = await Promise.all([
-        supabase.rpc('nearby_requests'),
+        thisJob(id),
         supabase.from('providers').select('rate_hour, rate_day, available_now, status').eq('id', profile!.id).maybeSingle(),
         supabase.from('request_responses').select('message, proposed_rate').eq('request_id', id).eq('provider_id', profile!.id).eq('status', 'interested').maybeSingle(),
       ]);

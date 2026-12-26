@@ -59,6 +59,10 @@ export default function Account() {
     if (!yes) return;
     setBusy('delete');
     try {
+      // A carer's checked documents can't be removed one by one. Taking the application back lets them go.
+      // (PGRST202: a database from before this step existed. There the files go as they are.)
+      const { error: kept } = await supabase.rpc('withdraw_my_application');
+      if (kept && kept.code !== 'PGRST202') throw kept;
       await deleteMyFiles(profile.id);
       const { error } = await supabase.rpc('delete_my_account');
       if (error) throw error;
@@ -148,6 +152,7 @@ export default function Account() {
       </Group>
 
       <Group inset={52}>
+        {session?.user.email ? <ListRow icon="key-outline" title="Change password" onPress={() => router.push('/reset-password')} /> : null}
         <ListRow icon="log-out-outline" title={busy === 'out' ? 'Signing out' : 'Sign out'} onPress={leave} right={<View />} />
         <ListRow icon="trash-outline" title={busy === 'delete' ? 'Deleting your account' : 'Delete my account'} subtitle="Removes your data for good" onPress={deleteAccount} danger right={<View />} />
       </Group>

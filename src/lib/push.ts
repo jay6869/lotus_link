@@ -12,6 +12,7 @@ import { router } from 'expo-router';
 import { useEffect, useSyncExternalStore } from 'react';
 import { Linking, Platform } from 'react-native';
 
+import { ownLink } from './links';
 import { errorText, isDemo, supabase } from './supabase';
 
 /** Push needs a real Android or iPhone app. The web build only pretends in demo mode. */
@@ -190,9 +191,9 @@ export function openPhoneSettings() {
 }
 
 function openLink(response: Notifications.NotificationResponse | null) {
-  const link = response?.notification.request.content.data?.link;
   // Only our own screens: links come from our server, but never follow anything else.
-  if (typeof link === 'string' && link.startsWith('/') && !link.startsWith('//')) router.push(link);
+  const link = ownLink(response?.notification.request.content.data?.link);
+  if (link) router.push(link);
   else if (response) router.push('/inbox');
   const id = response?.notification.request.content.data?.notification_id;
   if (typeof id === 'string') supabase.from('notifications').update({ read_at: new Date().toISOString() }).eq('id', id).then(() => {});

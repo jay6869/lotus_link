@@ -65,3 +65,16 @@ export const supabase: SupabaseClient = isDemo
       },
       global: { fetch: fetchInTime },
     });
+
+/**
+ * A second way in that is kept in memory only. The "new password" link and the check of the
+ * current password use it, so neither is ever saved on the device or takes the place of the
+ * account that is signed in here. Null in demo mode.
+ */
+export function oneTimeClient(): SupabaseClient | null {
+  if (isDemo) return null;
+  return createClient(supabaseUrl!, supabaseKey!, {
+    auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false, storageKey: 'lotus-link-once' },
+    global: { fetch: fetchInTime },
+  });
+}

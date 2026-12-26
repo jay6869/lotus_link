@@ -173,6 +173,16 @@ export function extract() {
   add('{0} in the last 3 months, less than 12 hours before', 'src/app/carer/[id].tsx');
   for (const k of ['{0} h', ' / h']) keys.set(k, 'src/lib/care.ts'); // too short for the search
   for (const k of ['Care Worker', 'Patient Attendant', 'Incident reported', 'Care update', 'Open Lotus Link to read it.', 'expired']) add(k, 'supabase/migrations');
+  // The sentences for someone who posts, writes or reports too fast: one "raise exception" with a case inside.
+  for (const k of [
+    'You have posted several requests in a short time. Please wait a while before you post another.',
+    'You are sending messages very quickly. Wait a moment and try again.',
+    'You have sent several reports today. We are looking into them and will call you.',
+    'You have answered many requests in a short time. Please wait a while.',
+    'You are adding notes very quickly. Wait a moment and try again.',
+    'You have added a lot in a short time. Please wait a while and try again.',
+  ])
+    add(k, 'supabase/migrations');
   return keys;
 }
 

@@ -39,6 +39,7 @@ import { ask } from '@/lib/dialogs';
 import { useOnce } from '@/lib/double-press';
 import { GONE, OFFLINE } from '@/lib/errors';
 import { currentLang, tr, withUnits } from '@/lib/i18n';
+import { ownPhoto } from '@/lib/links';
 import { avatarTints, colors, fonts, maxContentWidth, radius, shadow, space, spring, tabular } from '@/theme';
 
 // ---------------------------------------------------------------------------
@@ -708,10 +709,12 @@ export function Avatar({ name, url, size = 44, verified }: { name: string; url?:
     .map((w) => w[0]?.toUpperCase())
     .join('');
   const tint = avatarTints[(name.charCodeAt(0) || 0) % avatarTints.length];
+  // Only photos from our own storage are loaded, whatever address the profile holds.
+  const photo = ownPhoto(url);
   return (
     <View style={{ width: size, height: size }} {...HIDDEN}>
-      {url ? (
-        <Image source={{ uri: url }} style={{ width: size, height: size, borderRadius: size / 2, backgroundColor: colors.sunken }} contentFit="cover" transition={120} />
+      {photo ? (
+        <Image source={{ uri: photo }} style={{ width: size, height: size, borderRadius: size / 2, backgroundColor: colors.sunken }} contentFit="cover" transition={120} />
       ) : (
         <View style={{ width: size, height: size, borderRadius: size / 2, backgroundColor: tint[0], alignItems: 'center', justifyContent: 'center' }}>
           <Text allowFontScaling={false} style={[fonts.semibold, { fontSize: size * 0.36, color: tint[1] }]}>
