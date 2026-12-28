@@ -3,7 +3,7 @@ import { useEffect, useState } from 'react';
 import { StyleSheet } from 'react-native';
 import Animated, { Easing, useAnimatedStyle, useReducedMotion, useSharedValue, withTiming } from 'react-native-reanimated';
 
-import { Lotus } from '@/components/lotus';
+import { LotusMark } from '@/components/lotus';
 import { colors } from '@/theme';
 
 const BLOOM = 1400;
@@ -42,7 +42,7 @@ export function Launch({ ready }: { ready: boolean }) {
   return (
     <Animated.View onLayout={start} style={[StyleSheet.absoluteFill, styles.page, page]} accessible accessibilityRole="progressbar" accessibilityLabel="Lotus Link">
       <Animated.View style={mark}>
-        <Lotus open={open} size={SPLASH_WIDTH} />
+        <LotusMark open={open} size={SPLASH_WIDTH} />
       </Animated.View>
     </Animated.View>
   );

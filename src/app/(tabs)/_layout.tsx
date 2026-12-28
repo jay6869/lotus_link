@@ -1,29 +1,44 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { Tabs } from 'expo-router/js-tabs';
 import { useIsFocused } from 'expo-router/react-navigation';
-import type { ComponentProps, ReactNode } from 'react';
+import { useState, type ComponentProps, type ReactNode } from 'react';
 import { Platform, View } from 'react-native';
 
 import { Wall, WallProvider } from '@/components/glass';
 import { PageGuard } from '@/components/page-guard';
 import { TabBar, useSidebar, useTabBarSpace } from '@/components/tab-bar';
-import { Loading, TabBarSpace } from '@/components/ui';
+import { colors, Loading, Swap, TabBarSpace } from '@/components/ui';
 import { useAuth } from '@/lib/auth';
 import { tr } from '@/lib/i18n';
 import { useUnread } from '@/lib/unread';
 
 type IconName = ComponentProps<typeof Ionicons>['name'];
+/** An outline that fills up when its tab is chosen. */
 function icon(on: IconName, off: IconName) {
-  return function TabIcon({ color, focused }: { color: unknown; focused: boolean }) {
-    return <Ionicons name={focused ? on : off} color={color as string} size={24} />;
+  return function TabIcon({ focused }: { focused: boolean }) {
+    return (
+      <Swap on={focused} off={<Ionicons name={off} color={colors.muted} size={24} />}>
+        <Ionicons name={on} color={colors.primary} size={24} />
+      </Swap>
+    );
   };
 }
 
-/** Browsers keep every opened tab in the page: take the hidden ones away from the keyboard and screen readers. */
+/**
+ * Browsers keep every opened tab in the page: take the hidden ones away from the keyboard and screen readers.
+ * A tab somebody comes back to settles into place (motion.css); the first time, its parts come in instead.
+ */
 function Scene({ children }: { children: ReactNode }) {
   const focused = useIsFocused();
+  const [left, setLeft] = useState(false);
+  if (!focused && !left) setLeft(true);
   if (Platform.OS !== 'web') return children;
-  return <View style={[{ flex: 1 }, { visibility: focused ? 'visible' : 'hidden', transitionProperty: 'visibility', transitionDuration: '160ms' } as object]}>{children}</View>;
+  const data = { dataSet: { scene: focused && left ? '' : undefined } } as object;
+  return (
+    <View {...data} style={[{ flex: 1 }, { visibility: focused ? 'visible' : 'hidden', transitionProperty: 'visibility', transitionDuration: '160ms' } as object]}>
+      {children}
+    </View>
+  );
 }
 
 export default function TabsLayout() {

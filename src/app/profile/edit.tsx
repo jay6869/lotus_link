@@ -1,7 +1,8 @@
 import { router } from 'expo-router';
 import { useRef, useState } from 'react';
-import { Pressable, View } from 'react-native';
+import { View } from 'react-native';
 
+import { Press } from '@/components/motion';
 import { Avatar, Button, ErrorText, Field, Loading, Row, Screen, Section, T, useReveal, type InputRef } from '@/components/ui';
 import { useAuth, type Profile } from '@/lib/auth';
 import { nameProblem, tidyName } from '@/lib/care';
@@ -108,9 +109,9 @@ function Form({ profile }: { profile: Profile }) {
         </>
       }>
       <Row gap={16}>
-        <Pressable onPress={() => photo('library')} accessibilityRole="button" accessibilityLabel={tr('Change photo from gallery')}>
+        <Press feel="round" to={0.95} onPress={() => photo('library')} accessibilityRole="button" accessibilityLabel={tr('Change photo from gallery')} style={{ borderRadius: 40 }}>
           <Avatar name={name || '?'} url={avatar} size={80} />
-        </Pressable>
+        </Press>
         <View style={{ flex: 1, gap: 8 }}>
           <Row gap={8} wrap>
             {canTakePhoto ? <Button title="Take photo" icon="camera-outline" kind="secondary" size="sm" full={false} onPress={() => photo('camera')} loading={busy === 'photo'} /> : null}

@@ -1,14 +1,14 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { router } from 'expo-router';
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { ScrollView, useWindowDimensions, View } from 'react-native';
-import Animated, { Easing, FadeIn, useReducedMotion, useSharedValue, withTiming } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Glass, Wall } from '@/components/glass';
 import { LanguageSwitch } from '@/components/language';
 import { Lotus } from '@/components/lotus';
-import { Button, Row, T, TextLink, useSide } from '@/components/ui';
+import { Appear } from '@/components/motion';
+import { Button, fades, Row, T, TextLink, useSide } from '@/components/ui';
 import { tr } from '@/lib/i18n';
 import { markWelcomeSeen } from '@/lib/prefs';
 import { colors, maxContentWidth } from '@/theme';
@@ -32,10 +32,12 @@ const SLIDES: { title: string; body: string; open: number }[] = [
   },
 ];
 
+/** The dot of the page that is open grows into a line; browsers only. */
+const STRETCHES: object | null = fades && { transitionProperty: 'width, background-color', transitionTimingFunction: 'cubic-bezier(0.16, 1, 0.3, 1)' };
+
 export default function Welcome() {
   const insets = useSafeAreaInsets();
   const side = useSide();
-  const still = useReducedMotion();
   const { height } = useWindowDimensions();
   const [card, setCard] = useState(0);
   const top = Math.max(insets.top, 12);
@@ -45,11 +47,6 @@ export default function Welcome() {
   const [i, setI] = useState(0);
   const slide = SLIDES[i];
   const last = i === SLIDES.length - 1;
-  const open = useSharedValue(still ? SLIDES[0].open : 0);
-
-  useEffect(() => {
-    open.set(withTiming(SLIDES[i].open, { duration: 1100, easing: Easing.bezier(0.3, 0.6, 0.2, 1) }));
-  }, [i, open]);
 
   /** "Get started" opens a new account; "Skip" the sign-in page, for people who have one. */
   function done(isNew: boolean) {
@@ -74,22 +71,22 @@ export default function Welcome() {
 
           {flower ? (
             <View style={{ flexGrow: 1, alignItems: 'center', justifyContent: 'center', minHeight: 120 }}>
-              <Lotus open={open} archFrom={0.74} size={Math.min(300, Math.max(120, height * 0.3))} />
+              <Lotus open={slide.open} archFrom={0.74} size={Math.min(300, Math.max(120, height * 0.3))} />
             </View>
           ) : null}
 
           <View onLayout={(e) => setCard(Math.round(e.nativeEvent.layout.height))}>
             <Glass radius={36} style={{ padding: side, gap: 20 }}>
-              <Animated.View key={i} entering={FadeIn.duration(320)} style={{ gap: 10, minHeight: height < 480 ? 0 : 132 }}>
+              <Appear key={i} style={{ gap: 10, minHeight: height < 480 ? 0 : 132 }}>
                 <T v="title" header>
                   {slide.title}
                 </T>
                 <T color={colors.inkSoft}>{slide.body}</T>
-              </Animated.View>
+              </Appear>
               {i === 0 ? <LanguageSwitch /> : null}
               <View style={{ flexDirection: 'row', gap: 6 }} accessible accessibilityRole="progressbar" accessibilityLabel={tr(`Page ${i + 1} of ${SLIDES.length}`)}>
                 {SLIDES.map((_, k) => (
-                  <View key={k} style={{ width: k === i ? 24 : 8, height: 8, borderRadius: 4, backgroundColor: k === i ? colors.primary : colors.quietBorder }} />
+                  <View key={k} style={[{ width: k === i ? 24 : 8, height: 8, borderRadius: 4, backgroundColor: k === i ? colors.primary : colors.quietBorder }, fades, STRETCHES]} />
                 ))}
               </View>
               <Button title={last ? 'Get started' : 'Next'} icon={last ? undefined : 'arrow-forward'} onPress={() => (last ? done(true) : setI(i + 1))} />

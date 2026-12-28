@@ -1,7 +1,7 @@
 // Lotus Link design tokens, taken from the logo artwork: a sunlit plaster wall, sage leaves and a pink lotus.
 // Surfaces are frosted glass laid over the wall (src/components/glass.tsx); actions are deep sage.
 // Contrast was checked for every text/background pair used here (WCAG AA), over the darkest part of the wall.
-import { Platform, type TextStyle } from 'react-native';
+import { Platform, type TextStyle, type ViewStyle } from 'react-native';
 
 export const colors = {
   // Canvas and surfaces. Surfaces are see-through, so the wall tints them like glass.
@@ -25,10 +25,8 @@ export const colors = {
 
   // Actions
   primary: '#4A5A42',
-  primaryPressed: '#3A4834',
   primarySoft: 'rgba(124,136,101,0.20)',
   sageGlass: 'rgba(234,240,226,0.80)', // a sage-tinted pane
-  primarySoftPressed: 'rgba(124,136,101,0.32)',
   onPrimarySoft: '#E6EADF', // quiet text on a primary surface
 
   // Status
@@ -36,7 +34,6 @@ export const colors = {
   okSoft: 'rgba(124,150,104,0.22)',
   danger: '#9E2F2C',
   dangerSoft: 'rgba(252,226,221,0.88)',
-  dangerSoftPressed: 'rgba(247,208,202,0.95)',
   warn: '#844712',
   warnSoft: 'rgba(255,238,208,0.88)',
   info: '#2F5268',
@@ -85,13 +82,19 @@ export const shadow = {
   /** Floating glass: tab bar, footers, header buttons. */
   float: '0px 12px 36px rgba(70,58,42,0.16), 0px 2px 6px rgba(70,58,42,0.07)',
   sheet: '0px -12px 48px rgba(50,42,32,0.20)',
-  /** The light that catches the top edge of a filled button. */
-  button: 'inset 0px 1px 0px rgba(255,255,255,0.28), 0px 6px 16px rgba(74,90,66,0.24)',
+  /** The light that catches the top edge of a filled button, and its soft shadow on the wall. */
+  button: 'inset 0px 1px 1px rgba(255,255,255,0.30), 0px 1px 3px rgba(58,50,40,0.14), 0px 8px 20px rgba(58,50,40,0.17)',
 };
 
-/** Movement: one spring for things that follow a finger, one for things that slide. */
+/** Filled buttons are lit from above like everything else on the wall. White text on the lighter end has a contrast of 6.4. */
+export const filled: Record<'primary' | 'danger', ViewStyle> = {
+  primary: { backgroundColor: colors.primary, backgroundImage: 'linear-gradient(to bottom, #52644A, #45543D)', boxShadow: shadow.button },
+  danger: { backgroundColor: colors.danger, backgroundImage: 'linear-gradient(to bottom, #A83733, #942B28)', boxShadow: shadow.button },
+};
+
+/** Movement: one spring for things that are let go, one for things that slide. motion.css has both written out for browsers. */
 export const spring = {
-  press: { mass: 0.5, damping: 14, stiffness: 320 },
+  press: { mass: 0.5, damping: 10.5, stiffness: 150 },
   slide: { mass: 0.8, damping: 20, stiffness: 240 },
 };
 

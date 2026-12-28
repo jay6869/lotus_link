@@ -1,11 +1,12 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useEffect, useState } from 'react';
-import { Platform, Pressable, TextInput, View } from 'react-native';
+import { Platform, TextInput, View } from 'react-native';
 import { router } from 'expo-router';
 
 import { CarerRow, TabHeader } from '@/components/care-cards';
 import { DistrictList } from '@/components/location-picker';
-import { Banner, Button, Chips, EmptyState, ErrorState, Group, Loading, notify, Row, ScreenList, Sheet, T, TextLink, Toggle } from '@/components/ui';
+import { Appear, Press } from '@/components/motion';
+import { Banner, Button, Chips, EmptyState, ErrorState, Group, Loading, notify, Ring, Row, ScreenList, Sheet, T, TextLink, Toggle } from '@/components/ui';
 import { useAuth } from '@/lib/auth';
 import { GENDERS, LANGUAGES, PROVIDER_TYPES, SERVICES, labelOf, plural, type ProviderType, type SearchProvider } from '@/lib/care';
 import { setSaved } from '@/lib/favourites';
@@ -105,7 +106,8 @@ export default function Carers() {
     <>
       <TabHeader title="Find a carer" subtitle={data ? `${plural(list.length, 'approved carer')}${active.length ? (list.length === 1 ? ' matches your filters' : ' match your filters') : ''}` : 'Loading carers…'} />
       <Row gap={8}>
-        <View style={{ flex: 1, flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: 'rgba(255,255,255,0.72)', borderRadius: radius.pill, borderWidth: 1, borderColor: focused ? colors.primary : colors.control, paddingLeft: 14, paddingRight: 6, minHeight: 48 }}>
+        <View style={{ flex: 1, flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: 'rgba(255,255,255,0.72)', borderRadius: radius.pill, borderWidth: 1, borderColor: colors.control, paddingLeft: 14, paddingRight: 6, minHeight: 48 }}>
+          <Ring on={focused} radius={radius.pill} />
           <Ionicons name="search" size={18} color={colors.muted} />
           <TextInput
             value={query}
@@ -120,7 +122,8 @@ export default function Carers() {
             style={[fonts.regular, { flex: 1, paddingVertical: 12, fontSize: 16, color: colors.ink, minWidth: 0 }, Platform.OS === 'web' && { outlineStyle: 'solid' as const, outlineWidth: 0 }]}
           />
           {query ? (
-            <Pressable
+            <Press
+              feel="round"
               onPress={() => {
                 setQuery('');
                 setSubmitted('');
@@ -128,9 +131,11 @@ export default function Carers() {
               hitSlop={8}
               accessibilityRole="button"
               accessibilityLabel="Clear search"
-              style={{ padding: 8 }}>
-              <Ionicons name="close-circle" size={20} color={colors.muted} />
-            </Pressable>
+              style={{ padding: 8, borderRadius: 18 }}>
+              <Appear kind="pop">
+                <Ionicons name="close-circle" size={20} color={colors.muted} />
+              </Appear>
+            </Press>
           ) : null}
         </View>
         <Button
@@ -208,28 +213,32 @@ export default function Carers() {
           }
         />
       )}
-      {open ? (
-        <FilterSheet
-          value={filters}
-          onClose={() => setOpen(false)}
-          onApply={(f) => {
-            setFilters(f);
-            setOpen(false);
-          }}
-        />
-      ) : null}
+      <FilterSheet
+        visible={open}
+        value={filters}
+        onClose={() => setOpen(false)}
+        onApply={(f) => {
+          setFilters(f);
+          setOpen(false);
+        }}
+      />
     </>
   );
 }
 
-/** Mounted only while open, so it always starts from the applied filters. */
-function FilterSheet({ value, onClose, onApply }: { value: Filters; onClose: () => void; onApply: (f: Filters) => void }) {
+function FilterSheet({ visible, value, onClose, onApply }: { visible: boolean; value: Filters; onClose: () => void; onApply: (f: Filters) => void }) {
   const [draft, setDraft] = useState<Filters>(value);
+  // It always starts from the applied filters.
+  const [was, setWas] = useState(visible);
+  if (visible !== was) {
+    setWas(visible);
+    if (visible) setDraft(value);
+  }
   const set = (patch: Partial<Filters>) => setDraft((d) => ({ ...d, ...patch }));
 
   return (
     <Sheet
-      visible
+      visible={visible}
       onClose={onClose}
       title="Filters"
       headerAction={<TextLink title="Reset" accessibilityLabel="Reset filters" onPress={() => setDraft(noFilters)} />}

@@ -1,0 +1,55 @@
+/* The leaf shadows on the wall (leaves.web.tsx). They hang from the top right, so that is the point they turn around.
+   The whole tree sways slowly and each layer a little on its own, so it never looks like a loop. */
+.leaves {
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  transform-origin: 100% 0;
+  animation: sway 11s -5.5s cubic-bezier(0.37, 0, 0.63, 1) infinite alternate;
+}
+/* Both pictures are larger than the wall, so no edge shows when they turn. */
+.leaves img {
+  position: absolute;
+  left: -10%;
+  top: -10%;
+  width: 120%;
+  height: 120%;
+  transform-origin: 92% 8%;
+  will-change: transform;
+}
+.leaves .near {
+  animation: sway-near 6.5s -3.25s cubic-bezier(0.37, 0, 0.63, 1) infinite alternate;
+}
+.leaves .far {
+  animation: sway-far 8.5s -4.25s cubic-bezier(0.37, 0, 0.63, 1) infinite alternate;
+}
+.leaves.rest,
+.leaves.rest img {
+  animation-play-state: paused;
+}
+@keyframes sway {
+  from {
+    transform: rotate(-0.8deg);
+  }
+  to {
+    transform: rotate(0.8deg);
+  }
+}
+@keyframes sway-near {
+  from {
+    transform: rotate(-1.1deg) translate(-5px, 6px);
+  }
+  to {
+    transform: rotate(1.1deg) translate(5px, -6px);
+  }
+}
+@keyframes sway-far {
+  from {
+    transform: rotate(1.2deg) translate(12px, 0);
+    opacity: 0.8;
+  }
+  to {
+    transform: rotate(-1.2deg) translate(-12px, 0);
+    opacity: 1;
+  }
+}

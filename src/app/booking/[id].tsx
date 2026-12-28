@@ -2,13 +2,14 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import * as Location from 'expo-location';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
-import { Linking, Pressable, View, type LayoutChangeEvent } from 'react-native';
+import { Linking, View, type LayoutChangeEvent } from 'react-native';
 
 import { ServiceTags } from '@/components/care-cards';
 import { MAP_AVAILABLE, PinMap } from '@/components/map';
+import { Press } from '@/components/motion';
 import {
-  BackNext,
   Avatar,
+  BackNext,
   Banner,
   Button,
   Card,
@@ -26,6 +27,7 @@ import {
   Row,
   Screen,
   Section,
+  Sign,
   StarInput,
   T,
   TextLink,
@@ -102,6 +104,9 @@ const NO_SHOW_AFTER = 20 * 60 * 1000;
 
 /** Starting a visit this long before its time is probably the wrong booking. */
 const EARLY = 2 * 3600 * 1000;
+
+/** The two quiet lines at the end: cancel and report. */
+const line = { flexDirection: 'row', alignItems: 'center', gap: 14, minHeight: 52, paddingHorizontal: 16 } as const;
 
 const FAMILY_REASONS = ['Plans changed', 'Patient is better', 'Found someone else', 'Can’t reach the carer', 'Other'];
 const CARER_REASONS = ['I am ill', 'Family emergency', 'I can’t get there', 'Can’t reach the family', 'Other'];
@@ -618,9 +623,11 @@ export default function BookingDetail() {
       ) : null}
 
       {active && req.provider_type !== 'helper' ? (
-        <Pressable
+        <Press
+          feel="card"
+          shade="rgba(222,112,100,0.16)"
           onPress={() => Linking.openURL('tel:1990')}
-          style={({ pressed }) => [{ flexDirection: 'row', alignItems: 'center', gap: 12, backgroundColor: pressed ? colors.dangerSoftPressed : colors.dangerSoft, borderRadius: radius.lg, padding: 16 }]}
+          style={{ flexDirection: 'row', alignItems: 'center', gap: 12, backgroundColor: colors.dangerSoft, borderRadius: radius.lg, padding: 16 }}
           accessibilityRole="button"
           accessibilityLabel="Medical emergency. Call 1990 Suwa Seriya ambulance">
           <View style={{ width: 40, height: 40, borderRadius: 20, backgroundColor: colors.danger, alignItems: 'center', justifyContent: 'center' }}>
@@ -634,26 +641,26 @@ export default function BookingDetail() {
               Call 1990 Suwa Seriya ambulance
             </T>
           </View>
-        </Pressable>
+        </Press>
       ) : null}
 
       {panel === 'none' ? (
         <Group>
           {active ? (
-            <Pressable onPress={() => openPanel('cancel')} accessibilityRole="button" accessibilityLabel={weekly ? 'Skip this visit' : 'Cancel booking'} style={({ pressed }) => [{ flexDirection: 'row', alignItems: 'center', gap: 14, minHeight: 52, paddingHorizontal: 16 }, pressed && { backgroundColor: colors.pressed }]}>
+            <Press feel="row" onPress={() => openPanel('cancel')} accessibilityRole="button" accessibilityLabel={weekly ? 'Skip this visit' : 'Cancel booking'} style={line}>
               <Ionicons name="close-circle-outline" size={22} color={colors.danger} />
               <T v="body" color={colors.danger} style={{ flex: 1 }}>
                 {weekly ? 'Skip this visit' : 'Cancel booking'}
               </T>
-            </Pressable>
+            </Press>
           ) : null}
-          <Pressable onPress={() => openPanel('report')} accessibilityRole="button" accessibilityLabel="Report a problem" style={({ pressed }) => [{ flexDirection: 'row', alignItems: 'center', gap: 14, minHeight: 52, paddingHorizontal: 16 }, pressed && { backgroundColor: colors.pressed }]}>
+          <Press feel="row" onPress={() => openPanel('report')} accessibilityRole="button" accessibilityLabel="Report a problem" style={line}>
             <Ionicons name="flag-outline" size={22} color={colors.inkSoft} />
             <T v="body" style={{ flex: 1 }}>
               Report a problem
             </T>
-            <Ionicons name="chevron-forward" size={18} color={colors.muted} />
-          </Pressable>
+            <Sign name="chevron-forward" size={18} color={colors.muted} />
+          </Press>
         </Group>
       ) : (
         <View onLayout={arrive('panel')}>

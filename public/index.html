@@ -177,6 +177,8 @@
     <script defer>
       (function () {
         var page = document.getElementById('lotus');
+        // The parts of the first page wait for the flower to clear before they come in (src/components/motion.css).
+        document.documentElement.className = 'opening';
         var seen = false;
         try {
           seen = sessionStorage.getItem('lotus.opened') === '1';
@@ -216,6 +218,7 @@
           clearTimeout(failed);
           setTimeout(function () {
             page.className = 'out';
+            document.documentElement.className = '';
             setTimeout(function () { page.remove(); }, 460);
           }, Math.max(0, least - performance.now()));
         };

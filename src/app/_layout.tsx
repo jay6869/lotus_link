@@ -1,6 +1,6 @@
 import { GildaDisplay_400Regular } from '@expo-google-fonts/gilda-display';
 import { useFonts } from 'expo-font';
-import { Stack, router, useGlobalSearchParams, usePathname, useSegments, type ErrorBoundaryProps, type Href } from 'expo-router';
+import { DefaultTheme, Stack, ThemeProvider, router, useGlobalSearchParams, usePathname, useSegments, type ErrorBoundaryProps, type Href } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect, useRef, type ReactNode } from 'react';
@@ -8,6 +8,7 @@ import { Platform, useWindowDimensions, View } from 'react-native';
 
 import { ConnectionNote } from '@/components/connection-note';
 import { DialogHost } from '@/components/dialog';
+import { Wall, WallProvider } from '@/components/glass';
 import { Launch } from '@/components/launch';
 import { PageGuard, PageProblem } from '@/components/page-guard';
 import { Button, ErrorPage, HeaderButton, Loading } from '@/components/ui';
@@ -146,13 +147,32 @@ function Page({ name, children }: { name: string; children: ReactNode }) {
   return <PageGuard>{children}</PageGuard>;
 }
 
+/** The pages' own background, which would cover the wall behind them. */
+const CLEAR = { ...DefaultTheme, colors: { ...DefaultTheme.colors, background: 'transparent' } };
+
+/**
+ * In a browser one wall stays behind all the pages, so nothing blinks between two of them and its leaves sway on.
+ * On a phone every page brings its own, because one page slides over the other there.
+ */
+function OneWall({ children }: { children: ReactNode }) {
+  if (Platform.OS !== 'web') return children;
+  return (
+    <ThemeProvider value={CLEAR}>
+      <Wall />
+      <WallProvider>{children}</WallProvider>
+    </ThemeProvider>
+  );
+}
+
 /** The screens, or one page that says why the account could not be opened. */
 function Screens() {
   // A new language remounts the screens so every text is read again.
   const lang = useLang();
   const { problem, retry, session, signOut } = useAuth();
+  // The longest titles (Tamil) reach the Back button on the smallest phones.
+  const narrow = useWindowDimensions().width < 350;
   return (
-    <>
+    <OneWall>
       {/* Kept in place underneath, so trying again returns to the same page. */}
       <View style={{ flex: 1, display: problem ? 'none' : 'flex' }}>
         <Stack
@@ -166,9 +186,9 @@ function Screens() {
             headerTitleAlign: 'center',
             // Phones draw their own Back button, except when there is no page to go back to.
             headerLeft: Platform.OS === 'web' || !navigation.canGoBack() ? (p) => <BackButton canGoBack={p.canGoBack} /> : undefined,
-            headerTitleStyle: { color: colors.ink, ...(fonts.semibold as object), fontSize: 17 },
+            headerTitleStyle: { color: colors.ink, ...(fonts.semibold as object), fontSize: narrow ? 15 : 17 },
             headerBackButtonDisplayMode: 'minimal',
-            contentStyle: { backgroundColor: colors.bg },
+            contentStyle: { backgroundColor: Platform.OS === 'web' ? 'transparent' : colors.bg },
           })}>
           <Stack.Screen name="index" options={{ headerShown: false }} />
           <Stack.Screen name="welcome" options={{ headerShown: false }} />
@@ -200,7 +220,7 @@ function Screens() {
           {session ? <Button title="Sign out" kind="ghost" size="md" full={false} onPress={signOut} /> : null}
         </ErrorPage>
       ) : null}
-    </>
+    </OneWall>
   );
 }
 

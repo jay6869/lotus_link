@@ -1,49 +1,67 @@
+// How the app moves on a phone, with Reanimated on the screen's own thread. Browsers use motion.web.tsx and motion.css.
+// Everything here jumps straight to the end when "Reduce motion" is on.
 import { useEffect, useRef, type ReactNode } from 'react';
-import { Platform, Pressable, StyleSheet, type PressableProps, type StyleProp, type ViewStyle } from 'react-native';
-import Animated, { useAnimatedStyle, useSharedValue, withSpring } from 'react-native-reanimated';
+import { Pressable, StyleSheet, View, type ViewProps } from 'react-native';
+import Animated, { Easing, FadeIn, FadeInDown, SlideInDown, useAnimatedStyle, useSharedValue, withDelay, withRepeat, withSpring, withTiming, ZoomIn } from 'react-native-reanimated';
 
+import { FEEL, type AppearProps, type ArriveProps, type BesideProps, type GlideProps, type NudgeProps, type PressProps, type SlotProps, type ThumbProps } from '@/components/motion-types';
 import { REPEATS, useOnce } from '@/lib/double-press';
 import { spring } from '@/theme';
 
-/** A button that gives a little under the finger. Springs jump straight to the end when "Reduce motion" is on. */
-export function Springy({
-  children,
-  outer,
-  to = 0.965,
-  repeats,
-  onPress,
-  onPressIn,
-  onPressOut,
-  ...props
-}: Omit<PressableProps, 'children'> & { children?: ReactNode; /** Layout of the whole control (flex, alignSelf). */ outer?: StyleProp<ViewStyle>; to?: number; /** Meant to be pressed quickly many times, such as + and −. */ repeats?: boolean }) {
+const down = { duration: 110, easing: Easing.out(Easing.quad) };
+
+/** Anything that can be pressed. A quick second press is ignored (src/lib/double-press.ts), unless it `repeats`. */
+export function Press({ children, feel, style, outer, shade, to, repeats, onPress, onPressIn, onPressOut, ...props }: PressProps) {
   const once = useOnce(onPress);
-  const scale = useSharedValue(1);
-  const move = useAnimatedStyle(() => ({ transform: [{ scale: scale.get() }] }));
+  const usual = FEEL[feel];
+  const give = to ?? usual.give;
+  const tint = shade ?? usual.shade;
+  const held = useSharedValue(0);
+  const face = useAnimatedStyle(() => ({ transform: [{ scale: 1 - (1 - give) * held.get() }] }));
+  const cover = useAnimatedStyle(() => ({ opacity: Math.min(1, Math.max(0, held.get())) }));
+  const look = StyleSheet.flatten(style);
   return (
-    <Animated.View style={[outer, move]}>
-      <Pressable
-        {...props}
-        {...(repeats ? REPEATS : null)}
-        onPress={repeats ? onPress : once}
-        onPressIn={(e) => {
-          scale.set(withSpring(to, spring.press));
-          onPressIn?.(e);
-        }}
-        onPressOut={(e) => {
-          scale.set(withSpring(1, spring.press));
-          onPressOut?.(e);
-        }}>
+    <Pressable
+      {...props}
+      {...(repeats ? REPEATS : null)}
+      onPress={repeats ? onPress : once}
+      onPressIn={(e) => {
+        held.set(withTiming(1, down));
+        onPressIn?.(e);
+      }}
+      onPressOut={(e) => {
+        held.set(withSpring(0, spring.press));
+        onPressOut?.(e);
+      }}
+      style={outer}>
+      <Animated.View style={[style, face]}>
+        {tint === 'transparent' ? null : <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, { backgroundColor: tint, borderRadius: look?.borderRadius, borderCurve: look?.borderCurve }, cover]} />}
         {children}
-      </Pressable>
-    </Animated.View>
+      </Animated.View>
+    </Pressable>
   );
+}
+
+/** Only a mouse gets these small signs; on a phone the finger covers them. */
+export function Nudge({ kind: _, ...props }: NudgeProps) {
+  return <View {...props} />;
+}
+
+/** Moves to a new place, size or strength instead of jumping there. */
+export function Glide({ x = 0, y = 0, scale = 1, wide = 1, turn = 0, opacity, springy, after = 0, style, ...props }: GlideProps) {
+  const at = useAnimatedStyle(() => {
+    const go = (to: number) => withDelay(after, withSpring(to, springy ? spring.press : spring.slide));
+    const place = { transform: [{ translateX: go(x) }, { translateY: go(y) }, { rotate: withDelay(after, withSpring(`${turn}deg`, spring.slide)) }, { scale: go(scale) }, { scaleX: go(wide) }] };
+    return opacity === undefined ? place : { ...place, opacity: withDelay(after, withTiming(opacity, { duration: 180 })) };
+  }, [x, y, scale, wide, turn, opacity, springy, after]);
+  return <Animated.View {...props} style={[style, at]} />;
 }
 
 /**
  * The highlight behind the chosen tab or segment. Its leading edge moves first and the
  * trailing edge catches up, so it stretches like a drop of water.
  */
-export function SlidingThumb({ index, count, width, style, children }: { index: number; count: number; width: number; style?: StyleProp<ViewStyle>; children?: ReactNode }) {
+export function Thumb({ index, count, width, style, children }: ThumbProps) {
   const item = width / Math.max(1, count);
   const left = useSharedValue(0);
   const right = useSharedValue(0);
@@ -66,13 +84,69 @@ export function SlidingThumb({ index, count, width, style, children }: { index: 
     left.set(withSpring(l, forward ? trail : lead));
     right.set(withSpring(r, forward ? lead : trail));
   }, [index, item, left, right]);
-  const place = useAnimatedStyle(() => ({ transform: [{ translateX: left.get() }], width: Math.max(0, right.get() - left.get()) }));
+  const place = useAnimatedStyle(() => {
+    // It never leaves its track, however far the springs swing.
+    const l = Math.max(0, left.get());
+    return { transform: [{ translateX: l }], width: Math.max(0, Math.min(width, right.get()) - l) };
+  });
   if (!item || index < 0) return null;
   return (
-    <Animated.View pointerEvents="none" style={[styles.thumb, Platform.OS === 'web' ? ({ willChange: 'transform' } as object) : null, place]}>
+    <Animated.View pointerEvents="none" style={[s.thumb, place]}>
       <Animated.View style={[StyleSheet.absoluteFill, style]}>{children}</Animated.View>
     </Animated.View>
   );
 }
 
-const styles = StyleSheet.create({ thumb: { position: 'absolute', top: 0, bottom: 0, left: 0 } });
+/** Room for a small sign that comes and goes, such as the tick of a chip. What stands next to it slides over. */
+export function Slot({ open, width, style, children }: SlotProps) {
+  const size = useAnimatedStyle(() => ({ width: withTiming(open ? width : 0, { duration: 200 }), opacity: withTiming(open ? 1 : 0, { duration: 160 }) }), [open, width]);
+  return <Animated.View style={[{ overflow: 'hidden' }, style, size]}>{children}</Animated.View>;
+}
+
+/** Two buttons in a line, the second twice as wide. */
+export function Beside({ before, children }: BesideProps) {
+  return (
+    <View style={s.line}>
+      {before ? <View style={{ flex: 1 }}>{before}</View> : null}
+      <View style={{ flex: 2 }}>{children}</View>
+    </View>
+  );
+}
+
+const ENTER = {
+  rise: FadeInDown.duration(320).withInitialValues({ opacity: 0, transform: [{ translateY: 8 }] }),
+  pop: ZoomIn.springify().mass(spring.press.mass).damping(spring.press.damping).stiffness(spring.press.stiffness),
+  fade: FadeIn.duration(320),
+  sheet: SlideInDown.springify().mass(0.8).damping(22).stiffness(220),
+  dialog: FadeIn.duration(200),
+};
+
+/** Something that turns up while the page is already there. */
+export function Appear({ kind = 'rise', still, leaving: _, ...props }: AppearProps) {
+  return <Animated.View {...props} entering={still ? undefined : ENTER[kind]} />;
+}
+
+/** An answer that opens under its question. */
+export function Fold({ open, children }: { open: boolean; children: ReactNode }) {
+  return open ? <Appear>{children}</Appear> : null;
+}
+
+/** Something that is going on right now: a few slow pulses, then it rests. */
+export function Pulse({ style, ...props }: ViewProps) {
+  const strength = useSharedValue(1);
+  useEffect(() => {
+    strength.set(withRepeat(withTiming(0.3, { duration: 900, easing: Easing.inOut(Easing.quad) }), 12, true));
+  }, [strength]);
+  const now = useAnimatedStyle(() => ({ opacity: strength.get() }));
+  return <Animated.View {...props} style={[style, now]} />;
+}
+
+// A phone moves its pages in by itself, so their parts stay still.
+export const useArriveAgain = () => () => {};
+export const STAYS: object | null = null;
+export const part = (_: number): object | null => null;
+export function Arrive({ list: _, last: __, ...props }: ArriveProps) {
+  return <View {...props} />;
+}
+
+const s = StyleSheet.create({ thumb: { position: 'absolute', top: 0, bottom: 0, left: 0 }, line: { flexDirection: 'row', alignItems: 'center', gap: 12 } });

@@ -2,12 +2,13 @@ import { Image } from 'expo-image';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { router, Stack, usePreventRemove } from 'expo-router';
 import { useEffect, useRef, useState, type ComponentRef } from 'react';
-import { Pressable, View, type TextInput } from 'react-native';
+import { View, type TextInput } from 'react-native';
 
 import { statusCopy } from '@/components/application-status';
 import { ServiceTags } from '@/components/care-cards';
 import { LocationPicker, type Place } from '@/components/location-picker';
-import { BackNext, Banner, Button, Card, Chips, ChoiceCard, confirm, ErrorState, ErrorText, Field, Group, KeyValue, Loading, notify, Pill, Row, Screen, Section, StepHeader, T, Toggle, toggleIn, useReveal } from '@/components/ui';
+import { Press } from '@/components/motion';
+import { BackNext, Banner, Button, Card, Chips, ChoiceCard, confirm, ErrorState, ErrorText, Field, Group, KeyValue, Loading, notify, Pill, Row, Screen, Section, StepHeader, Swap, T, Toggle, toggleIn, useReveal } from '@/components/ui';
 import { colors } from '@/theme';
 import { stateProps } from '@/lib/a11y';
 import { useAuth } from '@/lib/auth';
@@ -687,12 +688,13 @@ function ApplicationForm({ uid, a, reload, only, onDone }: { uid: string; a: App
           {!complete ? <Banner tone="warn" icon="alert-circle-outline" title="A few things are missing" body="Tap an item marked in red to add it. Then come back here and send." /> : null}
           <Group>
             {checklist.map((c) => (
-              <Pressable
+              <Press
                 key={c.label}
+                feel="row"
                 onPress={() => go(c.step)}
                 accessibilityRole="button"
                 accessibilityLabel={`${tr(c.label)}. ${tr(c.ok ? 'Done' : 'Missing')}`}
-                style={({ pressed }) => [{ flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 52, paddingHorizontal: 16, paddingVertical: 10 }, pressed && { backgroundColor: colors.pressed }]}>
+                style={{ flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 52, paddingHorizontal: 16, paddingVertical: 10 }}>
                 <Ionicons name={c.ok ? 'checkmark-circle' : 'alert-circle-outline'} size={22} color={c.ok ? colors.primary : colors.danger} />
                 <T style={{ flex: 1 }} color={c.ok ? colors.ink : colors.danger}>
                   {c.label}
@@ -700,7 +702,7 @@ function ApplicationForm({ uid, a, reload, only, onDone }: { uid: string; a: App
                 <T v="smallStrong" color={colors.primary}>
                   {c.ok ? 'Change' : 'Add'}
                 </T>
-              </Pressable>
+              </Press>
             ))}
           </Group>
           <Group>
@@ -1005,8 +1007,9 @@ function AddQualification({
         {options.map((o) => {
           const on = v.code === o.code;
           return (
-            <Pressable
+            <Press
               key={o.code}
+              feel="row"
               onPress={() => {
                 setErrors({});
                 onChange({ ...v, code: on ? null : o.code });
@@ -1014,12 +1017,14 @@ function AddQualification({
               accessibilityRole="radio"
               {...stateProps({ checked: on })}
               accessibilityLabel={tr(o.name)}
-              style={({ pressed }) => [{ flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 48, paddingHorizontal: 16, paddingVertical: 10 }, pressed && { backgroundColor: colors.pressed }]}>
-              <Ionicons name={on ? 'radio-button-on' : 'radio-button-off'} size={22} color={on ? colors.primary : colors.control} />
+              style={{ flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 48, paddingHorizontal: 16, paddingVertical: 10 }}>
+              <Swap on={on} off={<Ionicons name="radio-button-off" size={22} color={colors.control} />}>
+                <Ionicons name="radio-button-on" size={22} color={colors.primary} />
+              </Swap>
               <T v={on ? 'strong' : 'body'} style={{ flex: 1 }}>
                 {o.name}
               </T>
-            </Pressable>
+            </Press>
           );
         })}
       </Group>

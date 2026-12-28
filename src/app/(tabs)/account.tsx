@@ -1,16 +1,15 @@
-import Ionicons from '@expo/vector-icons/Ionicons';
 import Constants from 'expo-constants';
 import { router } from 'expo-router';
 import { useState } from 'react';
-import { Pressable, View } from 'react-native';
+import { useWindowDimensions, View } from 'react-native';
 
 import { AlertsRow } from '@/components/alerts';
 import { LanguageSwitch } from '@/components/language';
 import { TabHeader } from '@/components/care-cards';
-import { Avatar, confirm, Group, ListRow, notify, Screen, Section, Segmented, T } from '@/components/ui';
+import { Press } from '@/components/motion';
+import { Avatar, confirm, Group, ListRow, notify, Screen, Section, Segmented, Sign, T } from '@/components/ui';
 import { useAuth, type Mode } from '@/lib/auth';
 import { APPLICATION_STATUS_TEXT, type MyBooking } from '@/lib/care';
-import { useOnce } from '@/lib/double-press';
 import { useLang } from '@/lib/i18n';
 import { showPhone } from '@/lib/phone';
 import { errorText, isDemo, supabase } from '@/lib/supabase';
@@ -21,7 +20,8 @@ export default function Account() {
   const { profile, session, providerStatus, setMode, signOut } = useAuth();
   const lang = useLang();
   const [busy, setBusy] = useState<'out' | 'delete' | null>(null);
-  const editProfile = useOnce(() => router.push('/profile/edit'));
+  // "Edit" is a long word in Sinhala and Tamil. On a small phone the name needs the room, and the arrow says enough.
+  const roomy = useWindowDimensions().width >= (lang === 'en' ? 340 : 380);
   if (!profile) return null;
   const carer = profile.mode === 'carer';
   const reviewer = profile.mode === 'reviewer';
@@ -78,11 +78,12 @@ export default function Account() {
     <Screen tab>
       <TabHeader title="Profile" />
       <Group>
-        <Pressable
-          onPress={editProfile}
+        <Press
+          feel="row"
+          onPress={() => router.push('/profile/edit')}
           accessibilityRole="button"
           accessibilityLabel={`${profile.full_name}. Edit profile`}
-          style={({ pressed }) => [{ flexDirection: 'row', alignItems: 'center', gap: 14, padding: 16 }, pressed && { backgroundColor: colors.pressed }]}>
+          style={{ flexDirection: 'row', alignItems: 'center', gap: 14, padding: 16 }}>
           <Avatar name={profile.full_name} url={profile.avatar_url} size={56} />
           <View style={{ flex: 1, gap: 2 }}>
             <T v="h3">{profile.full_name}</T>
@@ -92,11 +93,13 @@ export default function Account() {
             </T>
             {profile.phone ? <T v="small">{showPhone(profile.phone)}</T> : null}
           </View>
-          <T v="smallStrong" color={colors.primary}>
-            Edit
-          </T>
-          <Ionicons name="chevron-forward" size={18} color={colors.muted} />
-        </Pressable>
+          {roomy ? (
+            <T v="smallStrong" color={colors.primary}>
+              Edit
+            </T>
+          ) : null}
+          <Sign name="chevron-forward" size={18} color={colors.muted} />
+        </Press>
       </Group>
 
       <Section title="Use Lotus Link as">

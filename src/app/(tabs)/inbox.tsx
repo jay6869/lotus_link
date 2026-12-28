@@ -1,14 +1,14 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { router, type Href } from 'expo-router';
 import { useState } from 'react';
-import { Pressable, StyleSheet, View } from 'react-native';
+import { Platform, StyleSheet, View } from 'react-native';
 
 import { TabHeader } from '@/components/care-cards';
+import { Press } from '@/components/motion';
 import { Avatar, EmptyState, ErrorState, Group, Loading, Row, ScreenList, Segmented, T, TextLink } from '@/components/ui';
 import { HIDDEN } from '@/lib/a11y';
 import { useAuth } from '@/lib/auth';
 import { alertBody, NOTIFICATION_ICONS, plural, timeAgo, typeInfo, type AppNotification, type MyBooking } from '@/lib/care';
-import { useOnce } from '@/lib/double-press';
 import { must, useData } from '@/lib/hooks';
 import { ownLink } from '@/lib/links';
 import { nextOfEachPlan } from '@/lib/order';
@@ -94,7 +94,7 @@ export default function Inbox() {
             />
           )}
           {tab === 'alerts' && unreadAlerts ? (
-            <Row style={{ justifyContent: 'space-between' }} gap={12}>
+            <Row style={{ justifyContent: 'space-between' }} gap={12} wrap>
               <T v="small" num>
                 {plural(unreadAlerts, 'unread alert')}
               </T>
@@ -119,25 +119,25 @@ export default function Inbox() {
 function AlertRow({ n, onPress }: { n: AppNotification; onPress: () => void }) {
   const unread = !n.read_at;
   const body = alertBody(n);
-  const once = useOnce(onPress);
   return (
-    <Pressable
-      onPress={once}
+    <Press
+      feel="row"
+      onPress={onPress}
       accessibilityRole="button"
       accessibilityLabel={[unread ? 'Unread' : null, n.title, body, timeAgo(n.created_at)].filter(Boolean).join(', ')}
-      style={({ pressed }) => [s.row, pressed && { backgroundColor: colors.pressed }]}>
+      style={s.row}>
       <View style={{ width: 24, alignItems: 'center', paddingTop: 1 }}>
         <Ionicons name={NOTIFICATION_ICONS[n.kind] ?? 'notifications-outline'} size={22} color={unread ? colors.primary : colors.muted} />
       </View>
       <View style={{ flex: 1, gap: 2 }}>
-        <Row style={{ justifyContent: 'space-between', alignItems: 'flex-start' }} gap={8}>
-          <T v={unread ? 'strong' : 'body'} style={{ flex: 1 }} lines={3}>
+        <View style={[s.head, { alignItems: 'flex-start' }]}>
+          <T v={unread ? 'strong' : 'body'} style={s.name} lines={3}>
             {n.title}
           </T>
-          <T v="caption" num style={{ flexShrink: 0 }}>
+          <T v="caption" num>
             {timeAgo(n.created_at)}
           </T>
-        </Row>
+        </View>
         {body ? (
           <T v="small" lines={3} raw>
             {body}
@@ -145,29 +145,29 @@ function AlertRow({ n, onPress }: { n: AppNotification; onPress: () => void }) {
         ) : null}
       </View>
       <View style={{ width: 10, paddingTop: 8, alignItems: 'center' }}>{unread ? <View style={s.dot} /> : null}</View>
-    </Pressable>
+    </Press>
   );
 }
 
 function ThreadRow({ b }: { b: MyBooking }) {
   const preview = b.last_message ?? `${typeInfo(b.provider_type).title} booking. Say hello.`;
-  const open = useOnce(() => router.push(`/chat/${b.id}`));
   return (
-    <Pressable
-      onPress={open}
+    <Press
+      feel="row"
+      onPress={() => router.push(`/chat/${b.id}`)}
       accessibilityRole="button"
       accessibilityLabel={[b.other_name, b.unread ? plural(b.unread, 'unread message') : null, preview, b.last_message_at ? timeAgo(b.last_message_at) : null].filter(Boolean).join(', ')}
-      style={({ pressed }) => [s.row, { alignItems: 'center' }, pressed && { backgroundColor: colors.pressed }]}>
+      style={[s.row, { alignItems: 'center' }]}>
       <Avatar name={b.other_name} url={b.other_avatar} size={48} />
       <View style={{ flex: 1, gap: 2 }}>
-        <Row style={{ justifyContent: 'space-between' }} gap={8}>
-          <T v={b.unread ? 'strong' : 'body'} lines={2} style={{ flex: 1 }} raw>
+        <View style={[s.head, { alignItems: 'center' }]}>
+          <T v={b.unread ? 'strong' : 'body'} lines={2} style={s.name} raw>
             {b.other_name}
           </T>
-          <T v="caption" num style={{ flexShrink: 0 }}>
+          <T v="caption" num>
             {b.last_message_at ? timeAgo(b.last_message_at) : ''}
           </T>
-        </Row>
+        </View>
         <Row gap={8}>
           <T v="small" lines={2} style={{ flex: 1 }} color={b.unread ? colors.ink : colors.inkSoft} raw={!!b.last_message}>
             {preview}
@@ -181,12 +181,16 @@ function ThreadRow({ b }: { b: MyBooking }) {
           ) : null}
         </Row>
       </View>
-    </Pressable>
+    </Press>
   );
 }
 
 const s = StyleSheet.create({
   row: { flexDirection: 'row', alignItems: 'flex-start', gap: 12, paddingHorizontal: 16, paddingVertical: 14, minHeight: 64 },
+  // On a small phone the time goes under a long name: "4 minutes ago" is twice as long in Sinhala.
+  // A browser knows how wide the longest word is; a phone has to be told what a name needs.
+  head: { flexDirection: 'row', flexWrap: 'wrap', columnGap: 8 },
+  name: { flex: 1, minWidth: Platform.OS === 'web' ? 'auto' : 160 },
   dot: { width: 10, height: 10, borderRadius: 5, backgroundColor: colors.primary },
   badge: { minWidth: 22, height: 22, borderRadius: 11, backgroundColor: colors.primary, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 6 },
 });

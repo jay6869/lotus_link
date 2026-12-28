@@ -2,7 +2,7 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import { Image } from 'expo-image';
 import { router } from 'expo-router';
 import { useHeaderHeight } from 'expo-router/react-navigation';
-import { Children, createContext, createElement, Fragment, isValidElement, useContext, useEffect, useId, useRef, useState, type ComponentProps, type ComponentRef, type ReactNode, type Ref } from 'react';
+import { Children, createContext, createElement, Fragment, isValidElement, useContext, useEffect, useId, useLayoutEffect, useRef, useState, type ComponentProps, type ComponentRef, type ReactNode, type Ref } from 'react';
 import {
   AccessibilityInfo,
   ActivityIndicator,
@@ -28,19 +28,18 @@ import {
   type TextStyle,
   type ViewStyle,
 } from 'react-native';
-import Animated, { SlideInDown, useAnimatedStyle, withSpring } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { EdgeFade, edgeMask, Glass, Wall, type Edge } from '@/components/glass';
 import { LotusLoader } from '@/components/lotus';
-import { SlidingThumb, Springy } from '@/components/motion';
+import { Appear, Arrive, Beside, Glide, Nudge, part, Press, Slot, STAYS, Thumb, useArriveAgain } from '@/components/motion';
+import type { Feel } from '@/components/motion-types';
 import { HIDDEN, spaceKey, stateProps } from '@/lib/a11y';
 import { ask } from '@/lib/dialogs';
-import { useOnce } from '@/lib/double-press';
 import { GONE, OFFLINE } from '@/lib/errors';
 import { currentLang, tr, withUnits } from '@/lib/i18n';
 import { ownPhoto } from '@/lib/links';
-import { avatarTints, colors, fonts, maxContentWidth, radius, shadow, space, spring, tabular } from '@/theme';
+import { avatarTints, colors, filled, fonts, maxContentWidth, radius, shadow, space, tabular } from '@/theme';
 
 // ---------------------------------------------------------------------------
 // Language. Every text in the kit goes through this Text, which shows the
@@ -74,6 +73,9 @@ function Text({ raw, ...props }: TextProps & { children?: ReactNode; raw?: boole
 }
 
 const WEB = Platform.OS === 'web';
+
+/** For what changes its colour while somebody looks at it; browsers only. */
+export const fades: object | null = WEB ? { transitionProperty: 'color, background-color, border-color', transitionDuration: '220ms' } : null;
 
 export type IconName = ComponentProps<typeof Ionicons>['name'];
 export type InputRef = ComponentRef<typeof TextInput>;
@@ -175,8 +177,11 @@ export function useSide() {
   return width < 360 ? 16 : 20;
 }
 
+/** A browser knows it at once. That matters: a panel that changes its mind while it opens never takes the keyboard. */
+const reducedAtFirst = () => WEB && typeof matchMedia !== 'undefined' && matchMedia('(prefers-reduced-motion: reduce)').matches;
+
 export function useReducedMotion() {
-  const [reduced, setReduced] = useState(false);
+  const [reduced, setReduced] = useState(reducedAtFirst);
   useEffect(() => {
     AccessibilityInfo.isReduceMotionEnabled()
       .then(setReduced)
@@ -263,10 +268,8 @@ const sized = (keep: (height: number) => void) => (e: LayoutChangeEvent) => {
   if (h > 0) keep(h);
 };
 
-/** Web pages slide in gently; phones use the system's own screen transition. */
-function PageIn({ children, still }: { children: ReactNode; still?: boolean }) {
-  return <View style={[{ flex: 1 }, WEB && !still ? s.pageIn : null]}>{children}</View>;
-}
+/** In a browser a page settles into place when it opens and when somebody comes back to it (motion.css). Phones have their own page transition. */
+export const SETTLES: object | null = WEB ? { dataSet: { scene: '' } } : null;
 
 /**
  * A page: the wall, then content that scrolls under the status bar, header, footer and tab bar,
@@ -337,15 +340,15 @@ export function Screen({
       refreshControl={
         onRefresh ? <RefreshControl refreshing={!!refreshing} onRefresh={onRefresh} progressViewOffset={top} tintColor={colors.primary} colors={[colors.primary]} /> : undefined
       }>
-      <View style={inside} onLayout={footer ? sized(setContentEnd) : undefined}>
+      <Arrive style={inside} onLayout={footer ? sized(setContentEnd) : undefined}>
         {children}
-      </View>
+      </Arrive>
     </ScrollView>
   ) : (
-    <View style={[inside, { flex: 1, paddingBottom }]}>{children}</View>
+    <Arrive style={[inside, { flex: 1, paddingBottom }]}>{children}</Arrive>
   );
   const page = (
-    <PageIn still={tab}>
+    <View {...(tab ? null : SETTLES)} style={{ flex: 1 }}>
       {body}
       <EdgeFade edge={above} />
       {footer ? <EdgeFade side="bottom" edge={below} /> : null}
@@ -357,13 +360,13 @@ export function Screen({
           style={[s.footer, follows ? { top: contentEnd + BEFORE_ACTIONS } : { bottom: 0 }, roomy && scroll && !known ? { opacity: 0 } : null]}>
           {/* It takes the presses between and below the buttons, so nothing the page hides there is pressed by mistake. */}
           <View style={[s.column, { paddingHorizontal: side, paddingBottom: follows ? 0 : footerGap }]}>
-            <View onLayout={sized(setFooterHeight)} style={{ gap: space.md }}>
+            <Arrive last onLayout={sized(setFooterHeight)} style={{ gap: space.md }}>
               {footer}
-            </View>
+            </Arrive>
           </View>
         </View>
       ) : null}
-    </PageIn>
+    </View>
   );
   return (
     <View style={{ flex: 1 }}>
@@ -407,35 +410,51 @@ export function ScreenList<I>({
   const tabSpace = useContext(TabBarSpace);
   const above = topEdge(top);
   return (
-    <View style={{ flex: 1 }}>
+    <View {...(tab ? null : SETTLES)} style={{ flex: 1 }}>
       <Wall />
-      <FlatList
-        style={[{ flex: 1 }, edgeMask(above, tab && tabSpace ? bottomEdge(tabSpace * 0.15, tabSpace * 0.85) : null)]}
-        data={data}
-        keyExtractor={keyExtractor}
-        renderItem={({ item, index }) => (
-          <View style={[s.column, { paddingHorizontal: side }]}>
-            <View
-              style={[
-                s.slice,
-                index === 0 && { borderTopWidth: 1, borderTopLeftRadius: radius.lg, borderTopRightRadius: radius.lg },
-                index === last && { borderBottomWidth: 1, borderBottomLeftRadius: radius.lg, borderBottomRightRadius: radius.lg },
-              ]}>
-              {index > 0 ? <Divider inset={inset} /> : null}
-              {renderItem(item)}
+      <Arrive list style={{ flex: 1 }}>
+        <FlatList
+          style={[{ flex: 1 }, edgeMask(above, tab && tabSpace ? bottomEdge(tabSpace * 0.15, tabSpace * 0.85) : null)]}
+          data={data}
+          keyExtractor={keyExtractor}
+          renderItem={({ item, index }) => (
+            <View {...part(index + 1)} style={[s.column, { paddingHorizontal: side }]}>
+              <View
+                style={[
+                  s.slice,
+                  index === 0 && { borderTopWidth: 1, borderTopLeftRadius: radius.lg, borderTopRightRadius: radius.lg },
+                  index === last && { borderBottomWidth: 1, borderBottomLeftRadius: radius.lg, borderBottomRightRadius: radius.lg },
+                ]}>
+                {index > 0 ? <Divider inset={inset} /> : null}
+                {renderItem(item)}
+              </View>
             </View>
-          </View>
-        )}
-        ListHeaderComponent={header ? <View style={[s.column, { paddingHorizontal: side, paddingTop: top + 8, paddingBottom: space.lg, gap: space.lg }]}>{header}</View> : <View style={{ height: top + 8 }} />}
-        ListEmptyComponent={empty ? <View style={[s.column, { paddingHorizontal: side }]}>{empty}</View> : undefined}
-        ListFooterComponent={<View style={[s.column, { paddingHorizontal: side, paddingTop: space.lg, paddingBottom: (tab ? tabSpace : insets.bottom) + space.xl, gap: space.md }]}>{footer}</View>}
-        refreshControl={onRefresh ? <RefreshControl refreshing={!!refreshing} onRefresh={onRefresh} progressViewOffset={top} tintColor={colors.primary} colors={[colors.primary]} /> : undefined}
-        keyboardShouldPersistTaps="handled"
-        keyboardDismissMode="on-drag"
-        showsVerticalScrollIndicator={false}
-        initialNumToRender={8}
-        windowSize={7}
-      />
+          )}
+          ListHeaderComponent={
+            header ? (
+              <View {...part(0)} style={[s.column, { paddingHorizontal: side, paddingTop: top + 8, paddingBottom: space.lg, gap: space.lg }]}>
+                {header}
+              </View>
+            ) : (
+              <View style={{ height: top + 8 }} />
+            )
+          }
+          ListEmptyComponent={
+            empty ? (
+              <View {...part(1)} style={[s.column, { paddingHorizontal: side }]}>
+                {empty}
+              </View>
+            ) : undefined
+          }
+          ListFooterComponent={<View style={[s.column, { paddingHorizontal: side, paddingTop: space.lg, paddingBottom: (tab ? tabSpace : insets.bottom) + space.xl, gap: space.md }]}>{footer}</View>}
+          refreshControl={onRefresh ? <RefreshControl refreshing={!!refreshing} onRefresh={onRefresh} progressViewOffset={top} tintColor={colors.primary} colors={[colors.primary]} /> : undefined}
+          keyboardShouldPersistTaps="handled"
+          keyboardDismissMode="on-drag"
+          showsVerticalScrollIndicator={false}
+          initialNumToRender={8}
+          windowSize={7}
+        />
+      </Arrive>
       <EdgeFade edge={above} />
     </View>
   );
@@ -531,9 +550,9 @@ export function Card({
   const base: StyleProp<ViewStyle> = [s.card, { backgroundColor: toneBg[tone], padding: pad }, style];
   if (!onPress) return <View style={base}>{children}</View>;
   return (
-    <Springy to={0.98} onPress={onPress} accessibilityRole="button" accessibilityLabel={tr(accessibilityLabel)} style={base}>
+    <Press feel="card" onPress={onPress} accessibilityRole="button" accessibilityLabel={tr(accessibilityLabel)} style={base}>
       {children}
-    </Springy>
+    </Press>
   );
 }
 
@@ -542,15 +561,24 @@ export function Card({
 // ---------------------------------------------------------------------------
 type ButtonKind = 'primary' | 'secondary' | 'soft' | 'ghost' | 'danger' | 'dangerSolid' | 'accent';
 
-const buttonPalette: Record<ButtonKind, { bg: string; pressed: string; fg: string; border: string }> = {
-  primary: { bg: colors.primary, pressed: colors.primaryPressed, fg: colors.white, border: 'transparent' },
-  accent: { bg: colors.primary, pressed: colors.primaryPressed, fg: colors.white, border: 'transparent' },
-  secondary: { bg: 'rgba(255,255,255,0.72)', pressed: 'rgba(255,255,255,0.95)', fg: colors.primary, border: colors.quietBorder },
-  soft: { bg: colors.primarySoft, pressed: colors.primarySoftPressed, fg: colors.primary, border: 'transparent' },
-  ghost: { bg: 'transparent', pressed: colors.sunken, fg: colors.primary, border: 'transparent' },
-  danger: { bg: colors.dangerSoft, pressed: colors.dangerSoftPressed, fg: colors.danger, border: 'transparent' },
-  dangerSolid: { bg: colors.danger, pressed: '#842422', fg: colors.white, border: 'transparent' },
+/** What a button looks like, and how it answers. `shade` lies over it while it is pressed. */
+const buttonPalette: Record<ButtonKind, { feel: Feel; look: ViewStyle; fg: string; shade?: string }> = {
+  primary: { feel: 'solid', look: filled.primary, fg: colors.white },
+  accent: { feel: 'solid', look: filled.primary, fg: colors.white },
+  secondary: { feel: 'soft', look: { backgroundColor: 'rgba(255,255,255,0.72)', borderWidth: 1, borderColor: colors.quietBorder }, fg: colors.primary, shade: 'rgba(255,255,255,0.82)' },
+  soft: { feel: 'soft', look: { backgroundColor: colors.primarySoft }, fg: colors.primary },
+  ghost: { feel: 'plain', look: {}, fg: colors.primary },
+  danger: { feel: 'soft', look: { backgroundColor: colors.dangerSoft }, fg: colors.danger, shade: 'rgba(222,112,100,0.16)' },
+  dangerSolid: { feel: 'solid', look: filled.danger, fg: colors.white },
 };
+
+/** An icon in something that can be pressed. Arrows go on a little when it is touched, and a plus turns. */
+export function Sign(props: ComponentProps<typeof Ionicons>) {
+  const kind = NUDGES[props.name];
+  const icon = <Ionicons {...props} />;
+  return kind ? <Nudge kind={kind}>{icon}</Nudge> : icon;
+}
+const NUDGES: Partial<Record<IconName, 'on' | 'back' | 'turn'>> = { 'arrow-forward': 'on', 'chevron-forward': 'on', 'chevron-back': 'back', add: 'turn' };
 
 export function Button({
   title,
@@ -580,12 +608,25 @@ export function Button({
   const fs = { lg: 16, md: 16, sm: 14 }[size];
   const narrow = useWindowDimensions().width < NARROW;
   const off = disabled || loading;
-  const filled = p.fg === colors.white;
-  const mark = loading ? <ActivityIndicator color={p.fg} size="small" /> : icon ? <Ionicons name={icon} size={fs + 3} color={p.fg} /> : null;
+  const spinner = loading ? <ActivityIndicator color={p.fg} size={fs + 3} /> : null;
+  // While it works the sign turns into a spinner. A button without a sign makes room for one.
+  const mark = icon ? (
+    <Swap on={!!loading} off={<Sign name={icon} size={fs + 3} color={p.fg} />}>
+      {spinner}
+    </Swap>
+  ) : (
+    <Slot open={!!loading} width={fs + 3 + 8}>
+      <View style={{ width: fs + 3 }}>{spinner}</View>
+    </Slot>
+  );
   // An arrow that points on comes after the word: "Next →".
   const onward = icon === 'arrow-forward';
   return (
-    <Springy
+    <Press
+      feel={p.feel}
+      shade={p.shade}
+      // A wide button gives as much at its ends as a small one does.
+      to={full ? undefined : 0.965}
       outer={full ? { alignSelf: 'stretch' } : { alignSelf: 'flex-start', maxWidth: '100%' }}
       accessibilityRole="button"
       accessibilityLabel={tr(accessibilityLabel ?? title)}
@@ -594,21 +635,38 @@ export function Button({
       onPress={onPress}
       disabled={off}
       hitSlop={size === 'sm' ? 4 : undefined}
-      style={({ pressed }) => [
+      style={[
         s.button,
-        { minHeight: h, borderRadius: h / 2, backgroundColor: pressed ? p.pressed : p.bg, paddingHorizontal: { lg: narrow ? 14 : 20, md: narrow ? 12 : 16, sm: 14 }[size] },
-        // Without an outline the light along the top edge sits right on the edge, not a line further in.
-        p.border === 'transparent' ? null : { borderWidth: 1, borderColor: p.border },
-        filled && !off ? { boxShadow: shadow.button } : null,
-        disabled && !loading && { opacity: 0.45 },
+        { minHeight: h, borderRadius: h / 2, paddingHorizontal: { lg: narrow ? 14 : 20, md: narrow ? 12 : 16, sm: 14 }[size] },
+        p.look,
+        disabled && !loading && { opacity: 0.45, boxShadow: 'none' },
       ]}>
-      <Row gap={8} style={{ justifyContent: 'center', flexShrink: 1 }}>
+      <Row gap={icon ? 8 : 0} style={{ justifyContent: 'center', flexShrink: 1 }}>
         {onward ? null : mark}
         <Text style={[fonts.semibold, { fontSize: fs, lineHeight: fs + 6, color: p.fg, textAlign: 'center', flexShrink: 1 }]}>{title}</Text>
         {onward ? mark : null}
       </Row>
-    </Springy>
+    </Press>
   );
+}
+
+/** Two signs in one place: `off` turns into the other one. */
+export function Swap({ on, off, after, children }: { on: boolean; off: ReactNode; /** Milliseconds, for signs that change one after the other. */ after?: number; children: ReactNode }) {
+  return (
+    <View>
+      <Glide opacity={on ? 0 : 1} after={after}>
+        {off}
+      </Glide>
+      <Glide springy scale={on ? 1 : 0.4} opacity={on ? 1 : 0} after={after} style={s.over}>
+        {children}
+      </Glide>
+    </View>
+  );
+}
+
+/** A thicker outline that fades in over the thin one of the box it is in, so nothing inside moves. */
+export function Ring({ on, radius: r, color = colors.primary }: { on: boolean; radius: number; color?: string }) {
+  return <Glide pointerEvents="none" opacity={on ? 1 : 0} style={[s.ring, { borderRadius: r, borderColor: color }]} />;
 }
 
 /** Plain text navigation ("All bookings"). */
@@ -627,23 +685,26 @@ export function TextLink({
   role?: 'button' | 'link';
   disabled?: boolean;
 }) {
-  const once = useOnce(onPress);
   return (
-    <Pressable
-      onPress={once}
+    <Press
+      feel="link"
+      shade={color}
+      onPress={onPress}
       disabled={disabled}
       accessibilityRole={role}
       accessibilityLabel={tr(accessibilityLabel ?? title)}
       {...stateProps({ disabled: !!disabled })}
       hitSlop={{ top: 12, bottom: 12, left: 8, right: 8 }}
-      style={({ pressed }) => [{ minHeight: 24, justifyContent: 'center' }, pressed && { opacity: 0.55 }]}>
+      style={{ minHeight: 24, justifyContent: 'center', alignSelf: 'flex-start' }}>
       <Text style={[fonts.semibold, { fontSize: 15, lineHeight: 20, color: disabled ? colors.muted : color }]}>{title}</Text>
-    </Pressable>
+    </Press>
   );
 }
 
 export function IconButton({
   name,
+  chosen,
+  on,
   onPress,
   badge,
   color = colors.ink,
@@ -654,6 +715,9 @@ export function IconButton({
   repeats,
 }: {
   name: IconName;
+  /** The sign it turns into while `on`, such as a full heart. */
+  chosen?: { name: IconName; color: string };
+  on?: boolean;
   onPress: () => void;
   badge?: number;
   color?: string;
@@ -665,26 +729,30 @@ export function IconButton({
   repeats?: boolean;
 }) {
   const slop = Math.max(0, Math.ceil((48 - size) / 2));
+  const sign = <Sign name={name} size={Math.round(size * 0.52)} color={color} />;
   return (
-    <Springy
-      to={0.9}
+    <Press
+      feel="round"
       accessibilityRole="button"
       accessibilityLabel={badge ? tr(`${label}, ${badge} unread`) : tr(label)}
       onPress={onPress}
       repeats={repeats}
       disabled={disabled}
       hitSlop={slop}
-      style={({ pressed }) => [
-        { width: size, height: size, borderRadius: size / 2, backgroundColor: pressed ? colors.sunken : bg, alignItems: 'center', justifyContent: 'center' },
-        disabled && { opacity: 0.45 },
-      ]}>
-      <Ionicons name={name} size={Math.round(size * 0.52)} color={color} />
+      style={[{ width: size, height: size, borderRadius: size / 2, backgroundColor: bg, alignItems: 'center', justifyContent: 'center' }, disabled && { opacity: 0.45 }]}>
+      {chosen ? (
+        <Swap on={!!on} off={sign}>
+          <Ionicons name={chosen.name} size={Math.round(size * 0.52)} color={chosen.color} />
+        </Swap>
+      ) : (
+        sign
+      )}
       {badge ? (
-        <View style={s.badge} {...HIDDEN}>
+        <Appear key={badge} kind="pop" style={s.badge} {...HIDDEN}>
           <Text style={[fonts.bold, s.badgeText]}>{badge > 9 ? '9+' : badge}</Text>
-        </View>
+        </Appear>
       ) : null}
-    </Springy>
+    </Press>
   );
 }
 
@@ -781,17 +849,23 @@ export function StarInput({ value, onChange }: { value: number; onChange: (n: nu
   return (
     <Row gap={4} style={{ alignSelf: 'flex-start' }}>
       {[1, 2, 3, 4, 5].map((n) => (
-        <Pressable
+        <Press
           key={n}
+          feel="bare"
           onPress={() => onChange(n)}
           hitSlop={4}
           accessibilityRole="radio"
           {...stateProps({ checked: value === n })}
           {...spaceKey(() => onChange(n))}
           accessibilityLabel={tr(`${n} ${n === 1 ? 'star' : 'stars'}`)}
-          style={({ pressed }) => [{ padding: 4 }, pressed && { opacity: 0.6 }]}>
-          <Ionicons name={n <= value ? 'star' : 'star-outline'} size={34} color={colors.star} />
-        </Pressable>
+          style={{ padding: 4 }}>
+          <Nudge kind="press">
+            {/* They light up one after the other. */}
+            <Swap on={n <= value} after={n <= value ? (n - 1) * 35 : 0} off={<Ionicons name="star-outline" size={34} color={colors.star} />}>
+              <Ionicons name="star" size={34} color={colors.star} />
+            </Swap>
+          </Nudge>
+        </Press>
       ))}
     </Row>
   );
@@ -838,14 +912,9 @@ export function ListRow({
   accessibilityLabel?: string;
   role?: 'button' | 'link';
 }) {
-  const once = useOnce(onPress);
-  return (
-    <Pressable
-      onPress={once}
-      disabled={!onPress}
-      accessibilityRole={onPress ? role : undefined}
-      accessibilityLabel={tr(accessibilityLabel) ?? [title, subtitle, value].filter(Boolean).map((x) => tr(x)).join(', ')}
-      style={({ pressed }) => [s.listRow, pressed && { backgroundColor: colors.pressed }]}>
+  const label = tr(accessibilityLabel) ?? [title, subtitle, value].filter(Boolean).map((x) => tr(x)).join(', ');
+  const line = (
+    <>
       {icon ? <Ionicons name={icon} size={22} color={danger ? colors.danger : colors.inkSoft} /> : null}
       <View style={{ flex: 1, gap: 2 }}>
         <T v="body" color={danger ? colors.danger : colors.ink}>
@@ -859,8 +928,20 @@ export function ListRow({
         </T>
       ) : null}
       {right}
-      {onPress && !right ? <Ionicons name="chevron-forward" size={18} color={colors.muted} /> : null}
-    </Pressable>
+      {onPress && !right ? <Sign name="chevron-forward" size={18} color={colors.muted} /> : null}
+    </>
+  );
+  if (!onPress) {
+    return (
+      <View accessible accessibilityLabel={label} style={s.listRow}>
+        {line}
+      </View>
+    );
+  }
+  return (
+    <Press feel="row" onPress={onPress} accessibilityRole={role} accessibilityLabel={label} style={s.listRow}>
+      {line}
+    </Press>
   );
 }
 
@@ -1010,7 +1091,11 @@ export function Banner({ tone = 'info', icon = 'information-circle-outline', tit
 
 export function ErrorText({ text }: { text?: string | null }) {
   if (!text) return null;
-  return <Banner tone="danger" icon="alert-circle-outline" title={text} />;
+  return (
+    <Appear>
+      <Banner tone="danger" icon="alert-circle-outline" title={text} />
+    </Appear>
+  );
 }
 
 export function Progress({ step, total }: { step: number; total: number }) {
@@ -1022,7 +1107,9 @@ export function Progress({ step, total }: { step: number; total: number }) {
       accessibilityValue={{ min: 1, max: total, now: step + 1 }}
       style={{ flexDirection: 'row', gap: 4 }}>
       {Array.from({ length: total }).map((_, i) => (
-        <View key={i} style={{ flex: 1, height: 4, borderRadius: 2, backgroundColor: i <= step ? colors.primary : colors.quietBorder }} />
+        <View key={i} style={{ flex: 1, height: 4, borderRadius: 2, overflow: 'hidden', backgroundColor: colors.quietBorder }}>
+          <Glide wide={i <= step ? 1 : 0} style={{ height: 4, backgroundColor: colors.primary, transformOrigin: 'left' }} />
+        </View>
       ))}
     </View>
   );
@@ -1034,10 +1121,11 @@ export function Progress({ step, total }: { step: number; total: number }) {
  */
 export function BackNext({ back, children }: { back?: ReactNode; children: ReactNode }) {
   const narrow = useWindowDimensions().width < NARROW;
+  if (!narrow) return <Beside before={back}>{children}</Beside>;
   return (
     <Row gap={12}>
-      {back ? <View style={narrow ? { flexGrow: 1 } : { flex: 1 }}>{back}</View> : null}
-      <View style={narrow ? { flexGrow: 2, flexShrink: 1 } : { flex: 2 }}>{children}</View>
+      {back ? <View style={{ flexGrow: 1 }}>{back}</View> : null}
+      <View style={{ flexGrow: 2, flexShrink: 1 }}>{children}</View>
     </Row>
   );
 }
@@ -1046,14 +1134,19 @@ export function BackNext({ back, children }: { back?: ReactNode; children: React
 export function StepHeader({ step, total, title, right }: { step: number; total: number; title: string; right?: ReactNode }) {
   const box = useRef<ComponentRef<typeof View>>(null);
   const shown = useRef(step);
+  const [moved, setMoved] = useState(false);
+  const again = useArriveAgain();
   // In a browser a new step starts here: Tab goes on to its first field, Page Down scrolls it and a screen reader reads its title.
-  useEffect(() => {
+  // Before it is painted, so its parts can come in.
+  useLayoutEffect(() => {
     if (shown.current === step) return;
     shown.current = step;
+    setMoved(true);
+    again();
     if (WEB) (box.current as unknown as HTMLElement | null)?.focus({ preventScroll: true });
-  }, [step]);
+  }, [step, again]);
   return (
-    <View ref={box} tabIndex={WEB ? -1 : undefined} style={[{ gap: 10 }, WEB && ({ outlineStyle: 'none' } as object)]}>
+    <View ref={box} {...STAYS} tabIndex={WEB ? -1 : undefined} style={[{ gap: 10 }, WEB && ({ outlineStyle: 'none' } as object)]}>
       <Progress step={step} total={total} />
       <Row style={{ justifyContent: 'space-between' }}>
         <T v="caption">
@@ -1061,9 +1154,11 @@ export function StepHeader({ step, total, title, right }: { step: number; total:
         </T>
         {right}
       </Row>
-      <T v="title" header>
-        {title}
-      </T>
+      <Appear key={step} kind="fade" still={!moved}>
+        <T v="title" header>
+          {title}
+        </T>
+      </Appear>
     </View>
   );
 }
@@ -1097,10 +1192,9 @@ export function Field({
         style={[
           s.inputWrap,
           props.multiline && { alignItems: 'flex-start' },
-          focused && { borderColor: colors.primary, borderWidth: 2, paddingHorizontal: 13 },
-          error ? { borderColor: colors.danger, borderWidth: 2, paddingHorizontal: 13 } : null,
           off && { backgroundColor: colors.sunken, borderColor: colors.line },
         ]}>
+        <Ring on={focused || !!error} radius={radius.md} color={error ? colors.danger : colors.primary} />
         {icon ? <Ionicons name={icon} size={18} color={colors.muted} style={props.multiline ? { marginTop: 14 } : null} /> : null}
         {prefix ? (
           <T v="body" color={colors.inkSoft}>
@@ -1131,12 +1225,14 @@ export function Field({
       {error || hint ? (
         <View nativeID={id}>
           {error ? (
-            <Row gap={6} style={{ alignItems: 'flex-start' }}>
-              <Ionicons name="alert-circle" size={16} color={colors.danger} style={{ marginTop: 2 }} />
-              <Text accessibilityRole="alert" accessibilityLiveRegion="polite" style={[variants.small, { color: colors.danger, flex: 1 }]}>
-                {error}
-              </Text>
-            </Row>
+            <Appear kind="fade">
+              <Row gap={6} style={{ alignItems: 'flex-start' }}>
+                <Ionicons name="alert-circle" size={16} color={colors.danger} style={{ marginTop: 2 }} />
+                <Text accessibilityRole="alert" accessibilityLiveRegion="polite" style={[variants.small, { color: colors.danger, flex: 1 }]}>
+                  {error}
+                </Text>
+              </Row>
+            </Appear>
           ) : (
             <T v="caption">{hint}</T>
           )}
@@ -1173,8 +1269,9 @@ export function Chips<V extends string | number>({
   const chips = options.map((o) => {
     const sel = on(o.value);
     return (
-      <Pressable
+      <Press
         key={String(o.value)}
+        feel="chip"
         onLayout={
           swipe && sel
             ? (e) => {
@@ -1190,10 +1287,18 @@ export function Chips<V extends string | number>({
         {...spaceKey(() => onChange(o.value))}
         accessibilityLabel={tr(o.label)}
         hitSlop={{ top: 4, bottom: 4 }}
-        style={({ pressed }) => [s.chip, sel && s.chipOn, pressed && { backgroundColor: colors.primarySoftPressed }]}>
-        {sel ? <Ionicons name="checkmark" size={16} color={colors.primary} /> : o.icon ? <Ionicons name={o.icon} size={15} color={colors.inkSoft} /> : null}
-        <Text style={[fonts.medium, s.chipText, sel && { color: colors.primary }]}>{o.label}</Text>
-      </Pressable>
+        outer={{ maxWidth: '100%' }}
+        style={[s.chip, sel && s.chipOn]}>
+        {o.icon ? (
+          <Swap on={sel} off={<Ionicons name={o.icon} size={15} color={colors.inkSoft} />}>
+            <Ionicons name="checkmark" size={15} color={colors.primary} />
+          </Swap>
+        ) : null}
+        <Slot open={sel && !o.icon} width={22}>
+          <Ionicons name="checkmark" size={16} color={colors.primary} />
+        </Slot>
+        <Text style={[fonts.medium, s.chipText, fades, o.icon ? { marginLeft: 6 } : null, sel && { color: colors.primary }]}>{o.label}</Text>
+      </Press>
     );
   });
   return (
@@ -1250,16 +1355,18 @@ export function Segmented<V extends string>({
   return (
     <View style={s.segment} accessibilityRole="tablist" accessibilityLabel={tr(label)}>
       <View style={s.segmentTrack} pointerEvents="none" onLayout={(e) => setTrack(e.nativeEvent.layout.width)}>
-        <SlidingThumb index={options.findIndex((o) => o.value === value)} count={options.length} width={track} style={s.segmentOn} />
+        <Thumb index={options.findIndex((o) => o.value === value)} count={options.length} width={track} style={s.segmentOn} />
       </View>
       {options.map((o) => {
         const on = o.value === value;
-        const text = [on ? fonts.semibold : fonts.medium, tabular, { fontSize: 15, lineHeight: 20, color: on ? colors.ink : colors.inkSoft, textAlign: 'center' as const }];
+        const text = [on ? fonts.semibold : fonts.medium, tabular, fades, { fontSize: 15, lineHeight: 20, color: on ? colors.ink : colors.inkSoft, textAlign: 'center' as const }];
         return (
-          <Pressable
+          <Press
             key={o.value}
+            feel="tab"
             onPress={() => onChange(o.value)}
-            style={({ pressed }) => [s.segmentItem, pressed && !on && { opacity: 0.6 }]}
+            outer={{ flex: 1 }}
+            style={s.segmentItem}
             accessibilityRole="tab"
             accessibilityLabel={o.count ? `${tr(o.label)}, ${o.count}` : tr(o.label)}
             {...stateProps({ selected: on })}
@@ -1275,7 +1382,7 @@ export function Segmented<V extends string>({
                 {o.count ? `\u00A0·\u00A0${o.count}` : ''}
               </Text>
             )}
-          </Pressable>
+          </Press>
         );
       })}
     </View>
@@ -1300,23 +1407,28 @@ export function ChoiceCard({
   multi?: boolean;
   disabled?: boolean;
 }) {
-  const tick = multi ? (selected ? 'checkbox' : 'square-outline') : selected ? 'radio-button-on' : 'radio-button-off';
   return (
-    <Pressable
+    <Press
+      feel="card"
       onPress={onPress}
       disabled={disabled}
       accessibilityRole={multi ? 'checkbox' : 'radio'}
       {...stateProps({ checked: !!selected, disabled: !!disabled })}
       {...(disabled ? null : spaceKey(onPress))}
       accessibilityLabel={body ? `${tr(title)}. ${tr(body)}` : tr(title)}
-      style={({ pressed }) => [s.choice, selected && s.choiceOn, pressed && !selected && { backgroundColor: colors.pressed }, disabled && { opacity: 0.6 }]}>
+      style={[s.choice, selected && s.choiceOn, disabled && { opacity: 0.6 }]}>
+      <Ring on={!!selected} radius={radius.lg} />
       {icon ? <Ionicons name={icon} size={22} color={selected ? colors.primary : colors.inkSoft} style={{ marginTop: 1 }} /> : null}
       <View style={{ flex: 1, gap: 2 }}>
         <T v="h3">{title}</T>
         {body ? <T v="small">{body}</T> : null}
       </View>
-      <Ionicons name={tick} size={22} color={selected ? colors.primary : colors.control} style={{ marginTop: 1 }} />
-    </Pressable>
+      <View style={{ marginTop: 1 }}>
+        <Swap on={!!selected} off={<Ionicons name={multi ? 'square-outline' : 'radio-button-off'} size={22} color={colors.control} />}>
+          <Ionicons name={multi ? 'checkbox' : 'radio-button-on'} size={22} color={colors.primary} />
+        </Swap>
+      </View>
+    </Press>
   );
 }
 
@@ -1338,9 +1450,9 @@ export function Toggle({ value, onChange, label, disabled }: { value: boolean; o
 }
 
 function DrawnSwitch({ value, onChange, label, disabled }: { value: boolean; onChange: (v: boolean) => void; label?: string; disabled?: boolean }) {
-  const thumb = useAnimatedStyle(() => ({ transform: [{ translateX: withSpring(value ? 20 : 0, spring.slide) }] }), [value]);
   return (
-    <Pressable
+    <Press
+      feel="bare"
       onPress={() => onChange(!value)}
       disabled={disabled}
       accessibilityRole="switch"
@@ -1349,8 +1461,11 @@ function DrawnSwitch({ value, onChange, label, disabled }: { value: boolean; onC
       {...(disabled ? null : spaceKey(() => onChange(!value)))}
       hitSlop={10}
       style={[s.switchTrack, value ? s.switchOn : null, disabled && { opacity: 0.5 }]}>
-      <Animated.View style={[s.switchThumb, thumb]} />
-    </Pressable>
+      <Glide x={value ? 20 : 0} style={{ width: 27 }}>
+        {/* It widens towards the middle while it is held, like Apple's own. */}
+        <Nudge kind="widen" style={[s.switchThumb, { transformOrigin: value ? 'right' : 'left' }]} />
+      </Glide>
+    </Press>
   );
 }
 
@@ -1358,20 +1473,23 @@ function DrawnSwitch({ value, onChange, label, disabled }: { value: boolean; onC
 export function Checkbox({ checked, onChange, label, error }: { checked: boolean; onChange: (v: boolean) => void; label: string; error?: string | null }) {
   return (
     <View style={{ gap: 6 }}>
-      <Pressable
+      <Press
+        feel="bare"
         onPress={() => onChange(!checked)}
         accessibilityRole="checkbox"
         {...stateProps({ checked })}
         {...spaceKey(() => onChange(!checked))}
         accessibilityLabel={tr(label)}
-        style={({ pressed }) => [{ flexDirection: 'row', gap: 12, alignItems: 'flex-start', paddingVertical: 4 }, pressed && { opacity: 0.7 }]}>
-        <View style={[s.box, checked && { backgroundColor: colors.primary, borderColor: colors.primary }, error && !checked ? { borderColor: colors.danger } : null]}>
-          {checked ? <Ionicons name="checkmark" size={18} color={colors.white} /> : null}
-        </View>
+        style={{ flexDirection: 'row', gap: 12, alignItems: 'flex-start', paddingVertical: 4 }}>
+        <Nudge kind="press" style={[s.box, error && !checked ? { borderColor: colors.danger } : null]}>
+          <Glide springy scale={checked ? 1 : 0.4} opacity={checked ? 1 : 0} style={s.boxOn}>
+            <Ionicons name="checkmark" size={18} color={colors.white} />
+          </Glide>
+        </Nudge>
         <T v="body" style={{ flex: 1 }}>
           {label}
         </T>
-      </Pressable>
+      </Press>
       {error ? (
         <Row gap={6}>
           <Ionicons name="alert-circle" size={16} color={colors.danger} />
@@ -1413,22 +1531,22 @@ export function Sheet({
     <Modal visible={visible} transparent animationType={reduced ? 'none' : 'fade'} onRequestClose={onClose} statusBarTranslucent navigationBarTranslucent>
       <View style={{ flex: 1, justifyContent: 'flex-end', paddingTop: insets.top + 24, paddingBottom: Math.max(insets.bottom, space.sm), paddingHorizontal: space.sm }}>
         <Pressable style={[StyleSheet.absoluteFill, { backgroundColor: 'rgba(35,34,26,0.34)' }]} onPress={onClose} accessibilityLabel={tr('Close')} accessibilityRole="button" />
-        <Animated.View entering={SlideInDown.springify().mass(0.8).damping(22).stiffness(220)} style={s.sheetWrap} accessibilityViewIsModal>
+        <Appear kind="sheet" leaving={!visible} style={s.sheetWrap} accessibilityViewIsModal>
           <Glass radius={36} float={false} dense style={[s.sheet, { paddingBottom: space.lg }]}>
-          <View style={s.grabber} />
-          <Row style={{ paddingHorizontal: side, paddingBottom: 8, justifyContent: 'space-between' }}>
-            <T v="h2" header style={{ flex: 1 }}>
-              {title}
-            </T>
-            {headerAction}
-            <IconButton name="close" label="Close" onPress={onClose} size={40} bg={colors.sunken} />
-          </Row>
-          <ScrollView contentContainerStyle={{ paddingHorizontal: side, paddingBottom: 16, gap: 20 }} keyboardShouldPersistTaps="handled">
-            {children}
-          </ScrollView>
-          {footer ? <View style={{ paddingHorizontal: side, paddingTop: 12, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.line }}>{footer}</View> : null}
+            <View style={s.grabber} />
+            <Row style={{ paddingHorizontal: side, paddingBottom: 8, justifyContent: 'space-between' }}>
+              <T v="h2" header style={{ flex: 1 }}>
+                {title}
+              </T>
+              {headerAction}
+              <IconButton name="close" label="Close" onPress={onClose} size={40} bg={colors.sunken} />
+            </Row>
+            <ScrollView contentContainerStyle={{ paddingHorizontal: side, paddingBottom: 16, gap: 20 }} keyboardShouldPersistTaps="handled">
+              {children}
+            </ScrollView>
+            {footer ? <View style={{ paddingHorizontal: side, paddingTop: 12, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.line }}>{footer}</View> : null}
           </Glass>
-        </Animated.View>
+        </Appear>
       </View>
     </Modal>
   );
@@ -1462,12 +1580,13 @@ export function notify(title: string, message: string) {
 
 const s = StyleSheet.create({
   column: { width: '100%', maxWidth: maxContentWidth, alignSelf: 'center' },
-  pageIn: { animationKeyframes: { from: { opacity: 0, transform: [{ translateX: 18 }] }, to: { opacity: 1, transform: [{ translateX: 0 }] } }, animationDuration: '320ms', animationTimingFunction: 'cubic-bezier(.2,.8,.2,1)' } as object,
   footer: { position: 'absolute', left: 0, right: 0 },
   group: { backgroundColor: colors.surface, borderRadius: radius.lg, borderCurve: 'continuous', borderWidth: 1, borderColor: colors.rim, overflow: 'hidden', boxShadow: shadow.card },
   slice: { backgroundColor: colors.surface, borderCurve: 'continuous', borderColor: colors.rim, borderLeftWidth: 1, borderRightWidth: 1, overflow: 'hidden' },
   card: { borderRadius: radius.lg, borderCurve: 'continuous', borderWidth: 1, borderColor: colors.rim, gap: space.md, boxShadow: shadow.card },
   button: { alignItems: 'center', justifyContent: 'center', paddingVertical: 8 },
+  over: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, alignItems: 'center', justifyContent: 'center' },
+  ring: { position: 'absolute', top: -1, left: -1, right: -1, bottom: -1, borderWidth: 2, borderCurve: 'continuous' },
   badge: {
     position: 'absolute',
     top: 2,
@@ -1514,8 +1633,6 @@ const s = StyleSheet.create({
   chip: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 6,
-    maxWidth: '100%',
     minHeight: 40,
     paddingHorizontal: 14,
     paddingVertical: 8,
@@ -1545,8 +1662,9 @@ const s = StyleSheet.create({
     borderColor: colors.rim,
     boxShadow: shadow.card,
   },
-  choiceOn: { borderColor: colors.primary, borderWidth: 2, padding: space.lg - 1, backgroundColor: 'rgba(255,255,255,0.82)' },
-  box: { width: 26, height: 26, borderRadius: 7, borderWidth: 1.5, borderColor: colors.control, alignItems: 'center', justifyContent: 'center', marginTop: -1 },
+  choiceOn: { backgroundColor: 'rgba(255,255,255,0.82)' },
+  box: { width: 26, height: 26, borderRadius: 7, borderWidth: 1.5, borderColor: colors.control, marginTop: -1 },
+  boxOn: { position: 'absolute', top: -1.5, left: -1.5, right: -1.5, bottom: -1.5, borderRadius: 7, backgroundColor: colors.primary, alignItems: 'center', justifyContent: 'center' },
   sheetWrap: { maxHeight: '100%', width: '100%', maxWidth: 720, alignSelf: 'center', borderRadius: 36, boxShadow: shadow.sheet },
   sheet: { maxHeight: '100%' },
   grabber: { alignSelf: 'center', width: 36, height: 5, borderRadius: 3, backgroundColor: colors.quietBorder, marginTop: 8, marginBottom: 8 },

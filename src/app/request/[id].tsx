@@ -1,10 +1,11 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
-import { Pressable, View } from 'react-native';
+import { View } from 'react-native';
 
 import { ServiceTags } from '@/components/care-cards';
-import { Avatar, Banner, Button, Card, confirm, ErrorState, ErrorText, Group, KeyValue, Loading, Pill, Row, Screen, Section, Stars, T } from '@/components/ui';
+import { Press } from '@/components/motion';
+import { Avatar, Banner, Button, Card, confirm, ErrorState, ErrorText, Group, KeyValue, Loading, Pill, Row, Screen, Section, Sign, Stars, T } from '@/components/ui';
 import { useAuth } from '@/lib/auth';
 import {
   LEVEL_TEXT,
@@ -208,18 +209,19 @@ export default function RequestDetail() {
       ) : null}
 
       {booking && !lost ? (
-        <Pressable
+        <Press
+          feel="card"
           onPress={() => router.push(`/booking/${booking.id}`)}
           accessibilityRole="button"
           accessibilityLabel="Booked. Open the booking to chat, call or see care notes."
-          style={({ pressed }) => [{ backgroundColor: pressed ? colors.primarySoftPressed : colors.primarySoft, borderRadius: 24, padding: 16, flexDirection: 'row', gap: 12, alignItems: 'center' }]}>
+          style={{ backgroundColor: colors.primarySoft, borderRadius: 24, padding: 16, flexDirection: 'row', gap: 12, alignItems: 'center' }}>
           <Ionicons name="checkmark-circle" size={26} color={colors.primary} />
           <View style={{ flex: 1 }}>
             <T v="h3">Booked</T>
             <T v="small">Open the booking to chat, call or see care notes.</T>
           </View>
-          <Ionicons name="chevron-forward" size={20} color={colors.primary} />
-        </Pressable>
+          <Sign name="chevron-forward" size={20} color={colors.primary} />
+        </Press>
       ) : null}
 
       <ErrorText text={err} />

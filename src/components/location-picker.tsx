@@ -1,7 +1,7 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import * as Location from 'expo-location';
 import { useState } from 'react';
-import { Pressable, Text, View } from 'react-native';
+import { Text, View } from 'react-native';
 
 import { spaceKey, stateProps } from '@/lib/a11y';
 import { districtFor, DISTRICTS, inSriLanka, nearestDistrict } from '@/lib/care';
@@ -9,7 +9,8 @@ import { currentPosition } from '@/lib/here';
 import { tr } from '@/lib/i18n';
 import { colors, fonts } from '@/theme';
 import { MAP_AVAILABLE, PinMap } from './map';
-import { Banner, Button, ErrorText, Field, Group, Row, T, TextLink } from './ui';
+import { Press } from '@/components/motion';
+import { Banner, Button, ErrorText, Field, Group, Row, Swap, T, TextLink } from './ui';
 
 /** `fromGps` and `pinned` mark an exact spot; otherwise lat/lng is the district's main town. */
 export type Place = { district: string; lat: number | null; lng: number | null; fromGps?: boolean; pinned?: boolean };
@@ -51,19 +52,22 @@ export function DistrictList({
             const on = (value ?? null) === name;
             const text = name ?? anyLabel!;
             return (
-              <Pressable
+              <Press
                 key={name ?? 'any'}
+                feel="row"
                 onPress={() => onChange(name)}
                 accessibilityRole="radio"
                 {...stateProps({ checked: on, selected: on })}
                 {...spaceKey(() => onChange(name))}
                 accessibilityLabel={text}
-                style={({ pressed }) => [{ flexDirection: 'row', alignItems: 'center', minHeight: 48, paddingHorizontal: 16, paddingVertical: 10, gap: 12 }, pressed && { backgroundColor: colors.pressed }]}>
+                style={{ flexDirection: 'row', alignItems: 'center', minHeight: 48, paddingHorizontal: 16, paddingVertical: 10, gap: 12 }}>
                 <T v={on ? 'strong' : 'body'} color={on ? colors.primary : colors.ink} style={{ flex: 1 }}>
                   {text}
                 </T>
-                {on ? <Ionicons name="checkmark" size={20} color={colors.primary} /> : null}
-              </Pressable>
+                <Swap on={on} off={<View style={{ width: 20, height: 20 }} />}>
+                  <Ionicons name="checkmark" size={20} color={colors.primary} />
+                </Swap>
+              </Press>
             );
           })}
         </Group>

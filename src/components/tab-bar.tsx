@@ -2,15 +2,14 @@ import type { BottomTabBarProps } from 'expo-router/js-tabs';
 import { Image } from 'expo-image';
 import { useState } from 'react';
 import { Platform, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
-import Animated, { useAnimatedStyle, withSpring } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { EdgeFade, Glass } from '@/components/glass';
-import { SlidingThumb, Springy } from '@/components/motion';
-import { bottomEdge, useKeyboardShown } from '@/components/ui';
+import { Appear, Glide, Press, Thumb } from '@/components/motion';
+import { bottomEdge, fades, useKeyboardShown } from '@/components/ui';
 import { spaceKey, stateProps } from '@/lib/a11y';
 import { tr } from '@/lib/i18n';
-import { colors, fonts, radius, space, spring } from '@/theme';
+import { colors, fonts, radius, space } from '@/theme';
 
 const MAX_LABEL_SCALE = 1.4;
 const PAD = 5;
@@ -57,9 +56,11 @@ export function TabBar({ state, descriptors, emitter, navigateToTab, hidden }: B
       if (!focused && !e.defaultPrevented) navigateToTab(route.key);
     };
     return (
-      <Springy
-        key={route.key}
-        to={0.92}
+      <Press
+        // Not route.key: that one changes the first time a tab is opened, and the button would start anew under the finger.
+        key={route.name}
+        feel="tab"
+        to={side ? 0.98 : 0.92}
         outer={side ? undefined : styles.item}
         onPress={press}
         onLongPress={() => emitter.emit({ type: 'tabLongPress', target: route.key })}
@@ -67,26 +68,26 @@ export function TabBar({ state, descriptors, emitter, navigateToTab, hidden }: B
         {...stateProps({ selected: focused })}
         {...spaceKey(press)}
         accessibilityLabel={options.tabBarAccessibilityLabel ?? options.title}
-        style={side ? styles.sidePress : styles.press}>
-        <TabIcon focused={focused} grow={!side}>
+        style={side ? styles.sidePress : [styles.press, { borderRadius: height / 2 - PAD }]}>
+        <Glide springy scale={focused && !side ? 1.08 : 1} style={styles.icon}>
           {options.tabBarIcon?.({ focused, color, size: 24 })}
           {badge ? (
-            <View style={styles.badge}>
+            <Appear key={badge} kind="pop" style={styles.badge}>
               <Text allowFontScaling={false} style={[fonts.bold, styles.badgeText]}>
                 {badge}
               </Text>
-            </View>
+            </Appear>
           ) : null}
-        </TabIcon>
+        </Glide>
         <Text
           maxFontSizeMultiplier={MAX_LABEL_SCALE}
           numberOfLines={1}
           adjustsFontSizeToFit={!side}
           minimumFontScale={0.75}
-          style={side ? [focused ? fonts.semibold : fonts.medium, styles.sideLabel, { color }] : [focused ? fonts.semibold : fonts.medium, styles.label, { color }]}>
+          style={[focused ? fonts.semibold : fonts.medium, side ? styles.sideLabel : styles.label, fades, { color }]}>
           {options.title}
         </Text>
-      </Springy>
+      </Press>
     );
   });
 
@@ -99,7 +100,7 @@ export function TabBar({ state, descriptors, emitter, navigateToTab, hidden }: B
             <Text style={[fonts.wordmark, { fontSize: 24, lineHeight: 30, color: colors.primary }]}>Lotus Link</Text>
           </View>
           <View accessibilityRole="tablist" accessibilityLabel={tr('Main menu')}>
-            <SideThumb index={at} />
+            <Glide pointerEvents="none" y={at * SIDE_ITEM} style={[styles.thumb, styles.sideThumb]} />
             {items}
           </View>
         </Glass>
@@ -115,7 +116,7 @@ export function TabBar({ state, descriptors, emitter, navigateToTab, hidden }: B
       <View testID="tab-bar" style={[styles.around, { paddingBottom: bottom }]}>
         <Glass radius={height / 2} style={[styles.bar, { height }]}>
           <View style={{ flex: 1, flexDirection: 'row' }} accessibilityRole="tablist" onLayout={(e) => setInner(e.nativeEvent.layout.width)}>
-            <SlidingThumb index={at} count={routes.length} width={inner} style={[styles.thumb, { borderRadius: height / 2 - PAD }]} />
+            <Thumb index={at} count={routes.length} width={inner} style={[styles.thumb, { borderRadius: height / 2 - PAD }]} />
             {items}
           </View>
         </Glass>
@@ -124,16 +125,7 @@ export function TabBar({ state, descriptors, emitter, navigateToTab, hidden }: B
   );
 }
 
-function TabIcon({ focused, grow, children }: { focused: boolean; grow: boolean; children: React.ReactNode }) {
-  const pop = useAnimatedStyle(() => ({ transform: [{ scale: withSpring(focused && grow ? 1.08 : 1, spring.press) }] }), [focused, grow]);
-  return <Animated.View style={[styles.icon, pop]}>{children}</Animated.View>;
-}
-
 const SIDE_ITEM = 52;
-function SideThumb({ index }: { index: number }) {
-  const move = useAnimatedStyle(() => ({ transform: [{ translateY: withSpring(index * SIDE_ITEM, spring.slide) }] }), [index]);
-  return <Animated.View pointerEvents="none" style={[styles.thumb, styles.sideThumb, move]} />;
-}
 
 const styles = StyleSheet.create({
   wrap: { position: 'absolute', left: 0, right: 0, bottom: 0, alignItems: 'center' },
@@ -148,7 +140,7 @@ const styles = StyleSheet.create({
   badgeText: { fontSize: 11, lineHeight: 15, color: colors.white },
   sideWrap: { width: SIDEBAR_WIDTH, padding: space.lg, paddingRight: 0 },
   brand: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 8, paddingTop: 8, paddingBottom: 24 },
-  sidePress: { height: SIDE_ITEM, flexDirection: 'row', alignItems: 'center', gap: 14, paddingHorizontal: 14 },
+  sidePress: { height: SIDE_ITEM, borderRadius: SIDE_ITEM / 2, flexDirection: 'row', alignItems: 'center', gap: 14, paddingHorizontal: 14 },
   sideLabel: { fontSize: 16, lineHeight: 22 },
   sideThumb: { position: 'absolute', left: 0, right: 0, top: 0, height: SIDE_ITEM, borderRadius: SIDE_ITEM / 2 },
 });

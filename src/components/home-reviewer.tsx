@@ -1,14 +1,14 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { router, useFocusEffect } from 'expo-router';
 import { useCallback, useState } from 'react';
-import { Pressable, View } from 'react-native';
+import { View } from 'react-native';
 
 import { AlertsPrompt } from '@/components/alerts';
 import { BellButton, TabHeader } from '@/components/care-cards';
-import { Avatar, Button, Chips, confirm, EmptyState, ErrorState, Figures, Group, Loading, notify, Pill, Row, Screen, Section, T, type IconName } from '@/components/ui';
+import { Press } from '@/components/motion';
+import { Avatar, Button, Chips, confirm, EmptyState, ErrorState, Figures, Group, Loading, notify, Pill, Row, Screen, Section, Sign, T, type IconName } from '@/components/ui';
 import { useAuth } from '@/lib/auth';
 import { APPLICATION_STATUS_TEXT, durationText, effectiveStatus, greeting, plural, timeAgo, timeLeft, typeInfo, typeTitle, whenText, type AdminStats, type ApplicationStatus, type CareRequest, type Provider } from '@/lib/care';
-import { useOnce } from '@/lib/double-press';
 import { must, useData } from '@/lib/hooks';
 import { tr, trf } from '@/lib/i18n';
 import { errorText, supabase } from '@/lib/supabase';
@@ -197,13 +197,13 @@ function ApplicationRow({ p, added }: { p: Application; added: boolean }) {
   const name = p.profile?.full_name || 'No name';
   const types = p.types.map((x) => tr(typeTitle(x))).join(', ');
   const sent = p.submitted_at ? trf('Sent {0}', tr(timeAgo(p.submitted_at))) : null;
-  const open = useOnce(() => router.push(`/admin/${p.id}`));
   return (
-    <Pressable
-      onPress={open}
+    <Press
+      feel="row"
+      onPress={() => router.push(`/admin/${p.id}`)}
       accessibilityRole="button"
       accessibilityLabel={[name, tr(status), types, tr(p.district), sent].filter(Boolean).join(', ')}
-      style={({ pressed }) => [{ flexDirection: 'row', alignItems: 'center', gap: 12, padding: 16 }, pressed && { backgroundColor: colors.pressed }]}>
+      style={{ flexDirection: 'row', alignItems: 'center', gap: 12, padding: 16 }}>
       <Avatar name={name} size={44} />
       <View style={{ flex: 1, gap: 4 }}>
         <T v="h3" raw={!!p.profile?.full_name}>
@@ -215,8 +215,8 @@ function ApplicationRow({ p, added }: { p: Application; added: boolean }) {
           {sent ? <T v="caption">{sent}</T> : null}
         </Row>
       </View>
-      <Ionicons name="chevron-forward" size={18} color={colors.muted} />
-    </Pressable>
+      <Sign name="chevron-forward" size={18} color={colors.muted} />
+    </Press>
   );
 }
 

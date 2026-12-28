@@ -1,9 +1,9 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { router } from 'expo-router';
 import type { ReactNode } from 'react';
-import { Pressable, StyleSheet, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 
-import { Springy } from '@/components/motion';
+import { Press, Pulse } from '@/components/motion';
 import {
   BOOKING_ICON,
   BOOKING_TEXT,
@@ -37,10 +37,9 @@ import {
 } from '@/lib/care';
 import { colors, radius, space, shadow } from '@/theme';
 import type { useAvailability } from '@/lib/availability';
-import { useOnce } from '@/lib/double-press';
 import { tr, trf } from '@/lib/i18n';
 import { saidNo } from '@/lib/visits';
-import { Avatar, Button, IconButton, NameTitle, Pill, Row, Stars, T, Toggle, UrgentLabel, type IconName } from './ui';
+import { Avatar, Button, fades, IconButton, NameTitle, Pill, Row, Sign, Stars, T, Toggle, UrgentLabel, type IconName } from './ui';
 
 /** Title block for tab roots (they have no navigation header). */
 export function TabHeader({ title, subtitle, right }: { title: string; subtitle?: string; right?: ReactNode }) {
@@ -96,16 +95,15 @@ export function MetaLine({ icon, text, color = colors.ink }: { icon: IconName; t
 }
 
 function Chevron() {
-  return <Ionicons name="chevron-forward" size={18} color={colors.muted} />;
+  return <Sign name="chevron-forward" size={18} color={colors.muted} />;
 }
 
-/** A pressable row that lives inside a Group. Feedback on touch-down. */
+/** A pressable row that lives inside a Group. */
 function RowPress({ onPress, label, children, style }: { onPress: () => void; label: string; children: ReactNode; style?: object }) {
-  const once = useOnce(onPress);
   return (
-    <Pressable onPress={once} accessibilityRole="button" accessibilityLabel={label} style={({ pressed }) => [st.row, style, pressed && { backgroundColor: colors.pressed }]}>
+    <Press feel="row" onPress={onPress} accessibilityRole="button" accessibilityLabel={label} style={[st.row, style]}>
       {children}
-    </Pressable>
+    </Press>
   );
 }
 
@@ -130,7 +128,9 @@ export function BookingRow({ b, lead }: { b: MyBooking; lead?: string }) {
       <Row style={{ justifyContent: 'space-between', alignItems: 'flex-start' }} gap={12}>
         {live ? (
           <Row gap={6} style={{ flex: 1 }}>
-            <Ionicons name="radio-button-on" size={16} color={colors.primary} />
+            <Pulse>
+              <Ionicons name="radio-button-on" size={16} color={colors.primary} />
+            </Pulse>
             <T v="h3" color={colors.primary} style={{ flex: 1 }}>
               Visit in progress
             </T>
@@ -350,7 +350,8 @@ export function CarerRow({ c, onToggleSave }: { c: SearchProvider; onToggleSave?
             {c.available_now ? <Pill text="Available" tone="ok" icon="ellipse" /> : <Pill text="Busy" tone="grey" />}
             {level ? <T v="caption">{level}</T> : null}
           </Row>
-          <T v="strong" num style={{ marginTop: 2 }}>
+          {/* The heart is only at the top, so down here the price has the whole width. */}
+          <T v="strong" num style={{ marginTop: 2, marginRight: onToggleSave ? -44 : 0 }}>
             {rate}
           </T>
         </View>
@@ -358,8 +359,10 @@ export function CarerRow({ c, onToggleSave }: { c: SearchProvider; onToggleSave?
       {onToggleSave ? (
         <View style={{ position: 'absolute', top: 8, right: 8 }}>
           <IconButton
-            name={c.is_saved ? 'heart' : 'heart-outline'}
-            color={c.is_saved ? colors.rose : colors.inkSoft}
+            name="heart-outline"
+            color={colors.inkSoft}
+            chosen={{ name: 'heart', color: colors.rose }}
+            on={c.is_saved}
             label={c.is_saved ? `Remove ${c.full_name} from saved` : `Save ${c.full_name}`}
             onPress={onToggleSave}
           />
@@ -373,14 +376,14 @@ export function CarerRow({ c, onToggleSave }: { c: SearchProvider; onToggleSave?
 export function TypeTile({ type, onPress }: { type: ProviderType; onPress: () => void }) {
   const t = typeInfo(type);
   return (
-    <Springy to={0.95} outer={{ flex: 1 }} onPress={onPress} accessibilityRole="button" accessibilityLabel={`${tr(t.title)}. ${tr(t.short)}`} style={st.tile}>
+    <Press feel="card" to={0.96} outer={{ flex: 1 }} onPress={onPress} accessibilityRole="button" accessibilityLabel={`${tr(t.title)}. ${tr(t.short)}`} style={st.tile}>
       <View style={st.disc}>
         <Ionicons name={`${t.icon}-outline` as IconName} size={24} color={colors.primary} />
       </View>
       <T v="smallStrong" center>
         {t.title}
       </T>
-    </Springy>
+    </Press>
   );
 }
 
@@ -396,7 +399,7 @@ export function AvailabilityRow({ a }: { a: ReturnType<typeof useAvailability> }
   const on = a.value;
   return (
     <View style={{ gap: 8 }}>
-      <View style={{ borderRadius: 24, borderWidth: 1, borderColor: colors.rim, paddingHorizontal: 16, paddingVertical: 14, backgroundColor: on ? colors.sageGlass : colors.surface }}>
+      <View style={[{ borderRadius: 24, borderWidth: 1, borderColor: colors.rim, paddingHorizontal: 16, paddingVertical: 14, backgroundColor: on ? colors.sageGlass : colors.surface }, fades]}>
         <Row gap={12}>
           <View style={{ flex: 1, gap: 2 }}>
             <T v="h3">{on ? 'Available for work' : 'Unavailable'}</T>

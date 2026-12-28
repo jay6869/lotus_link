@@ -2,11 +2,12 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { useHeaderHeight } from 'expo-router/react-navigation';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { FlatList, Linking, Platform, Pressable, ScrollView, StyleSheet, TextInput, useWindowDimensions, View, type NativeScrollEvent, type NativeSyntheticEvent } from 'react-native';
+import { FlatList, Linking, Platform, ScrollView, StyleSheet, TextInput, useWindowDimensions, View, type NativeScrollEvent, type NativeSyntheticEvent } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { EdgeFade, edgeMask, Glass, Wall } from '@/components/glass';
-import { Avatar, Banner, bottomEdge, Button, ErrorState, HeaderButton, KeyboardShell, Loading, Row, T, topEdge, useKeyboardShown } from '@/components/ui';
+import { Appear, Glide, Press } from '@/components/motion';
+import { Avatar, Banner, bottomEdge, Button, ErrorState, fades, HeaderButton, KeyboardShell, Loading, Ring, Row, T, topEdge, useKeyboardShown } from '@/components/ui';
 import { stateProps } from '@/lib/a11y';
 import { useAuth } from '@/lib/auth';
 import { firstName, formatDay, formatTime, type Message } from '@/lib/care';
@@ -18,11 +19,11 @@ import { errorText, supabase } from '@/lib/supabase';
 import { useUnread } from '@/lib/unread';
 import { tr } from '@/lib/i18n';
 import { numberShared } from '@/lib/visits';
-import { colors, fonts, maxContentWidth, radius } from '@/theme';
+import { colors, filled, fonts, maxContentWidth, radius } from '@/theme';
 
 const QUICK = ['On my way', 'I have reached', 'Please call me', 'Thank you'];
 const LINE = 22;
-const MIN_INPUT = 44;
+const MIN_INPUT = 42;
 const MAX_INPUT = LINE * 5 + 20; // about five lines, then the field scrolls
 const NEAR_BOTTOM = 80;
 const WEB = Platform.OS === 'web';
@@ -55,12 +56,16 @@ export default function Chat() {
   const [err, setErr] = useState<string | null>(null);
   const [unseen, setUnseen] = useState(0);
   const [inputHeight, setInputHeight] = useState(MIN_INPUT);
+  const [writing, setWriting] = useState(false);
   const list = useRef<FlatList<Message>>(null);
   const sendingRef = useRef(false);
   // Follow new messages only while the reader is at (or near) the bottom.
   const atBottom = useRef(true);
   const firstLayout = useRef(true);
   const lastCount = useRef(0);
+
+  /** The newest message there was when the page opened. Later ones come in with a small movement. */
+  const [upTo, setUpTo] = useState<string | null>(null);
 
   const markRead = useCallback(() => {
     if (inView()) supabase.rpc('mark_messages_read', { p_booking: id }).then(() => refreshUnread());
@@ -89,6 +94,7 @@ export default function Chat() {
       setAgain(b.status === 'completed' && b.seeker_id === me);
       setActive(['confirmed', 'in_progress', 'completed'].includes(b.status));
       setMsgs(all);
+      setUpTo((cur) => cur ?? all.at(-1)?.created_at ?? '');
       markRead();
     } catch (e) {
       if (mine === newest.current) setLoadError(errorText(e));
@@ -242,7 +248,8 @@ export default function Chat() {
                       {formatDay(item.created_at)}
                     </T>
                   ) : null}
-                  <View
+                  <Appear
+                    still={upTo === null || item.created_at <= upTo || index < msgs.length - 3}
                     style={[s.bubble, mine ? s.mine : s.theirs]}
                     accessible
                     accessibilityLabel={`${mine ? 'You' : name}, ${time}: ${item.body}${mine ? (item.read_at ? '. Read' : '. Sent') : ''}`}>
@@ -253,7 +260,7 @@ export default function Chat() {
                       </T>
                       {mine ? <Ionicons name={item.read_at ? 'checkmark-done' : 'checkmark'} size={14} color={colors.onPrimarySoft} /> : null}
                     </Row>
-                  </View>
+                  </Appear>
                 </View>
               );
             }}
@@ -261,14 +268,14 @@ export default function Chat() {
           <EdgeFade edge={topEdge(header)} />
           <EdgeFade side="bottom" edge={bottomEdge(0, composer)} />
           {unseen ? (
-            <View style={[s.jumpWrap, { bottom: composer + 12 }]} pointerEvents="box-none">
-              <Pressable onPress={() => toEnd(true)} accessibilityRole="button" accessibilityLabel={`${unseen} new ${unseen === 1 ? 'message' : 'messages'}. Jump to latest`} style={({ pressed }) => [s.jump, pressed && { backgroundColor: colors.primaryPressed }]}>
+            <Appear style={[s.jumpWrap, { bottom: composer + 12 }]} pointerEvents="box-none">
+              <Press feel="solid" to={0.95} onPress={() => toEnd(true)} accessibilityRole="button" accessibilityLabel={`${unseen} new ${unseen === 1 ? 'message' : 'messages'}. Jump to latest`} style={s.jump}>
                 <Ionicons name="arrow-down" size={16} color={colors.white} />
                 <T v="smallStrong" color={colors.white}>
                   New messages
                 </T>
-              </Pressable>
-            </View>
+              </Press>
+            </Appear>
           ) : null}
         </View>
 
@@ -290,53 +297,64 @@ export default function Chat() {
               ) : null}
               <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginHorizontal: 10, marginBottom: 8, borderRadius: radius.pill }} contentContainerStyle={{ gap: 8 }} keyboardShouldPersistTaps="handled">
                 {QUICK.map((q) => (
-                  <Pressable
+                  <Press
                     key={q}
+                    feel="chip"
                     onPress={() => send(q, false)}
                     disabled={sending}
-                    style={({ pressed }) => [s.quick, pressed && { backgroundColor: colors.primarySoftPressed }, sending && { opacity: 0.6 }]}
+                    style={[s.quick, sending && { opacity: 0.6 }]}
                     accessibilityRole="button"
                     accessibilityLabel={tr(`Send: ${q}`)}
                     hitSlop={{ top: 4, bottom: 4 }}>
                     <T v="smallStrong" color={colors.primary}>
                       {q}
                     </T>
-                  </Pressable>
+                  </Press>
                 ))}
               </ScrollView>
               <Row gap={8} style={{ paddingHorizontal: 12, alignItems: 'flex-end' }}>
-                <TextInput
-                  value={text}
-                  onChangeText={(v) => {
-                    setText(v);
-                    saveDraft(draftKey, v);
-                    if (err) setErr(null);
-                  }}
-                  autoFocus={COMPUTER}
-                  onKeyPress={(e) => {
-                    const key = e.nativeEvent as typeof e.nativeEvent & { shiftKey?: boolean; isComposing?: boolean };
-                    if (!COMPUTER || key.key !== 'Enter' || key.shiftKey || key.isComposing) return;
-                    e.preventDefault();
-                    send(text, true);
-                  }}
-                  placeholder={tr(`Message ${name}`)}
-                  placeholderTextColor={colors.placeholder}
-                  multiline
-                  accessibilityLabel={tr(`Message ${name}`)}
-                  // Native multiline fields grow by themselves between min and max height; the web needs a measured height.
-                  onContentSizeChange={WEB ? (e) => setInputHeight(Math.min(MAX_INPUT, Math.max(MIN_INPUT, Math.ceil(e.nativeEvent.contentSize.height)))) : undefined}
-                  style={[s.input, WEB && { height: inputHeight }]}
-                  maxLength={2000}
-                />
-                <Pressable
+                <View style={s.write}>
+                  <Ring on={writing} radius={22} />
+                  <TextInput
+                    value={text}
+                    onChangeText={(v) => {
+                      setText(v);
+                      saveDraft(draftKey, v);
+                      if (err) setErr(null);
+                    }}
+                    onFocus={() => setWriting(true)}
+                    onBlur={() => setWriting(false)}
+                    autoFocus={COMPUTER}
+                    onKeyPress={(e) => {
+                      const key = e.nativeEvent as typeof e.nativeEvent & { shiftKey?: boolean; isComposing?: boolean };
+                      if (!COMPUTER || key.key !== 'Enter' || key.shiftKey || key.isComposing) return;
+                      e.preventDefault();
+                      send(text, true);
+                    }}
+                    placeholder={tr(`Message ${name}`)}
+                    placeholderTextColor={colors.placeholder}
+                    multiline
+                    accessibilityLabel={tr(`Message ${name}`)}
+                    // Native multiline fields grow by themselves between min and max height; the web needs a measured height.
+                    onContentSizeChange={WEB ? (e) => setInputHeight(Math.min(MAX_INPUT, Math.max(MIN_INPUT, Math.ceil(e.nativeEvent.contentSize.height)))) : undefined}
+                    // The box around it shows that it is being written in, not the browser's own black outline.
+                    style={[s.input, WEB && { height: inputHeight, outlineStyle: 'solid', outlineWidth: 0 }]}
+                    maxLength={2000}
+                  />
+                </View>
+                <Press
+                  feel="solid"
+                  to={0.9}
                   onPress={() => send(text, true)}
                   disabled={!canSend}
                   accessibilityRole="button"
                   accessibilityLabel={sending ? 'Sending' : 'Send message'}
                   {...stateProps({ disabled: !canSend, busy: sending })}
-                  style={({ pressed }) => [s.send, { backgroundColor: canSend ? (pressed ? colors.primaryPressed : colors.primary) : colors.sunken }]}>
-                  <Ionicons name="arrow-up" size={22} color={canSend ? colors.white : colors.muted} />
-                </Pressable>
+                  style={s.send}>
+                  {/* It fills up once there is something to send. */}
+                  <Glide springy scale={canSend ? 1 : 0.5} opacity={canSend ? 1 : 0} style={s.ready} />
+                  <Ionicons name="arrow-up" size={22} color={canSend ? colors.white : colors.muted} style={fades} />
+                </Press>
               </Row>
             </Glass>
           </View>
@@ -362,12 +380,8 @@ const s = StyleSheet.create({
   theirs: { alignSelf: 'flex-start', backgroundColor: 'rgba(255,255,255,0.78)', borderWidth: 1, borderColor: colors.rim, borderBottomLeftRadius: 6 },
   composer: { position: 'absolute', left: 0, right: 0, bottom: 0, paddingHorizontal: 16 },
   quick: { backgroundColor: colors.primarySoft, borderRadius: radius.pill, paddingHorizontal: 14, minHeight: 36, justifyContent: 'center' },
+  write: { flex: 1, minWidth: 0, backgroundColor: 'rgba(255,255,255,0.7)', borderRadius: 22, borderWidth: 1, borderColor: colors.control },
   input: {
-    flex: 1,
-    backgroundColor: 'rgba(255,255,255,0.7)',
-    borderRadius: 22,
-    borderWidth: 1,
-    borderColor: colors.control,
     paddingHorizontal: 16,
     paddingTop: 10,
     paddingBottom: 10,
@@ -379,7 +393,8 @@ const s = StyleSheet.create({
     minHeight: MIN_INPUT,
     maxHeight: MAX_INPUT,
   },
-  send: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center' },
+  send: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.sunken },
+  ready: { ...filled.primary, position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, borderRadius: 22 },
   jumpWrap: { position: 'absolute', left: 0, right: 0, bottom: 12, alignItems: 'center' },
-  jump: { flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: colors.primary, borderRadius: radius.pill, paddingHorizontal: 16, minHeight: 40 },
+  jump: { ...filled.primary, flexDirection: 'row', alignItems: 'center', gap: 6, borderRadius: radius.pill, paddingHorizontal: 16, minHeight: 40 },
 });

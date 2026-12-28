@@ -1,0 +1,375 @@
+/*
+ * How the app moves in a browser. motion.web.tsx gives things the data-… names used here; phones do the same
+ * with Reanimated (motion.tsx).
+ *
+ * Nearly everything that moves here is transform or opacity. A browser moves those beside the program,
+ * so a button stays smooth while the next page is being put together.
+ */
+:root {
+  --out: cubic-bezier(0.16, 1, 0.3, 1);
+  /* The two springs, for browsers that don't know linear(). */
+  --press-spring: cubic-bezier(0.3, 1.5, 0.5, 1);
+  --slide-spring: cubic-bezier(0.3, 1.2, 0.4, 1);
+}
+@supports (transition-timing-function: linear(0, 1)) {
+  /* spring.press (in 0.5 s) and spring.slide (in 0.44 s) from theme.ts, written out. */
+  :root {
+    --press-spring: linear(0, 0.015 2.1%, 0.067 4.6%, 0.16 7.5%, 0.344 12.1%, 0.623 18.8%, 0.773 22.9%, 0.894 27.1%, 0.983 31.3%, 1.042 35.4%, 1.08 40.4%, 1.091 46.3%, 1.067 55.8%, 1.009 72.9%, 0.992 87.9%, 1);
+    --slide-spring: linear(0, 0.017 2.5%, 0.07 5.4%, 0.172 9.2%, 0.573 21.3%, 0.725 26.7%, 0.836 31.7%, 0.918 36.7%, 0.981 42.5%, 1.021 49.2%, 1.037 57.9%, 1);
+  }
+}
+
+/* Pressing ------------------------------------------------------------------------------------
+   [data-press] takes the press and stays where it is, so the mouse never falls off its edge. It has
+   data-held while it is pressed. [data-face] is what is seen, and moves. Its ::before is the shade,
+   its ::after the light. */
+[data-face] {
+  transition: transform 500ms var(--press-spring), opacity 220ms ease-out, background-color 220ms ease-out, border-color 220ms ease-out, box-shadow 300ms ease-out;
+}
+[data-face]::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: var(--shade);
+  opacity: 0;
+  transition: opacity 320ms ease-out;
+  pointer-events: none;
+}
+[data-held] > [data-face] {
+  transform: scale(var(--give));
+  transition-duration: 120ms;
+  transition-timing-function: var(--out);
+}
+[data-held] > [data-face]::before {
+  opacity: 1;
+  transition-duration: 80ms;
+}
+/* A finger that has only just come down may be on its way to scroll. */
+[data-held='finger'] > [data-face],
+[data-held='finger'] > [data-face]::before {
+  transition-delay: 40ms;
+}
+
+[data-press='solid'] > [data-face]::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: radial-gradient(210px circle at var(--x, 50%) var(--y, 0px), rgba(255, 255, 255, 0.15), rgba(255, 255, 255, 0.1) 30%, rgba(255, 255, 255, 0.03) 70%, rgba(255, 255, 255, 0));
+  opacity: 0;
+  transition: opacity 420ms ease-out;
+  pointer-events: none;
+}
+[data-held] > [data-face]::after {
+  opacity: 1;
+  transition-duration: 120ms;
+}
+
+/* Small signs that answer along with the control they are in. */
+[data-nudge] {
+  transition: transform 500ms var(--press-spring);
+}
+[data-held] [data-nudge='on'] {
+  transform: translateX(5px);
+  transition: transform 160ms var(--out);
+}
+[data-held] [data-nudge='press'] {
+  transform: scale(0.84);
+  transition: transform 120ms var(--out);
+}
+[data-held] [data-nudge='widen'] {
+  transform: scaleX(1.16);
+  transition: transform 160ms var(--out);
+}
+
+/* Plain words: a line grows under them. */
+[data-press='link'] > [data-face]::before {
+  inset: auto 0 0 0;
+  height: 1.5px;
+  border-radius: 1px;
+  opacity: 0.6;
+  transform: scaleX(0);
+  transform-origin: 0 50%;
+  transition: transform 420ms var(--out);
+}
+[data-press='link'][data-held] > [data-face] {
+  opacity: 0.55;
+}
+[data-press='link'][data-held] > [data-face]::before {
+  opacity: 0.6;
+}
+
+/* The keyboard's place is shown around what is seen. */
+[data-press]:focus-visible {
+  outline: none;
+}
+[data-press]:focus-visible > [data-face] {
+  outline: 2px solid #4a5a42;
+  outline-offset: 2px;
+}
+[data-press='row']:focus-visible > [data-face] {
+  outline-offset: -4px;
+  border-radius: 16px;
+}
+
+/* Under a mouse. Touch screens have no "over", only pressed. */
+@media (hover: hover) and (pointer: fine) {
+  /* Filled buttons and cards rise into the light instead of getting darker. */
+  [data-press]:hover:not([data-press='solid']):not([data-press='card']):not([aria-disabled='true']):not([aria-selected='true']):not([data-held]) > [data-face]::before {
+    opacity: 0.6;
+  }
+  [data-press='solid']:hover:not([aria-disabled='true']) > [data-face]::after {
+    opacity: 1;
+  }
+  [data-press='solid']:hover:not([aria-disabled='true']):not([data-held]) > [data-face] {
+    transform: translateY(-1.5px);
+    box-shadow: inset 0 1px 1px rgba(255, 255, 255, 0.34), 0 2px 4px rgba(58, 50, 40, 0.14), 0 14px 28px rgba(58, 50, 40, 0.22);
+  }
+  [data-press='soft']:hover:not([aria-disabled='true']):not([data-held]) > [data-face] {
+    transform: translateY(-1px);
+    box-shadow: 0 8px 18px rgba(86, 70, 52, 0.12);
+  }
+  [data-press='card']:hover:not([aria-disabled='true']):not([data-held]) > [data-face] {
+    transform: translateY(-2px);
+    box-shadow: 0 18px 42px rgba(86, 70, 52, 0.12), 0 2px 4px rgba(86, 70, 52, 0.06);
+  }
+  [data-press='link']:hover:not([aria-disabled='true']) > [data-face]::before {
+    transform: none;
+  }
+  [data-press]:hover:not([aria-disabled='true']):not([data-held]) [data-nudge='on'] {
+    transform: translateX(3px);
+  }
+  [data-press]:hover:not([aria-disabled='true']) [data-nudge='back'] {
+    transform: translateX(-3px);
+  }
+  [data-press]:hover:not([aria-disabled='true']) [data-nudge='turn'] {
+    transform: rotate(90deg);
+  }
+  [data-press]:hover:not([aria-disabled='true']):not([data-held]) [data-nudge='press'] {
+    transform: scale(1.06);
+  }
+}
+
+/* Moving to a new place, size or strength ------------------------------------------------------ */
+[data-glide] {
+  transition: transform 440ms var(--slide-spring), opacity 200ms ease-out, background-color 220ms ease-out, border-color 220ms ease-out;
+}
+[data-glide='springy'] {
+  transition-duration: 500ms, 160ms, 220ms, 220ms;
+  transition-timing-function: var(--press-spring), ease-out, ease-out, ease-out;
+}
+/* The highlight behind the chosen tab stays inside its track, so it stops without going too far.
+   It stretches a little on its way, like a drop of water: two names for the same movement, because a
+   new name is what starts it again. */
+[data-glide='thumb'] {
+  transition: transform 420ms cubic-bezier(0.32, 0.72, 0, 1);
+}
+[data-stretch='odd'] {
+  animation: stretch-odd 400ms ease-in-out;
+}
+[data-stretch='even'] {
+  animation: stretch-even 400ms ease-in-out;
+}
+@keyframes stretch-odd {
+  40% {
+    transform: scaleX(1.07);
+  }
+}
+@keyframes stretch-even {
+  40% {
+    transform: scaleX(1.07);
+  }
+}
+[data-slot] {
+  overflow: hidden;
+  opacity: 0;
+  transition: width 260ms var(--out), opacity 180ms ease-out;
+}
+[data-slot='open'] {
+  opacity: 1;
+}
+/* Back joins Next: it is in its place from the start, under Next, and shows as Next gives way.
+   The margin makes the room and `left` takes the same step back, so Back itself stays where it is. */
+[data-beside][data-beside] {
+  flex: none;
+  width: calc((100% - 12px) / 3);
+  margin: 0 12px 0 calc((100% - 12px) / -3 - 12px);
+  left: calc((100% - 12px) / 3 + 12px);
+  opacity: 0;
+  transition: margin-left 420ms var(--out), left 420ms var(--out), opacity 260ms ease-out;
+}
+[data-beside][data-beside='on'] {
+  margin-left: 0;
+  left: 0;
+  opacity: 1;
+}
+
+/* Coming in ------------------------------------------------------------------------------------ */
+@keyframes arrive {
+  from {
+    opacity: 0;
+    transform: translateY(12px);
+  }
+}
+[data-arrive='page'] > *,
+[data-arrive='again'] > :not([data-stay]) {
+  animation: arrive 520ms var(--out) backwards;
+}
+/* The buttons at the end of a page. */
+[data-arrive='last'] > * {
+  animation: arrive 520ms 160ms var(--out) backwards;
+}
+/* The lines of a list lie on one pane of glass, so they only fade. */
+[data-arrive='list'] [data-part] {
+  animation: fade 420ms ease-out backwards;
+}
+[data-arrive='page'] > :nth-child(2),
+[data-arrive='again'] > :nth-child(2),
+[data-arrive='list'] [data-part='1'] {
+  animation-delay: 40ms;
+}
+[data-arrive='page'] > :nth-child(3),
+[data-arrive='again'] > :nth-child(3),
+[data-arrive='list'] [data-part='2'] {
+  animation-delay: 80ms;
+}
+[data-arrive='page'] > :nth-child(4),
+[data-arrive='again'] > :nth-child(4),
+[data-arrive='list'] [data-part='3'] {
+  animation-delay: 120ms;
+}
+[data-arrive='page'] > :nth-child(5),
+[data-arrive='again'] > :nth-child(5),
+[data-arrive='list'] [data-part='4'] {
+  animation-delay: 160ms;
+}
+[data-arrive='page'] > :nth-child(n + 6),
+[data-arrive='again'] > :nth-child(n + 6),
+[data-arrive='list'] [data-part='5'] {
+  animation-delay: 200ms;
+}
+/* The first page waits until the lotus of the opening clears (public/index.html). */
+.opening [data-arrive] > *,
+.opening [data-arrive] [data-part] {
+  animation-play-state: paused;
+}
+
+/* A whole page, when it opens and when somebody comes back to it. */
+[data-scene] {
+  animation: settle 340ms var(--out);
+}
+@keyframes settle {
+  from {
+    transform: translateY(7px);
+  }
+}
+
+/* Something that turns up while the page is already there. */
+[data-appear] {
+  animation: arrive 340ms var(--out) backwards;
+}
+[data-appear='fade'] {
+  animation: fade 320ms ease-out backwards;
+}
+[data-appear='pop'] {
+  animation: pop 500ms var(--press-spring) backwards;
+}
+@keyframes pop {
+  from {
+    opacity: 0;
+    transform: scale(0.4);
+  }
+}
+/* The two panels over a page fade in and out as a whole already. */
+[data-appear='dialog'],
+[data-appear='sheet'] {
+  transition: transform 250ms cubic-bezier(0.47, 0, 0.745, 0.715);
+}
+[data-appear='dialog'][data-leaving] {
+  transform: scale(0.97);
+}
+[data-appear='sheet'][data-leaving] {
+  transform: translateY(48px);
+}
+[data-appear='dialog'] {
+  animation: dialog 420ms var(--out);
+}
+@keyframes dialog {
+  from {
+    transform: translateY(12px) scale(0.95);
+  }
+}
+[data-appear='sheet'] {
+  animation: sheet 520ms var(--out);
+}
+@keyframes sheet {
+  from {
+    transform: translateY(60%);
+  }
+}
+@keyframes fade {
+  from {
+    opacity: 0;
+  }
+}
+
+/* An answer that opens under its question. */
+[data-fold][data-fold] {
+  display: grid;
+  grid-template-rows: 0fr;
+  transition: grid-template-rows 380ms var(--out);
+}
+[data-fold][data-fold='open'] {
+  grid-template-rows: 1fr;
+}
+[data-fold] > * {
+  overflow: hidden;
+  visibility: hidden;
+  opacity: 0;
+  transition: opacity 200ms ease-out, visibility 0s 380ms;
+}
+[data-fold='open'] > * {
+  visibility: visible;
+  opacity: 1;
+  transition: opacity 360ms 60ms ease-out, visibility 0s;
+}
+
+/* Something that is going on right now. A few slow pulses, then it rests. */
+[data-live] {
+  animation: live 1.8s ease-in-out 6;
+}
+@keyframes live {
+  50% {
+    opacity: 0.3;
+  }
+}
+
+/* "Reduce motion": colours change and things fade, nothing travels. */
+@media (prefers-reduced-motion: reduce) {
+  [data-face],
+  [data-nudge] {
+    transform: none !important;
+  }
+  [data-glide],
+  [data-leaving],
+  [data-slot],
+  [data-beside][data-beside],
+  [data-fold][data-fold] {
+    transition-property: opacity, background-color, border-color;
+  }
+  [data-press='link'] > [data-face]::before {
+    transition: none;
+  }
+  [data-arrive] > *,
+  [data-arrive] [data-part],
+  [data-appear] {
+    animation-name: fade !important;
+    animation-delay: 0s !important;
+  }
+  [data-scene],
+  [data-stretch],
+  [data-live] {
+    animation: none !important;
+  }
+}

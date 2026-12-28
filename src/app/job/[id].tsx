@@ -1,9 +1,10 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
-import { Pressable, View } from 'react-native';
+import { View } from 'react-native';
 
 import { ServiceTags } from '@/components/care-cards';
+import { Press } from '@/components/motion';
 import { Banner, Button, confirm, EmptyState, ErrorState, ErrorText, Field, Group, KeyValue, Loading, Pill, Row, Screen, Section, T, UrgentLabel } from '@/components/ui';
 import { useAuth } from '@/lib/auth';
 import {
@@ -296,17 +297,18 @@ export default function Job() {
               <T v="caption">Add a sentence</T>
               <Group>
                 {QUICK.filter((q) => !message.includes(tr(q))).map((q) => (
-                  <Pressable
+                  <Press
                     key={q}
+                    feel="row"
                     onPress={() => setMessage((m) => (m.trim() ? `${m.trim()} ${tr(q)}` : tr(q)).slice(0, 500))}
                     accessibilityRole="button"
                     accessibilityLabel={tr(`Add: ${q}`)}
-                    style={({ pressed }) => [{ flexDirection: 'row', gap: 12, alignItems: 'center', minHeight: 48, paddingHorizontal: 16, paddingVertical: 10 }, pressed && { backgroundColor: colors.pressed }]}>
+                    style={{ flexDirection: 'row', gap: 12, alignItems: 'center', minHeight: 48, paddingHorizontal: 16, paddingVertical: 10 }}>
                     <Ionicons name="add-circle-outline" size={20} color={colors.primary} />
                     <T v="body" style={{ flex: 1 }}>
                       {q}
                     </T>
-                  </Pressable>
+                  </Press>
                 ))}
               </Group>
             </View>

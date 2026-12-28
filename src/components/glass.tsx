@@ -5,10 +5,11 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { createContext, useContext, useEffect, useState, type ReactNode } from 'react';
 import { AccessibilityInfo, Platform, StyleSheet, useWindowDimensions, View, type LayoutChangeEvent, type StyleProp, type ViewStyle } from 'react-native';
 
+import { Leaves, useLeaves } from '@/components/leaves';
 import { colors, radius as radii, shadow } from '@/theme';
 
 // ---------------------------------------------------------------------------
-// The look: one still picture of a sunlit wall behind everything, and panes of
+// The look: a picture of a sunlit wall behind everything, and panes of
 // glass over it. Cards don't blur anything live (the wall is already soft, so
 // see-through white looks the same and scrolling stays fast on cheap phones).
 // Only the few floating pieces (tab bar, footers, sheets) use real blur.
@@ -74,7 +75,7 @@ export function Glass({
 
 const Behind = createContext(false);
 
-/** The tabs draw the wall once, behind all of them; screens inside don't draw it again. */
+/** For whoever draws the wall once, behind several screens; those don't draw it again. */
 export function WallProvider({ children }: { children: ReactNode }) {
   return <Behind value={true}>{children}</Behind>;
 }
@@ -83,11 +84,13 @@ export function WallProvider({ children }: { children: ReactNode }) {
 export function Wall() {
   const drawn = useContext(Behind);
   const { width, height } = useWindowDimensions();
+  const leaves = useLeaves();
   if (drawn) return null;
   return (
     <View pointerEvents="none" style={[StyleSheet.absoluteFill, { backgroundColor: colors.bg, overflow: 'hidden' }]}>
       <Image
-        source={width > 700 ? require('@/assets/images/wall-wide.webp') : require('@/assets/images/wall-phone.webp')}
+        // wall-plain is the wide one without the shadows of the leaves, which move on their own then.
+        source={leaves ? require('@/assets/images/wall-plain.webp') : width > 700 ? require('@/assets/images/wall-wide.webp') : require('@/assets/images/wall-phone.webp')}
         // A fixed size, so the wall doesn't move when the keyboard opens.
         style={{ position: 'absolute', top: 0, left: 0, width, height }}
         contentFit="cover"
@@ -95,6 +98,7 @@ export function Wall() {
         cachePolicy="memory-disk"
         accessible={false}
       />
+      {leaves ? <Leaves width={width} height={height} /> : null}
     </View>
   );
 }

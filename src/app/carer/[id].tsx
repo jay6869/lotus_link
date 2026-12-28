@@ -76,8 +76,9 @@ export default function CarerProfile() {
         mine ? undefined : (
           <Row gap={12}>
             <IconButton
-              name={c.is_saved ? 'heart' : 'heart-outline'}
-              color={c.is_saved ? colors.rose : colors.ink}
+              name="heart-outline"
+              chosen={{ name: 'heart', color: colors.rose }}
+              on={c.is_saved}
               bg={c.is_saved ? colors.roseSoft : colors.sunken}
               label={c.is_saved ? `Saved. Remove ${name} from saved` : `Save ${name}`}
               onPress={toggleSave}

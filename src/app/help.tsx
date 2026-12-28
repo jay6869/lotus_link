@@ -1,7 +1,8 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useState } from 'react';
-import { Linking, Pressable, View } from 'react-native';
+import { Linking, View } from 'react-native';
 
+import { Fold, Glide, Press } from '@/components/motion';
 import { Button, Card, Group, Row, Screen, Section, T } from '@/components/ui';
 import { stateProps } from '@/lib/a11y';
 import { HELPLINES } from '@/lib/care';
@@ -90,12 +91,13 @@ export default function Help() {
       <Section title="Emergency numbers">
         <Group inset={68}>
           {HELPLINES.map((h, i) => (
-            <Pressable
+            <Press
               key={h.number}
+              feel="row"
               onPress={() => Linking.openURL(`tel:${h.number}`)}
               accessibilityRole="button"
               accessibilityLabel={`Call ${h.label}, ${h.number.split('').join(' ')}`}
-              style={({ pressed }) => [{ flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 16, minHeight: 60 }, pressed && { backgroundColor: colors.pressed }]}>
+              style={{ flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 16, minHeight: 60 }}>
               <View style={{ width: 40, height: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center', backgroundColor: i === 0 ? colors.danger : colors.dangerSoft }}>
                 <Ionicons name="call" size={18} color={i === 0 ? colors.white : colors.danger} />
               </View>
@@ -105,7 +107,7 @@ export default function Help() {
               <T v="h2" num color={colors.danger}>
                 {h.number}
               </T>
-            </Pressable>
+            </Press>
           ))}
         </Group>
       </Section>
@@ -129,22 +131,25 @@ export default function Help() {
             const isOpen = open === i;
             return (
               <View key={f.q}>
-                <Pressable
+                <Press
+                  feel="row"
                   onPress={() => setOpen(isOpen ? null : i)}
                   accessibilityLabel={f.q}
                   accessibilityRole="button"
                   {...stateProps({ expanded: isOpen })}
-                  style={({ pressed }) => [{ flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 16, paddingVertical: 14, minHeight: 52 }, pressed && { backgroundColor: colors.pressed }]}>
+                  style={{ flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 16, paddingVertical: 14, minHeight: 52 }}>
                   <T v="h3" style={{ flex: 1 }}>
                     {f.q}
                   </T>
-                  <Ionicons name={isOpen ? 'chevron-up' : 'chevron-down'} size={18} color={colors.muted} />
-                </Pressable>
-                {isOpen ? (
+                  <Glide turn={isOpen ? 180 : 0}>
+                    <Ionicons name="chevron-down" size={18} color={colors.muted} />
+                  </Glide>
+                </Press>
+                <Fold open={isOpen}>
                   <View style={{ paddingHorizontal: 16, paddingBottom: 16 }}>
                     <T color={colors.inkSoft}>{f.a}</T>
                   </View>
-                ) : null}
+                </Fold>
               </View>
             );
           })}

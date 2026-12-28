@@ -6,7 +6,7 @@ Spec: [Lotus Link Care: care workers module spec](https://claude.ai/artifact/UHq
 
 The pharmacy stock finder is on hold and is not in this code yet.
 
-## What's in the app (version 0.6.0)
+## What's in the app (version 0.7.0)
 
 **For families**
 - Home with quick "Find a care worker / attendant / helper" tiles, upcoming visits, open requests and top-rated carers nearby.
@@ -190,6 +190,16 @@ Maps on the web version use [OpenFreeMap](https://openfreemap.org) tiles with Ma
 4. Do step 4 of the Netlify list with the Vercel address.
 
 Vercel's free Hobby plan is for personal, non-commercial use, so move to a paid plan or to Netlify before the business launches.
+
+## Buttons and movement
+
+Everything that can be pressed is a `Press`, with a *feel* from `src/components/motion-types.ts` that says how far it gives and which shade lies over it. Pages, lists, panels and small signs use the other pieces beside it. Phones draw them with Reanimated (`motion.tsx`), browsers with CSS (`motion.web.tsx` only gives things a name, `motion.css` moves them), so the browser version does not carry Reanimated at all.
+
+What keeps it calm and quick:
+
+- Nearly everything that moves is size, place or strength, which a device can do without laying the page out again.
+- Nothing keeps moving by itself, except the leaf shadows on the wall (`leaves.web.tsx`): only on computers, and they rest when nobody is there or when the computer can't keep up.
+- With "Reduce motion" on, things fade and nothing travels.
 
 ## Build an APK to install on a phone
 
