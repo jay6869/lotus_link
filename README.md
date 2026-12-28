@@ -78,6 +78,7 @@ As soon as you add `.env.local` with real Supabase settings, the app uses Supaba
    6. `supabase/migrations/20261222140000_care_v6_reviewer_alerts.sql` (reviewers get an alert when a carer applies)
    7. `supabase/migrations/20261222200000_care_v7_fixes.sql` (a request for a later day stays open until its start, alerts when an offer is taken back, a request is cancelled or another carer is chosen, limits on uploaded files)
    8. `supabase/migrations/20261226000000_care_v8_security.sql` (the safety rules above, and speed: the carer search, the unread counter and the access rules). The app works without it, but the weaknesses it closes stay open, so run it before real people sign up.
+   9. `supabase/migrations/20261228000000_care_v9_leaving.sql` (a carer whom a family had asked directly can delete the account)
 
    (Or with the Supabase CLI: `npx supabase link` then `npx supabase db push`.)
 5. Copy `.env.example` to `.env.local` and fill in the two values from **Project Settings > API** (Project URL and publishable key).
