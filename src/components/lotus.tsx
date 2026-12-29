@@ -3,7 +3,7 @@ import { StyleSheet, View } from 'react-native';
 import Animated, { cancelAnimation, Easing, ReduceMotion, useAnimatedProps, useAnimatedStyle, useReducedMotion, useSharedValue, withDelay, withRepeat, withSequence, withTiming, type SharedValue } from 'react-native-reanimated';
 import Svg, { Path } from 'react-native-svg';
 
-import { ARC, ARC_LENGTH, ARC_WIDTH, BASE, BOX, CROSS, CROSS_BASE, H, LAYERS, partOf, W, type Layer, type LotusProps } from '@/components/lotus-shape';
+import { ARC, ARC_LENGTH, ARC_WIDTH, BASE, BOX, CROSS, CROSS_BASE, H, LAYERS, partOf, TRACK, W, type Layer, type LotusProps } from '@/components/lotus-shape';
 import { HIDDEN } from '@/lib/a11y';
 import { tr } from '@/lib/i18n';
 import { colors } from '@/theme';
@@ -31,7 +31,7 @@ function PetalLayer({ layer, open }: { layer: Layer; open: SharedValue<number> }
 
 const APath = Animated.createAnimatedComponent(Path);
 
-function Arch({ open, from }: { open: SharedValue<number>; from: number }) {
+function Arch({ open, from, track }: { open: SharedValue<number>; from: number; track?: boolean }) {
   const draw = useAnimatedProps(() => ({ strokeDashoffset: ARC_LENGTH * (1 - partOf(open.get(), from, 0.95)) }));
   const cross = useAnimatedStyle(() => {
     const t = partOf(open.get(), 0.76, 1);
@@ -41,6 +41,7 @@ function Arch({ open, from }: { open: SharedValue<number>; from: number }) {
     <>
       <View style={StyleSheet.absoluteFill}>
         <Svg width="100%" height="100%" viewBox={BOX}>
+          {track ? <Path d={ARC} stroke={colors.sage} strokeOpacity={TRACK} strokeWidth={ARC_WIDTH} fill="none" /> : null}
           <APath d={ARC} stroke={colors.sage} strokeWidth={ARC_WIDTH} fill="none" strokeDasharray={[ARC_LENGTH, ARC_LENGTH]} animatedProps={draw} />
         </Svg>
       </View>
@@ -54,10 +55,10 @@ function Arch({ open, from }: { open: SharedValue<number>; from: number }) {
 }
 
 /** The mark at any moment between a closed bud (0) and the full logo (1), for whoever moves it. */
-export function LotusMark({ open, size, archFrom = 0.3 }: Omit<LotusProps, 'open'> & { open: SharedValue<number> }) {
+export function LotusMark({ open, size, archFrom = 0.3, track }: Omit<LotusProps, 'open'> & { open: SharedValue<number> }) {
   return (
     <View style={{ width: size, height: (size * H) / W }} {...HIDDEN} pointerEvents="none">
-      <Arch open={open} from={archFrom} />
+      <Arch open={open} from={archFrom} track={track} />
       {LAYERS.map((l) => (
         <PetalLayer key={l.d} layer={l} open={open} />
       ))}

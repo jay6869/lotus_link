@@ -1,7 +1,7 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { Tabs } from 'expo-router/js-tabs';
 import { useIsFocused } from 'expo-router/react-navigation';
-import { useState, type ComponentProps, type ReactNode } from 'react';
+import { useDeferredValue, useState, type ComponentProps, type ReactNode } from 'react';
 import { Platform, View } from 'react-native';
 
 import { Wall, WallProvider } from '@/components/glass';
@@ -9,6 +9,8 @@ import { PageGuard } from '@/components/page-guard';
 import { TabBar, useSidebar, useTabBarSpace } from '@/components/tab-bar';
 import { colors, Loading, Swap, TabBarSpace } from '@/components/ui';
 import { useAuth } from '@/lib/auth';
+import { useDoctors } from '@/lib/doctors';
+import { useHomeSide } from '@/lib/home-side';
 import { tr } from '@/lib/i18n';
 import { useUnread } from '@/lib/unread';
 
@@ -46,11 +48,16 @@ export default function TabsLayout() {
   const { alerts, messages, reviews } = useUnread();
   const sidebar = useSidebar();
   const space = useTabBarSpace();
+  const doctors = useDoctors();
+  // Home's own choice moves first, this bar follows.
+  const side = useDeferredValue(useHomeSide());
   // Signed-out people are sent to sign-in by the root layout, which also remembers the page they wanted.
   if (loading || !session || !profile) return <Loading />;
   const carer = profile.mode === 'carer';
   const reviewer = profile.mode === 'reviewer';
-  const hidden = reviewer ? ['carers', 'work', 'bookings'] : [carer ? 'carers' : 'work'];
+  // A phone has room for one list to search: the one of the side chosen on Home. The sidebar shows both.
+  const other = !doctors ? ['doctors'] : sidebar ? [] : [side === 'doctors' ? 'carers' : 'doctors'];
+  const hidden = reviewer ? ['carers', 'doctors', 'work', 'bookings'] : carer ? ['carers', 'doctors'] : ['work', ...other];
   // A reviewer's own chats belong to the family or carer side.
   const inbox = reviewer ? alerts : alerts + messages;
 
@@ -88,6 +95,7 @@ export default function TabsLayout() {
               }
             />
             <Tabs.Screen name="carers" options={{ title: tr('Carers'), tabBarIcon: icon('people', 'people-outline'), href: hidden.includes('carers') ? null : undefined }} />
+            <Tabs.Screen name="doctors" options={{ title: tr('Doctors'), tabBarIcon: icon('medkit', 'medkit-outline'), href: hidden.includes('doctors') ? null : undefined }} />
             <Tabs.Screen name="work" options={{ title: tr('Jobs'), tabBarIcon: icon('briefcase', 'briefcase-outline'), href: hidden.includes('work') ? null : undefined }} />
             <Tabs.Screen name="bookings" options={{ title: tr('Bookings'), tabBarIcon: icon('calendar', 'calendar-outline'), href: hidden.includes('bookings') ? null : undefined }} />
             <Tabs.Screen

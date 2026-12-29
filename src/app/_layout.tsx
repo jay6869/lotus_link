@@ -88,6 +88,9 @@ function pageName(path: string): string {
   if (is('/account')) return tr('Profile');
   if (is('/profile')) return tr('Edit profile');
   if (is('/saved')) return tr('Saved carers');
+  if (is('/doctors')) return tr('See a doctor');
+  if (is('/visit')) return tr('Doctor visit');
+  if (is('/desk')) return tr('My clinic');
   if (is('/request/new')) return tr('Ask for help');
   if (is('/request')) return tr('Your request');
   if (is('/provider')) return tr('My carer details');
@@ -95,6 +98,7 @@ function pageName(path: string): string {
   if (is('/help')) return tr('Help and safety');
   if (is('/privacy')) return tr('Privacy');
   if (is('/terms')) return tr('Terms of use');
+  if (is('/admin/doctor')) return tr('Doctor');
   if (is('/admin')) return tr(path === '/admin' ? 'Review' : 'Application');
   return '';
 }
@@ -123,7 +127,11 @@ function parentOf(path: string, signedIn: boolean): Href {
   if (!signedIn) return '/sign-in';
   if (path.startsWith('/chat/')) return '/inbox';
   if (/^\/(booking|book-again)\//.test(path)) return '/bookings';
-  if (/^\/(profile|provider|record|saved|help|privacy|terms)/.test(path)) return '/account';
+  if (/^\/visit\/(escort|notes)\//.test(path)) return path.replace(/\/(escort|notes)/, '') as Href;
+  if (path.startsWith('/visit/')) return '/bookings';
+  if (path.startsWith('/doctors/')) return '/doctors';
+  if (path.startsWith('/desk/')) return '/desk';
+  if (/^\/(profile|provider|record|saved|help|privacy|terms|desk)/.test(path)) return '/account';
   return '/(tabs)';
 }
 
@@ -202,6 +210,17 @@ function Screens() {
           <Stack.Screen name="booking/[id]" options={{ title: tr('Booking') }} />
           <Stack.Screen name="book-again/[id]" options={{ title: '' }} />
           <Stack.Screen name="chat/[id]" options={{ title: '' }} />
+          <Stack.Screen name="doctors/[id]" options={{ title: '' }} />
+          <Stack.Screen name="doctors/book/[id]" options={{ title: tr('Take a number') }} />
+          <Stack.Screen name="doctors/outside" options={{ title: '' }} />
+          <Stack.Screen name="visit/[id]" options={{ title: tr('Doctor visit') }} />
+          <Stack.Screen name="visit/escort/[id]" options={{ title: '' }} />
+          <Stack.Screen name="visit/notes/[id]" options={{ title: '' }} />
+          <Stack.Screen name="desk/index" options={{ title: tr('My clinic') }} />
+          <Stack.Screen name="desk/[id]" options={{ title: tr('At the counter') }} />
+          <Stack.Screen name="desk/add" options={{ title: '' }} />
+          <Stack.Screen name="desk/join" options={{ title: '' }} />
+          <Stack.Screen name="desk/place" options={{ title: '' }} />
           <Stack.Screen name="record" options={{ title: tr('My work record') }} />
           <Stack.Screen name="provider/apply" options={{ title: tr('Become a carer') }} />
           <Stack.Screen name="profile/edit" options={{ title: tr('Edit profile') }} />
@@ -212,6 +231,7 @@ function Screens() {
           <Stack.Screen name="admin/index" options={{ title: tr('Reviewer dashboard') }} />
           <Stack.Screen name="admin/[id]" options={{ title: tr('Application') }} />
           <Stack.Screen name="admin/booking/[id]" options={{ title: tr('Booking') }} />
+          <Stack.Screen name="admin/doctor/[id]" options={{ title: tr('Doctor') }} />
           <Stack.Screen name="+not-found" options={{ title: '' }} />
         </Stack>
       </View>

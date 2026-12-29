@@ -10,6 +10,7 @@ import { Press } from '@/components/motion';
 import { Avatar, confirm, Group, ListRow, notify, Screen, Section, Segmented, Sign, T } from '@/components/ui';
 import { useAuth, type Mode } from '@/lib/auth';
 import { APPLICATION_STATUS_TEXT, type MyBooking } from '@/lib/care';
+import { useDoctors } from '@/lib/doctors';
 import { useLang } from '@/lib/i18n';
 import { showPhone } from '@/lib/phone';
 import { errorText, isDemo, supabase } from '@/lib/supabase';
@@ -19,6 +20,7 @@ import { colors } from '@/theme';
 export default function Account() {
   const { profile, session, providerStatus, setMode, signOut } = useAuth();
   const lang = useLang();
+  const doctors = useDoctors();
   const [busy, setBusy] = useState<'out' | 'delete' | null>(null);
   // "Edit" is a long word in Sinhala and Tamil. On a small phone the name needs the room, and the arrow says enough.
   const roomy = useWindowDimensions().width >= (lang === 'en' ? 340 : 380);
@@ -138,6 +140,7 @@ export default function Account() {
             onPress={() => router.push('/profile/edit')}
           />
           {!carer && !providerStatus ? <ListRow icon="medkit-outline" title="Become a carer" subtitle="Earn by caring for people near you" onPress={() => switchMode('carer')} /> : null}
+          {!carer && doctors ? <ListRow icon="business-outline" title="For doctors: my clinic" subtitle="Give out numbers and run the line from a phone" onPress={() => router.push('/desk')} /> : null}
         </Group>
       )}
 

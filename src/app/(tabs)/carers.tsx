@@ -1,19 +1,18 @@
-import Ionicons from '@expo/vector-icons/Ionicons';
-import { useEffect, useState } from 'react';
-import { Platform, TextInput, View } from 'react-native';
-import { router } from 'expo-router';
+import { useCallback, useEffect, useState } from 'react';
+import { View } from 'react-native';
+import { router, useFocusEffect } from 'expo-router';
 
 import { CarerRow, TabHeader } from '@/components/care-cards';
 import { DistrictList } from '@/components/location-picker';
-import { Appear, Press } from '@/components/motion';
-import { Banner, Button, Chips, EmptyState, ErrorState, Group, Loading, notify, Ring, Row, ScreenList, Sheet, T, TextLink, Toggle } from '@/components/ui';
+import { SearchBox } from '@/components/search-box';
+import { Banner, Button, Chips, EmptyState, ErrorState, Group, Loading, notify, Row, ScreenList, Sheet, T, TextLink, Toggle } from '@/components/ui';
 import { useAuth } from '@/lib/auth';
 import { GENDERS, LANGUAGES, PROVIDER_TYPES, SERVICES, labelOf, plural, type ProviderType, type SearchProvider } from '@/lib/care';
 import { setSaved } from '@/lib/favourites';
+import { showSide } from '@/lib/home-side';
 import { must, useData } from '@/lib/hooks';
 import { supabase } from '@/lib/supabase';
 import { tr } from '@/lib/i18n';
-import { colors, fonts, radius } from '@/theme';
 
 type Filters = { district: string | null; gender: string | null; language: string | null; minRating: number; availableOnly: boolean };
 const noFilters: Filters = { district: null, gender: null, language: null, minRating: 0, availableOnly: false };
@@ -49,11 +48,18 @@ export default function Carers() {
   const { profile } = useAuth();
   const [type, setType] = useState<ProviderType | 'all'>('all');
   const [query, setQuery] = useState('');
-  const [focused, setFocused] = useState(false);
   const [submitted, setSubmitted] = useState('');
   const [filters, setFilters] = useState<Filters>(noFilters);
   const [open, setOpen] = useState(false);
   const active = summary(filters);
+
+  // Opened from a link: the tab bar and Home follow.
+  const family = profile?.mode === 'family';
+  useFocusEffect(
+    useCallback(() => {
+      if (family) showSide('care');
+    }, [family])
+  );
 
   // Results follow the typing. Nobody has to know that Enter searches.
   useEffect(() => {
@@ -106,38 +112,17 @@ export default function Carers() {
     <>
       <TabHeader title="Find a carer" subtitle={data ? `${plural(list.length, 'approved carer')}${active.length ? (list.length === 1 ? ' matches your filters' : ' match your filters') : ''}` : 'Loading carers…'} />
       <Row gap={8}>
-        <View style={{ flex: 1, flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: 'rgba(255,255,255,0.72)', borderRadius: radius.pill, borderWidth: 1, borderColor: colors.control, paddingLeft: 14, paddingRight: 6, minHeight: 48 }}>
-          <Ring on={focused} radius={radius.pill} />
-          <Ionicons name="search" size={18} color={colors.muted} />
-          <TextInput
-            value={query}
-            onChangeText={setQuery}
-            onFocus={() => setFocused(true)}
-            onBlur={() => setFocused(false)}
-            onSubmitEditing={() => setSubmitted(query.trim())}
-            returnKeyType="search"
-            placeholder={tr('Search carers')}
-            placeholderTextColor={colors.placeholder}
-            accessibilityLabel={tr('Search carers by name, town or service')}
-            style={[fonts.regular, { flex: 1, paddingVertical: 12, fontSize: 16, color: colors.ink, minWidth: 0 }, Platform.OS === 'web' && { outlineStyle: 'solid' as const, outlineWidth: 0 }]}
-          />
-          {query ? (
-            <Press
-              feel="round"
-              onPress={() => {
-                setQuery('');
-                setSubmitted('');
-              }}
-              hitSlop={8}
-              accessibilityRole="button"
-              accessibilityLabel="Clear search"
-              style={{ padding: 8, borderRadius: 18 }}>
-              <Appear kind="pop">
-                <Ionicons name="close-circle" size={20} color={colors.muted} />
-              </Appear>
-            </Press>
-          ) : null}
-        </View>
+        <SearchBox
+          value={query}
+          onChange={setQuery}
+          onClear={() => {
+            setQuery('');
+            setSubmitted('');
+          }}
+          onSubmit={() => setSubmitted(query.trim())}
+          placeholder="Search carers"
+          label="Search carers by name, town or service"
+        />
         <Button
           title={active.length ? `Filters (${active.length})` : 'Filters'}
           icon="options-outline"

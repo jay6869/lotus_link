@@ -6,9 +6,10 @@ import { View } from 'react-native';
 import { AlertsPrompt } from '@/components/alerts';
 import { BellButton, TabHeader } from '@/components/care-cards';
 import { Press } from '@/components/motion';
-import { Avatar, Button, Chips, confirm, EmptyState, ErrorState, Figures, Group, Loading, notify, Pill, Row, Screen, Section, Sign, T, type IconName } from '@/components/ui';
+import { Avatar, Button, Chips, confirm, EmptyState, ErrorState, Figures, Group, ListRow, Loading, notify, Pill, Row, Screen, Section, Sign, T, type IconName } from '@/components/ui';
 import { useAuth } from '@/lib/auth';
 import { APPLICATION_STATUS_TEXT, durationText, effectiveStatus, greeting, plural, timeAgo, timeLeft, typeInfo, typeTitle, whenText, type AdminStats, type ApplicationStatus, type CareRequest, type Provider } from '@/lib/care';
+import { specialtyLabel, useDoctors, type DoctorStatus, type DoctorToCheck } from '@/lib/doctors';
 import { must, useData } from '@/lib/hooks';
 import { tr, trf } from '@/lib/i18n';
 import { errorText, supabase } from '@/lib/supabase';
@@ -28,6 +29,8 @@ type Data = {
   added: Application[];
   reports: Report[];
   requests: OpenRequest[];
+  /** Doctors who asked to be listed, or all of them. */
+  doctors: DoctorToCheck[];
 };
 
 const APPLICATION = 'id, status, types, district, submitted_at, approved_at, profile:profiles!providers_id_fkey(full_name)';
@@ -38,6 +41,8 @@ const FILTERS: { value: string; label: string; title: string; empty: string; sta
   { value: 'approved', label: 'Approved', title: 'Approved carers', empty: 'No carer is approved yet.', statuses: ['approved'] },
   { value: 'closed', label: 'Rejected / suspended', title: 'Rejected or suspended', empty: 'No one is rejected or suspended.', statuses: ['rejected', 'suspended'] },
 ];
+
+const DOCTOR_STATUS: Record<DoctorStatus, string> = { submitted: 'To review', approved: 'Approved', changes_requested: 'Waiting for changes', rejected: 'Rejected', suspended: 'Suspended' };
 
 /** Rows before "Show all", so that open reports stay in reach when many carers wait. */
 const FIRST = 5;
@@ -52,11 +57,13 @@ export function ReviewerHome({ tab }: { tab?: boolean }) {
   const uid = profile?.id ?? null;
   const [filter, setFilter] = useState('todo');
   const [all, setAll] = useState(false);
+  const withDoctors = useDoctors();
+  const [allDoctors, setAllDoctors] = useState(false);
   const shown = FILTERS.find((f) => f.value === filter)!;
 
   const { data, refreshing, refresh, reload, error } = useData<Data>(
     async () => {
-      const [s, p, d, r, q] = await Promise.all([
+      const [s, p, d, r, q, m] = await Promise.all([
         supabase.rpc('admin_stats'),
         // Only what the list shows: the NIC number, birth date and home stay on the application page.
         supabase
@@ -80,6 +87,7 @@ export function ReviewerHome({ tab }: { tab?: boolean }) {
           .eq('status', 'open')
           .order('start_at', { ascending: true })
           .limit(100),
+        withDoctors ? supabase.rpc('admin_doctors', { p_all: allDoctors }) : null,
       ]);
       const stats = must(s) as AdminStats;
       const seen = new Set<string>();
@@ -91,9 +99,10 @@ export function ReviewerHome({ tab }: { tab?: boolean }) {
         applications: must(p) as unknown as Application[],
         reports: must(r) as unknown as Report[],
         requests: (must(q) as unknown as OpenRequest[]).filter((x) => effectiveStatus(x) === 'open'),
+        doctors: m ? (must(m) as DoctorToCheck[]) : [],
       };
     },
-    [filter],
+    [filter, withDoctors, allDoctors],
     { live: uid }
   );
 
@@ -107,7 +116,7 @@ export function ReviewerHome({ tab }: { tab?: boolean }) {
 
   if (!data && error) return <ErrorState title="Could not load the review page" message={error} onRetry={reload} />;
   if (!data) return <Loading label="Loading the review page" />;
-  const { stats, reports, requests, added } = data;
+  const { stats, reports, requests, added, doctors } = data;
   const applications = filter === 'todo' ? [...data.applications, ...added] : data.applications;
   const rows = all ? applications : applications.slice(0, FIRST);
 
@@ -136,6 +145,30 @@ export function ReviewerHome({ tab }: { tab?: boolean }) {
           {applications.length ? rows.map((p) => <ApplicationRow key={p.id} p={p} added={filter === 'todo' && added.includes(p)} />) : <EmptyState icon="checkmark-done-circle-outline" title="Nothing here" body={shown.empty} />}
         </Group>
       </Section>
+
+      {withDoctors ? (
+        <Section
+          title={doctors.length ? trf(allDoctors ? 'Doctors ({0})' : 'Doctors to check ({0})', doctors.length) : 'Doctors to check'}
+          action={allDoctors ? 'Only those to check' : 'Show all'}
+          actionLabel={allDoctors ? 'Show only the doctors to check' : 'Show all doctors'}
+          onAction={() => setAllDoctors(!allDoctors)}>
+          {doctors.length ? (
+            <Group inset={52}>
+              {doctors.map((d) => (
+                <ListRow
+                  key={d.id}
+                  icon="medkit-outline"
+                  title={d.full_name}
+                  subtitle={[tr(specialtyLabel(d.specialty)), `SLMC ${d.slmc_no}`, allDoctors ? tr(DOCTOR_STATUS[d.status]) : trf('Sent {0}', tr(timeAgo(d.sent_at)))].join(' · ')}
+                  onPress={() => router.push(`/admin/doctor/${d.id}`)}
+                />
+              ))}
+            </Group>
+          ) : (
+            <T v="small">No doctor is waiting. New ones show up here.</T>
+          )}
+        </Section>
+      ) : null}
 
       {reports.length ? (
         <Section title={`Open reports (${reports.length})`}>

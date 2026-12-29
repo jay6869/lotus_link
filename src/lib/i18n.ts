@@ -178,9 +178,12 @@ const UNIT_AFTER =
 const UNIT_BEFORE =
   /(Rs\.|No\.|Level|රු\.|කි\.මී\.|මීටර්|මිනිත්තු|විනාඩි|පැය|රාත්‍රී|දින|සති|මාස|වසර|අවුරුදු|අංක|පෙ\.ව\.|ප\.ව\.|ரூ\.|மு\.ப\.|பி\.ப\.|இல\.) (?=\d)/g;
 
+// Tamil puts its endings after a hyphen: "8:43-க்கு" is one word.
+const ENDING_AFTER = /(\d)-(?=[\u0B80-\u0BFF])/g;
+
 /** Keeps a number and its unit on one line: "3.7 km", "2 years", "පැය 4", "5 நாட்கள்". */
 export const withUnits = (text: string) =>
-  /\d/.test(text) ? text.replace(UNIT_AFTER, '$1\u00A0').replace(UNIT_BEFORE, '$1\u00A0') : text;
+  /\d/.test(text) ? text.replace(UNIT_AFTER, '$1\u00A0').replace(UNIT_BEFORE, '$1\u00A0').replace(ENDING_AFTER, '$1\u2011') : text;
 
 /**
  * Fills a template from the table directly: trf('{0} for {1}', a, b).

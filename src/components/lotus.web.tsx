@@ -5,7 +5,7 @@ import './lotus.css';
 import { useEffect, useState, type CSSProperties } from 'react';
 import { View } from 'react-native';
 
-import { ARC, ARC_WIDTH, BASE, BOX, CROSS, CROSS_BASE, H, LAYERS, partOf, W, type LotusProps } from '@/components/lotus-shape';
+import { ARC, ARC_WIDTH, BASE, BOX, CROSS, CROSS_BASE, H, LAYERS, partOf, TRACK, W, type LotusProps } from '@/components/lotus-shape';
 import { HIDDEN } from '@/lib/a11y';
 import { tr } from '@/lib/i18n';
 import { colors } from '@/theme';
@@ -14,7 +14,7 @@ const over: CSSProperties = { position: 'absolute', inset: 0, width: '100%', hei
 const around = (percent: number) => `50% ${percent}%`;
 
 /** The mark between a closed bud (0) and the full logo (1). It opens or closes by itself to where it is told. */
-export function Lotus({ open, size, archFrom = 0.3 }: LotusProps) {
+export function Lotus({ open, size, archFrom = 0.3, track }: LotusProps) {
   // One picture as a bud, so the browser knows where the petals move from.
   const [begun, setBegun] = useState(false);
   useEffect(() => {
@@ -26,6 +26,7 @@ export function Lotus({ open, size, archFrom = 0.3 }: LotusProps) {
   return (
     <View style={{ width: size, height: (size * H) / W }} {...HIDDEN} pointerEvents="none">
       <svg className="lotus-part" viewBox={BOX} style={over}>
+        {track ? <path d={ARC} fill="none" stroke={colors.sage} strokeOpacity={TRACK} strokeWidth={ARC_WIDTH} /> : null}
         <path d={ARC} pathLength={1} fill="none" stroke={colors.sage} strokeWidth={ARC_WIDTH} strokeDasharray="1.01 1.01" strokeDashoffset={1.01 * (1 - partOf(now, archFrom, 0.95))} />
       </svg>
       <svg className="lotus-part" viewBox={BOX} style={{ ...over, transformOrigin: around(CROSS_BASE), opacity: cross, transform: `scale(${0.5 + 0.5 * cross})` }}>

@@ -833,6 +833,8 @@ export type AdminStats = {
   active_bookings: number;
   completed_bookings: number;
   open_reports: number;
+  /** Since migration 10. */
+  doctors_to_review?: number;
 };
 
 /** A reason picked from a list in the reader's language. What was added to it stays as it was typed. */
@@ -864,6 +866,7 @@ export const NOTIFICATION_ICONS: Record<string, IconName> = {
   care_log: 'document-text-outline',
   location: 'navigate-outline',
   review: 'flag-outline',
+  doctor: 'medkit-outline',
 };
 
 export const HELPLINES = [

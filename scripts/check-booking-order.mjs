@@ -1,7 +1,7 @@
 // Checks the booking order used by the Home and Bookings previews.
 // Run: node --experimental-strip-types scripts/check-booking-order.mjs
 import assert from 'node:assert/strict';
-import { carersToBookAgain, nextOfEachPlan, orderActiveBookings, pastBookings, visitsWithoutCarer } from '../src/lib/order.ts';
+import { carersToBookAgain, nextOfEachPlan, orderActiveBookings, pastBookings, pastWithDoctorVisits, visitsWithoutCarer, withDoctorVisits } from '../src/lib/order.ts';
 
 const now = Date.parse('2026-12-13T10:00:00+05:30');
 const at = (h) => new Date(now + h * 3600e3).toISOString();
@@ -55,5 +55,13 @@ const lost = [
   left('skip-2', 201, { plan_id: 'p3', repeat_weekdays: [2] }),
 ];
 assert.deepEqual(visitsWithoutCarer(lost, now).map((x) => x.id), ['soon', 'stopped-1', 'skip-1', 'later', 'skip-2']);
+
+// Numbers at a doctor among the care visits.
+const line = (id, startHours) => ({ id, queue: { starts_at: at(startHours) } });
+const idOf = (x) => (x.kind === 'booking' ? x.b.id : x.v.id);
+const care = orderActiveBookings([b('here now', 'in_progress', -2, 'family'), b('tomorrow', 'confirmed', 24, 'family'), b('in an hour', 'confirmed', 1, 'family'), b('overdue', 'confirmed', -20, 'family'), b('older', 'confirmed', -40, 'family')], 'family', now);
+assert.deepEqual(withDoctorVisits(care, [line('line is moving', -1), line('clinic tonight', 8)], now).map(idOf), ['here now', 'line is moving', 'in an hour', 'clinic tonight', 'tomorrow', 'overdue', 'older']);
+assert.deepEqual(withDoctorVisits(care, [], now).map(idOf), care.map((x) => x.id), 'without doctors nothing changes');
+assert.deepEqual(pastWithDoctorVisits([b('last week', 'completed', -170, 'family')], [line('yesterday', -24), line('last month', -700)]).map(idOf), ['yesterday', 'last week', 'last month']);
 
 console.log('booking order: all checks passed');

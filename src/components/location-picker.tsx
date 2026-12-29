@@ -85,38 +85,65 @@ export function DistrictList({
 }
 
 /** Whose place it is: that decides what we say about who sees it, and whether a pin helps. */
-type Kind = 'home' | 'hospital' | 'carer';
+type Kind = 'home' | 'hospital' | 'carer' | 'clinic';
 
-const HELP: Record<Kind, { ask: string; askMap: string; gps: string; pin: string }> = {
+const HELP: Record<Kind, { ask: string; gps: string }> = {
   home: {
     ask: 'Pick your district, or share your location for closer matches.',
-    askMap: 'Share your location, tap your home on the map, or pick a district.',
     gps: 'Carers see only the distance, never the exact spot.',
-    pin: 'Carers see only the distance. The carer you choose sees the pin, to find your home.',
   },
   hospital: {
     ask: 'Pick the district the hospital is in, or share your location if you are there now.',
-    askMap: '',
     gps: 'Carers see only the distance, never the exact spot.',
-    pin: '',
   },
   carer: {
     ask: 'Pick your district, or share your location for closer matches.',
-    askMap: '',
     gps: 'Families see your district and how far away you are, never the exact spot.',
-    pin: '',
+  },
+  clinic: {
+    ask: 'Pick the district, or share your location if you are at the clinic now.',
+    gps: 'Families get directions to this spot.',
+  },
+};
+
+/** What a place with a pin says around its map (browsers only for now). */
+const PIN: Partial<Record<Kind, { icon: 'home-outline' | 'business-outline'; ask: string; done: string; pinned: (d: string) => string; rough: (d: string) => string; refused: string; lost: string; outside: string; map: string; move: string; tap: string }>> = {
+  home: {
+    icon: 'home-outline',
+    ask: 'Share your location, tap your home on the map, or pick a district.',
+    done: 'Carers see only the distance. The carer you choose sees the pin, to find your home.',
+    pinned: (d) => `Home pinned in ${d}`,
+    rough: (d) => `Using the centre of ${d} district. Tap your home on the map so the carer you choose can find it.`,
+    refused: 'Location permission was not given. Tap your home on the map, or pick your district.',
+    lost: 'We could not find your location. Try again, or tap your home on the map.',
+    outside: 'That spot is outside Sri Lanka. Tap the home on the map.',
+    map: 'Map for pinning the home',
+    move: 'Drag the pin, or tap the map, to put it on your front gate.',
+    tap: 'Tap your home on the map. Zoom in with the + button or two fingers.',
+  },
+  clinic: {
+    icon: 'business-outline',
+    ask: 'Share your location if you are at the clinic now, tap the clinic on the map, or pick a district.',
+    done: 'Families get directions to this spot.',
+    pinned: (d) => `Clinic pinned in ${d}`,
+    rough: (d) => `Using the centre of ${d} district. Tap the clinic on the map so people can find it.`,
+    refused: 'Location permission was not given. Tap the clinic on the map, or pick the district.',
+    lost: 'We could not find your location. Try again, or tap the clinic on the map.',
+    outside: 'That spot is outside Sri Lanka. Tap the clinic on the map.',
+    map: 'Map for pinning the clinic',
+    move: 'Drag the pin, or tap the map, to put it on the entrance.',
+    tap: 'Tap the clinic on the map. Zoom in with the + button or two fingers.',
   },
 };
 
 /**
- * Share GPS, or pick a district to use its main town. For a home (web only for now),
- * the family can also tap or drag a pin to their gate, so the carer they choose gets
- * directions to it.
+ * Share GPS, or pick a district to use its main town. For a home or a clinic (web only for now)
+ * a pin can also be put on the map, so the carer they choose, or the patients, get directions to it.
  */
 export function LocationPicker({ value, onChange, label, error, kind }: { value: Place; onChange: (p: Place) => void; label: string; error?: string | null; kind: Kind }) {
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
-  const withMap = kind === 'home' && MAP_AVAILABLE;
+  const map = MAP_AVAILABLE ? PIN[kind] : undefined;
   const help = HELP[kind];
   const exact = !!(value.fromGps || value.pinned) && value.lat != null && value.lng != null;
 
@@ -125,9 +152,9 @@ export function LocationPicker({ value, onChange, label, error, kind }: { value:
     setBusy(true);
     try {
       const perm = await Location.requestForegroundPermissionsAsync();
-      if (!perm.granted) return setErr(withMap ? 'Location permission was not given. Tap your home on the map, or pick your district.' : 'Location permission was not given. Pick your district instead.');
+      if (!perm.granted) return setErr(map?.refused ?? 'Location permission was not given. Pick your district instead.');
       const fix = await currentPosition(15000);
-      if (!fix) return setErr(withMap ? 'We could not find your location. Try again, or tap your home on the map.' : 'We could not find your location. Try again, or pick your district.');
+      if (!fix) return setErr(map?.lost ?? 'We could not find your location. Try again, or pick your district.');
       const { latitude: lat, longitude: lng } = fix;
       if (!inSriLanka(lat, lng)) return setErr('You seem to be outside Sri Lanka. Pick the district where care is needed instead.');
       // Nearest district capital, so the district is filled in for the user.
@@ -143,35 +170,35 @@ export function LocationPicker({ value, onChange, label, error, kind }: { value:
   return (
     <View style={{ gap: 10 }}>
       <T v="label">{label}</T>
-      {exact && withMap ? (
-        <Banner tone="ok" icon="home-outline" title={value.pinned ? `Home pinned in ${value.district}` : `Using your location in ${value.district}`} body={help.pin} />
+      {exact && map ? (
+        <Banner tone="ok" icon={map.icon} title={value.pinned ? map.pinned(value.district) : `Using your location in ${value.district}`} body={map.done} />
       ) : exact ? (
         <Banner tone="ok" icon="navigate-outline" title={`Using your location in ${value.district}`} body={help.gps} />
       ) : value.district ? (
-        <T v="small">{withMap ? `Using the centre of ${value.district} district. Tap your home on the map so the carer you choose can find it.` : `Using the centre of ${value.district} district to work out distances.`}</T>
+        <T v="small">{map ? map.rough(value.district) : `Using the centre of ${value.district} district to work out distances.`}</T>
       ) : (
-        <T v="small">{withMap ? help.askMap : help.ask}</T>
+        <T v="small">{map ? map.ask : help.ask}</T>
       )}
       <Button title={value.fromGps ? 'Refresh my location' : 'Use my current location'} icon="navigate-outline" kind="secondary" size="md" onPress={useGps} loading={busy} />
       <ErrorText text={err} />
-      {withMap ? (
+      {map ? (
         <View style={{ gap: 6 }}>
           <PinMap
-            label="Map for pinning the home"
+            label={map.map}
             center={district ?? SRI_LANKA}
             zoom={district ? 11 : 7}
             pin={exact ? { lat: value.lat!, lng: value.lng! } : null}
             onPinChange={(p) => {
-              if (!inSriLanka(p.lat, p.lng)) return setErr('That spot is outside Sri Lanka. Tap the home on the map.');
+              if (!inSriLanka(p.lat, p.lng)) return setErr(map.outside);
               onChange({ district: districtFor(p.lat, p.lng, value.district), lat: p.lat, lng: p.lng, pinned: true });
               setErr(null);
             }}
             height={280}
           />
-          <T v="caption">{exact ? 'Drag the pin, or tap the map, to put it on your front gate.' : 'Tap your home on the map. Zoom in with the + button or two fingers.'}</T>
+          <T v="caption">{exact ? map.move : map.tap}</T>
         </View>
       ) : null}
-      {withMap ? <T v="label">Or pick your district</T> : null}
+      {map ? <T v="label">{kind === 'home' ? 'Or pick your district' : 'Or pick the district'}</T> : null}
       <DistrictList
         value={exact ? null : value.district || null}
         onChange={(name) => {

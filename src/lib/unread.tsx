@@ -8,7 +8,7 @@ import { supabase } from './supabase';
 type Unread = {
   alerts: number;
   messages: number;
-  /** For reviewers: carers waiting for a decision, new documents of approved carers, and open reports. */
+  /** For reviewers: carers and doctors waiting for a decision, new documents of approved carers, and open reports. */
   reviews: number;
   setReviews: (n: number) => void;
   refresh: () => void;
@@ -16,7 +16,7 @@ type Unread = {
 
 const UnreadContext = createContext<Unread>({ alerts: 0, messages: 0, reviews: 0, setReviews: () => {}, refresh: () => {} });
 
-export const waitingReviews = (s: AdminStats, added: number) => s.to_review + s.open_reports + added;
+export const waitingReviews = (s: AdminStats, added: number) => s.to_review + s.open_reports + (s.doctors_to_review ?? 0) + added;
 
 /** How many approved carers sent a document that nobody has looked at yet. */
 const withNewDocuments = (rows: { provider_id: string; provider: { status: string } | null }[]) => new Set(rows.filter((x) => x.provider?.status === 'approved').map((x) => x.provider_id)).size;

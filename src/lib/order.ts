@@ -36,6 +36,26 @@ export function nextOfEachPlan<B extends Active & Pick<MyBooking, 'plan_id'>>(li
   });
 }
 
+type Line = { queue: { starts_at: string } };
+type Entry<B, V> = { kind: 'booking'; b: B } | { kind: 'visit'; v: V };
+const timeOf = <B extends Active, V extends Line>(x: Entry<B, V>) => new Date(x.kind === 'booking' ? x.b.start_at : x.v.queue.starts_at).getTime();
+const entries = <B, V>(care: B[], doctor: V[]): Entry<B, V>[] => [...care.map((b) => ({ kind: 'booking' as const, b })), ...doctor.map((v) => ({ kind: 'visit' as const, v }))];
+
+/**
+ * Care visits and numbers at a doctor in one list: a carer who is there now first, then everything by its
+ * start (a line that is moving started before now, so it is on top), then care visits whose start has passed.
+ */
+export function withDoctorVisits<B extends Active, V extends Line>(care: B[], doctor: V[], now: number = Date.now()): Entry<B, V>[] {
+  const rank = (x: Entry<B, V>) => (x.kind === 'visit' ? 1 : x.b.status === 'in_progress' ? 0 : new Date(x.b.start_at).getTime() >= now ? 1 : 2);
+  return entries(care, doctor)
+    .map((x, i) => ({ x, i, r: rank(x), t: timeOf(x) }))
+    .sort((a, b) => a.r - b.r || (a.r === 1 ? a.t - b.t : 0) || a.i - b.i)
+    .map((e) => e.x);
+}
+
+/** The same for what is over, the latest on top. */
+export const pastWithDoctorVisits = <B extends Active, V extends Line>(care: B[], doctor: V[]): Entry<B, V>[] => entries(care, doctor).sort((a, b) => timeOf(b) - timeOf(a));
+
 type Known = Active & Pick<MyBooking, 'id' | 'other_id'>;
 
 /** The latest finished visit with each carer who isn't booked at the moment, to book again from. */

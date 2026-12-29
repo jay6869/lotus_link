@@ -5,6 +5,7 @@
 // It also plays the "other side": carers answer your requests, families reply in chat.
 
 import { CONTACT_MESSAGE, hasContactDetails } from './contact';
+import { carerDemoVisit, doctorDemo, doctorTables } from './demo-doctors';
 
 type Row = Record<string, any>;
 type Result = { data: any; error: { message: string } | null };
@@ -291,6 +292,7 @@ const tables: Record<string, Row[]> = {
   favourites,
   visit_locations: visitLocations,
   push_tokens: pushTokens,
+  ...doctorTables,
 };
 
 const ID_PREFIX: Record<string, string> = {
@@ -1044,6 +1046,7 @@ const rpcs: Record<string, (args: Row) => Result> = {
       active_bookings: bookings.filter((b) => ['confirmed', 'in_progress'].includes(b.status)).length,
       completed_bookings: bookings.filter((b) => b.status === 'completed').length,
       open_reports: reports.filter((r) => !r.resolved).length,
+      doctors_to_review: doctorTables.doctors.filter((d) => d.status === 'submitted').length,
     });
   },
 
@@ -1117,6 +1120,12 @@ function choose(rr: Row, r: Row): Row {
   emit('bookings', 'INSERT', b);
   return b;
 }
+
+// The doctor side keeps its own sample data and calls.
+Object.assign(
+  rpcs,
+  doctorDemo({ ME, isReviewer: () => !!profileOf(ME)?.is_admin, firstName, profileOf, requests: careRequests, responses, bookings, notify, changed: () => changeListeners.forEach((fn) => fn()) })
+);
 
 // --- Query builder (the subset of supabase-js the app uses) --------------------
 
@@ -1337,6 +1346,12 @@ function seedCarer() {
     booking({ id: 'bk-me-upcoming', request_id: upcoming.id, seeker_id: 's-nazeer', provider_id: ME, agreed_rate: 4000, agreed_unit: 'day', status: 'confirmed', created_at: hours(-24) }),
     booking({ id: 'bk-me-done', request_id: past.id, seeker_id: 's-dilani', provider_id: ME, agreed_rate: 3500, agreed_unit: 'day', status: 'completed', started_at: hours(-96), completed_at: hours(-50), family_confirmed_at: hours(-49), created_at: hours(-117) })
   );
+  // Someone to go along to a doctor in half an hour.
+  const clinic = request({ id: 'req-for-me-doctor', seeker_id: 's-dilani', provider_type: 'attendant', services: ['clinic_escort'], patient_label: 'Thaththa', patient_age: 70, patient_gender: 'male', mobility: 'needs_help', district: 'Colombo', lat: 6.8868, lng: 79.8937, address_line: '7 Park Lane, Colombo 5', start_at: hours(1), hours_per_day: 4, budget_amount: 600, budget_unit: 'hour', status: 'filled', created_at: hours(-20) });
+  careRequests.push(clinic);
+  responses.push({ id: newId('resp'), request_id: clinic.id, provider_id: ME, message: '', proposed_rate: 600, status: 'chosen', created_at: hours(-19) });
+  bookings.push(booking({ id: 'bk-me-doctor', request_id: clinic.id, seeker_id: 's-dilani', provider_id: ME, agreed_rate: 600, agreed_unit: 'hour', status: 'confirmed', created_at: hours(-18) }));
+  carerDemoVisit(clinic.id, 's-dilani', hours(0.5));
   reviews.push({ ...review(ME, 's-dilani', 5, 'Took great care of Thaththa both nights.', -48), booking_id: 'bk-me-done' });
   messages.push({ id: newId('msg'), booking_id: 'bk-me-upcoming', sender_id: 's-nazeer', body: 'The gate code is 1234. Umma is usually awake by 7.', read_at: null, created_at: hours(-1) });
   notifications.push(

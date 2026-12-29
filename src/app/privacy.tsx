@@ -22,6 +22,10 @@ const POINTS: { title: string; body: string }[] = [
     body: 'A carer can choose to share where they are during a booked visit, while Lotus Link is open on their phone. Only the family on that booking can see it. We keep only the latest position and delete it when the visit ends. Nobody is tracked in the background.',
   },
   {
+    title: 'Doctor visits',
+    body: 'The clinic you choose sees the name, age and what the visit is about. A carer who goes along sees the name, the number and your questions, until a day after the visit. What the doctor said is written down only if the patient agrees, and only the family and that carer can read it. Other patients see only how many people are before them.',
+  },
+  {
     title: 'Alerts and sign-in codes',
     body: 'Alerts on your lock screen say what changed, such as a new offer or a booking update. Chat messages, care notes and reports are never shown in the alert itself. If you sign in with your mobile number, we send a one-time code by SMS.',
   },

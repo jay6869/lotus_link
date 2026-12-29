@@ -32,4 +32,7 @@ export function partOf(open: number, from: number, to: number) {
   return Math.min(1, Math.max(0, (open - from) / (to - from)));
 }
 
-export type LotusProps = { open: number; size: number; /** When the arch starts to draw itself. */ archFrom?: number };
+/** How strong the arch behind the arch is. */
+export const TRACK = 0.2;
+
+export type LotusProps = { open: number; size: number; /** When the arch starts to draw itself. */ archFrom?: number; /** The whole arch faintly behind it, so a half-drawn one reads as how far it is. */ track?: boolean };
