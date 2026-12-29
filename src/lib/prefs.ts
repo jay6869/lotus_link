@@ -33,7 +33,7 @@ export function markSignedInBefore() {
   try {
     globalThis.localStorage?.setItem(KNOWN_KEY, '1');
   } catch {
-    // Not important if it fails: "Apply as a carer" offers a new account first.
+    // Not important if it fails: the homepage's buttons offer a new account first.
   }
 }
 

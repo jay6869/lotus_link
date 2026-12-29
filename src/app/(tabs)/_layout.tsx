@@ -55,9 +55,12 @@ export default function TabsLayout() {
   if (loading || !session || !profile) return <Loading />;
   const carer = profile.mode === 'carer';
   const reviewer = profile.mode === 'reviewer';
+  // Not for this account: a link to one of these leads Home.
+  const closed = reviewer ? ['carers', 'doctors', 'work', 'bookings'] : carer ? ['carers', 'doctors'] : ['work'];
   // A phone has room for one list to search: the one of the side chosen on Home. The sidebar shows both.
+  // A link opens the other one too, and this bar follows (showSide in both lists).
   const other = !doctors ? ['doctors'] : sidebar ? [] : [side === 'doctors' ? 'carers' : 'doctors'];
-  const hidden = reviewer ? ['carers', 'doctors', 'work', 'bookings'] : carer ? ['carers', 'doctors'] : ['work', ...other];
+  const hidden = [...closed, ...other];
   // A reviewer's own chats belong to the family or carer side.
   const inbox = reviewer ? alerts : alerts + messages;
 
@@ -94,10 +97,10 @@ export default function TabsLayout() {
                   : { title: tr('Home'), tabBarIcon: icon('home', 'home-outline'), tabBarBadge: undefined, tabBarAccessibilityLabel: tr('Home') }
               }
             />
-            <Tabs.Screen name="carers" options={{ title: tr('Carers'), tabBarIcon: icon('people', 'people-outline'), href: hidden.includes('carers') ? null : undefined }} />
-            <Tabs.Screen name="doctors" options={{ title: tr('Doctors'), tabBarIcon: icon('medkit', 'medkit-outline'), href: hidden.includes('doctors') ? null : undefined }} />
-            <Tabs.Screen name="work" options={{ title: tr('Jobs'), tabBarIcon: icon('briefcase', 'briefcase-outline'), href: hidden.includes('work') ? null : undefined }} />
-            <Tabs.Screen name="bookings" options={{ title: tr('Bookings'), tabBarIcon: icon('calendar', 'calendar-outline'), href: hidden.includes('bookings') ? null : undefined }} />
+            <Tabs.Screen name="carers" options={{ title: tr('Carers'), tabBarIcon: icon('people', 'people-outline'), href: closed.includes('carers') ? null : undefined }} />
+            <Tabs.Screen name="doctors" options={{ title: tr('Doctors'), tabBarIcon: icon('medkit', 'medkit-outline'), href: closed.includes('doctors') ? null : undefined }} />
+            <Tabs.Screen name="work" options={{ title: tr('Jobs'), tabBarIcon: icon('briefcase', 'briefcase-outline'), href: closed.includes('work') ? null : undefined }} />
+            <Tabs.Screen name="bookings" options={{ title: tr('Bookings'), tabBarIcon: icon('calendar', 'calendar-outline'), href: closed.includes('bookings') ? null : undefined }} />
             <Tabs.Screen
               name="inbox"
               options={{

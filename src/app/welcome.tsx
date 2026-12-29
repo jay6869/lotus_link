@@ -17,13 +17,18 @@ import { colors, maxContentWidth } from '@/theme';
 const SLIDES: { title: string; body: string; open: number }[] = [
   {
     title: 'Care for the people you love',
-    body: 'Find verified care workers, patient attendants and helpers near you, in Sinhala, Tamil or English.',
+    body: 'Find checked care workers and doctors near you, in Sinhala, Tamil or English.',
     open: 0.5,
   },
   {
     title: 'Post once, carers come to you',
     body: 'Tell us who needs care and when. Carers nearby get an alert and say if they can help. You choose.',
-    open: 0.74,
+    open: 0.66,
+  },
+  {
+    title: 'Take a number, wait at home',
+    body: 'See when to leave for the doctor. A checked carer can go along and ask your questions.',
+    open: 0.83,
   },
   {
     title: 'Checked, rated and in touch',

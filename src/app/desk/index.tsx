@@ -2,11 +2,12 @@ import { router } from 'expo-router';
 import { useState } from 'react';
 import { View } from 'react-native';
 
+import { DoctorsSoon } from '@/components/doctors-soon';
 import { Banner, Button, Card, EmptyState, ErrorState, Group, ListRow, Loading, notify, Screen, Section, T } from '@/components/ui';
 import { useAuth } from '@/lib/auth';
 import { formatLkr, placeText, plural, whenText } from '@/lib/care';
 import { openSampleDesk } from '@/lib/demo-doctors';
-import { myDesk, specialtyLabel, type Desk } from '@/lib/doctors';
+import { myDesk, specialtyLabel, useDoctors, useDoctorsSoon, type Desk } from '@/lib/doctors';
 import { useData } from '@/lib/hooks';
 import { tr, trf } from '@/lib/i18n';
 import { isDemo } from '@/lib/supabase';
@@ -14,8 +15,11 @@ import { isDemo } from '@/lib/supabase';
 /** "For doctors": apply once, list the clinics, add the days, and run each evening's line from here. */
 export default function MyClinic() {
   const { profile } = useAuth();
-  const { data, error, reload, refreshing, refresh } = useData<Desk>(myDesk, [], { live: profile?.id ?? null, wait: !profile });
+  const known = useDoctors() !== undefined;
+  const soon = useDoctorsSoon();
+  const { data, error, reload, refreshing, refresh } = useData<Desk>(myDesk, [], { live: profile?.id ?? null, wait: !profile || !known || soon });
 
+  if (soon) return <DoctorsSoon clinic />;
   if (!data) return error ? <ErrorState message={error} onRetry={reload} /> : <Loading />;
   if (!data.doctor) return <Welcome onSample={reload} />;
 

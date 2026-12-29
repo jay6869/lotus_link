@@ -4,10 +4,11 @@ import { View } from 'react-native';
 
 import { TabHeader } from '@/components/care-cards';
 import { DoctorRow } from '@/components/doctor-cards';
+import { DoctorsSoon } from '@/components/doctors-soon';
 import { DistrictList } from '@/components/location-picker';
 import { SearchBox } from '@/components/search-box';
 import { Banner, Button, Chips, EmptyState, ErrorState, Group, Loading, Row, ScreenList, Sheet, T } from '@/components/ui';
-import { searchDoctors, SPECIALTIES, useDoctors, type Doctor, type Specialty } from '@/lib/doctors';
+import { searchDoctors, SPECIALTIES, useDoctors, useDoctorsSoon, type Doctor, type Specialty } from '@/lib/doctors';
 import { showSide } from '@/lib/home-side';
 import { useData } from '@/lib/hooks';
 import { isDemo } from '@/lib/supabase';
@@ -15,6 +16,7 @@ import { isDemo } from '@/lib/supabase';
 /** Doctors with their own clinics who give out numbers here. The doctors' side of the second tab. */
 export default function Doctors() {
   const ready = useDoctors();
+  const soon = useDoctorsSoon();
   // The kind of doctor is part of the address, so Home can open this list on one of them.
   const { kind } = useLocalSearchParams<{ kind?: string }>();
   const picked: Specialty | 'all' = SPECIALTIES.find((x) => x.value === kind)?.value ?? 'all';
@@ -41,7 +43,8 @@ export default function Doctors() {
     { wait: !ready }
   );
 
-  // The database has no doctors yet (migration 10).
+  // The database has no doctors yet (migration 10), or nobody could ask.
+  if (soon) return <DoctorsSoon />;
   if (ready === false) return <Redirect href="/" />;
   if (!data) return error ? <ErrorState message={error} onRetry={reload} /> : <Loading label="Loading doctors" />;
 

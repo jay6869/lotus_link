@@ -5,8 +5,8 @@ import { useEffect, useRef, useState } from 'react';
 import { Platform, View } from 'react-native';
 
 import { LanguageSwitch } from '@/components/language';
-import { Banner, Button, Card, ChoiceCard, ErrorText, Field, Row, Screen, Segmented, T, TextLink, type InputRef } from '@/components/ui';
-import { comesToApply, goInside, openLater, setSigningIn } from '@/lib/after-sign-in';
+import { Banner, Button, Card, ChoiceCard, ErrorText, Field, Row, Screen, Segmented, T, TextLink, type IconName, type InputRef } from '@/components/ui';
+import { comesToJoin, goInside, openLater, setSigningIn, type Joining } from '@/lib/after-sign-in';
 import { useAuth, type Mode } from '@/lib/auth';
 import { nameProblem, tidyName } from '@/lib/care';
 import { demoSignIn } from '@/lib/demo';
@@ -23,20 +23,27 @@ import { colors } from '@/theme';
  */
 const PHONE_SIGNIN = isDemo || process.env.EXPO_PUBLIC_PHONE_SIGNIN === 'on';
 
+/** What a new account is for. A carer and a doctor go on to their own form. */
+const GOALS: { value: Joining; icon: IconName; title: string; body: string; next?: string }[] = [
+  { value: 'family', icon: 'heart-outline', title: 'Find care or a doctor', body: 'For a parent, a patient or my home' },
+  { value: 'carer', icon: 'medkit-outline', title: 'Work as a carer', body: 'Care worker, attendant or helper', next: '/provider/apply' },
+  { value: 'doctor', icon: 'business-outline', title: 'Run my clinic', body: 'For doctors in the SLMC register', next: '/desk' },
+];
+
 const isEmail = (v: string) => /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(v);
 
 export default function SignIn() {
   const { setMode: setAppMode } = useAuth();
-  // Someone new, from "Get started" or the homepage's "Apply as a carer", starts with a new account.
+  // Someone new, from "Get started" or one of the homepage's buttons, starts with a new account.
   const { new: getStarted } = useLocalSearchParams<{ new?: string }>();
-  const [newCarer] = useState(comesToApply);
-  const [mode, setMode] = useState<'sign_in' | 'sign_up'>(newCarer || getStarted ? 'sign_up' : 'sign_in');
+  const [joining] = useState(comesToJoin);
+  const [mode, setMode] = useState<'sign_in' | 'sign_up'>(joining || getStarted ? 'sign_up' : 'sign_in');
   const [method, setMethod] = useState<'email' | 'phone'>('email');
   const [codeSentTo, setCodeSentTo] = useState<string | null>(null);
   const [code, setCode] = useState('');
   const [canResend, setCanResend] = useState(false);
   const [sentCount, setSentCount] = useState(0);
-  const [goal, setGoal] = useState<'family' | 'carer'>(newCarer ? 'carer' : 'family');
+  const [goal, setGoal] = useState<Joining>(joining ?? 'family');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [show, setShow] = useState(false);
@@ -120,10 +127,9 @@ export default function SignIn() {
   }, [codeSentTo, sentCount]);
 
   async function afterSignIn(isNew: boolean, uid: string) {
-    if (isNew && goal === 'carer') {
-      await setAppMode('carer');
-      openLater('/provider/apply');
-    }
+    if (isNew && goal === 'carer') await setAppMode('carer');
+    const next = isNew && GOALS.find((g) => g.value === goal)?.next;
+    if (next) openLater(next);
     goInside(uid);
   }
 
@@ -195,7 +201,7 @@ export default function SignIn() {
           <T v="display" accessibilityLabel="Lotus Link">
             Lotus Link
           </T>
-          <T v="small">Trusted care workers, patient attendants and helpers, near you.</T>
+          <T v="small">Checked care workers and doctors, near you.</T>
         </View>
       </Row>
       <LanguageSwitch />
@@ -256,8 +262,9 @@ export default function SignIn() {
         <>
           <View style={{ gap: 10 }} accessibilityRole="radiogroup" accessibilityLabel="I want to">
             <T v="label">I want to</T>
-            <ChoiceCard icon="heart-outline" title="Find care" body="For a parent, a patient or my home" selected={goal === 'family'} onPress={() => setGoal('family')} />
-            <ChoiceCard icon="medkit-outline" title="Work as a carer" body="Care worker, attendant or helper" selected={goal === 'carer'} onPress={() => setGoal('carer')} />
+            {GOALS.map((g) => (
+              <ChoiceCard key={g.value} icon={g.icon} title={g.title} body={g.body} selected={goal === g.value} onPress={() => setGoal(g.value)} />
+            ))}
           </View>
           <Field
             ref={nameBox}

@@ -170,6 +170,7 @@ const subscribe = (l: () => void) => {
   };
 };
 const snapshot = () => ready;
+const notYet = () => settled && ready === false;
 
 /** Whether the app has a doctor side. undefined: not known yet, on the very first start. */
 export function useDoctors(): boolean | undefined {
@@ -177,6 +178,12 @@ export function useDoctors(): boolean | undefined {
     check();
   });
   return useSyncExternalStore(subscribe, snapshot, snapshot);
+}
+
+/** True when the database surely has no doctor side yet, not just when nobody could ask. */
+export function useDoctorsSoon(): boolean {
+  useDoctors();
+  return useSyncExternalStore(subscribe, notYet, notYet);
 }
 
 // ---------------------------------------------------------------------------

@@ -44,6 +44,7 @@ export function TabBar({ state, descriptors, emitter, navigateToTab, hidden }: B
   const keyboard = useKeyboardShown();
   const [inner, setInner] = useState(0);
   const routes = state.routes.filter((r) => !hidden.includes(r.name) && descriptors[r.key]?.options.title);
+  // -1: the page that is open has no tab here.
   const at = routes.findIndex((r) => r.key === state.routes[state.index].key);
 
   const items = routes.map((route) => {
@@ -100,7 +101,7 @@ export function TabBar({ state, descriptors, emitter, navigateToTab, hidden }: B
             <Text style={[fonts.wordmark, { fontSize: 24, lineHeight: 30, color: colors.primary }]}>Lotus Link</Text>
           </View>
           <View accessibilityRole="tablist" accessibilityLabel={tr('Main menu')}>
-            <Glide pointerEvents="none" y={at * SIDE_ITEM} style={[styles.thumb, styles.sideThumb]} />
+            {at < 0 ? null : <Glide pointerEvents="none" y={at * SIDE_ITEM} style={[styles.thumb, styles.sideThumb]} />}
             {items}
           </View>
         </Glass>
@@ -116,7 +117,7 @@ export function TabBar({ state, descriptors, emitter, navigateToTab, hidden }: B
       <View testID="tab-bar" style={[styles.around, { paddingBottom: bottom }]}>
         <Glass radius={height / 2} style={[styles.bar, { height }]}>
           <View style={{ flex: 1, flexDirection: 'row' }} accessibilityRole="tablist" onLayout={(e) => setInner(e.nativeEvent.layout.width)}>
-            <Thumb index={at} count={routes.length} width={inner} style={[styles.thumb, { borderRadius: height / 2 - PAD }]} />
+            {at < 0 ? null : <Thumb index={at} count={routes.length} width={inner} style={[styles.thumb, { borderRadius: height / 2 - PAD }]} />}
             {items}
           </View>
         </Glass>
