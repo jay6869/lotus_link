@@ -3,10 +3,10 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Lotus Link: checked carers, close to home</title>
-<meta name="description" content="Find checked care workers, patient attendants and helpers near you in Sri Lanka. In Sinhala, Tamil and English.">
-<meta property="og:title" content="Lotus Link: checked carers, close to home">
-<meta property="og:description" content="Find checked care workers, patient attendants and helpers near you in Sri Lanka. In Sinhala, Tamil and English.">
+<title>Lotus Link: checked carers and doctors, close to home</title>
+<meta name="description" content="Find checked care workers, patient attendants and helpers near you in Sri Lanka, or take a number to see a doctor and wait at home. In Sinhala, Tamil and English.">
+<meta property="og:title" content="Lotus Link: checked carers and doctors, close to home">
+<meta property="og:description" content="Find checked care workers, patient attendants and helpers near you in Sri Lanka, or take a number to see a doctor and wait at home. In Sinhala, Tamil and English.">
 <meta property="og:type" content="website">
 <meta property="og:image" content="https://lotuslink-murex.vercel.app/assets/share.jpg">
 <meta name="theme-color" content="#F3EBE1">
@@ -87,8 +87,8 @@
   <section class="hero" id="top" data-shot="0">
     <div class="pin">
       <h1><span class="line"><span data-t="hero.1">Care,</span></span> <span class="line"><span data-t="hero.2">close to home.</span></span></h1>
-      <p class="lead" data-t="hero.lead">Checked carers for the people who raised you.</p>
-      <p class="acts"><a class="btn" href="/app/" data-app-path="/" data-t="hero.find">Find a carer</a></p>
+      <p class="lead" data-t="hero.lead">Checked carers and doctors for the people who raised you.</p>
+      <p class="acts two"><a class="btn" href="/app/" data-app-path="/" data-t="hero.find">Find a carer</a> <a class="btn glass" href="/app/doctors" data-app-path="/doctors" data-t="hero.doctor">Find a doctor</a></p>
       <a class="cue" href="#ask"><span data-t="hero.cue">Scroll to open</span></a>
     </div>
   </section>
@@ -154,19 +154,39 @@
     </div>
   </section>
 
-  <section class="checks" id="checks" data-shot="5">
+  <!-- The doctor's line. The flower has closed again and opens while the numbers go by (main.js, line). -->
+  <section class="step" id="doctor" data-shot="5" data-turn="home">
+    <div class="pin">
+      <div class="say">
+        <h2><span class="line"><span data-t="doc.h">Wait less.</span></span></h2>
+        <p data-t="doc.p">Take a number to see a doctor. We tell you when to leave home.</p>
+      </div>
+      <figure class="card glass">
+        <p class="tag" data-t="sample">Sample</p>
+        <div class="numbers">
+          <p><b>14</b><span data-t="doc.c1">Aachchi’s number</span></p>
+          <p><b class="inside">9</b><span data-t="doc.c2">Inside now</span></p>
+        </div>
+        <hr>
+        <p class="rate say-now"><span class="home" data-t="doc.c3">Leave home at 6:10&nbsp;PM</span><span class="leave" data-t="doc.c4">Leave home now</span><span class="now" data-t="doc.c5">It is your turn</span></p>
+        <p class="ok"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 10.5l4 4 8-9" /></svg><span data-t="doc.c6">Kumari goes along</span></p>
+      </figure>
+    </div>
+  </section>
+
+  <section class="checks" id="checks" data-shot="7">
     <div class="pin">
       <h2><span class="line"><span data-t="checks.h">Checked first. Always.</span></span></h2>
       <ul>
-        <li class="glass" data-t="checks.1">ID card and selfie, matched</li>
-        <li class="glass" data-t="checks.2">Grama Niladhari certificate</li>
-        <li class="glass" data-t="checks.3">Care or nursing qualification, for care workers</li>
-        <li class="glass" data-t="checks.4">Two references, called by our team</li>
+        <li class="glass" data-t="checks.1">Every carer’s ID card, selfie and Grama Niladhari certificate</li>
+        <li class="glass" data-t="checks.2">Two references for every carer, called by our team</li>
+        <li class="glass" data-t="checks.3">Every care worker’s qualification</li>
+        <li class="glass" data-t="checks.4">Every doctor’s SLMC number, in the register</li>
       </ul>
     </div>
   </section>
 
-  <section class="words" id="words" data-shot="6">
+  <section class="words" id="words" data-shot="8">
     <div class="pin">
       <h2 class="vh" data-t="words.h">Your language</h2>
       <div class="tongues" role="group" aria-labelledby="words-p">
@@ -178,15 +198,15 @@
     </div>
   </section>
 
-  <section class="carers" id="carers" data-shot="7">
+  <section class="carers" id="carers" data-shot="9">
     <div class="pin">
       <h2><span class="line"><span data-t="work.h">Are you a carer?</span></span></h2>
       <p class="lead" data-t="work.p">Work near home. Families pay you directly, at the rate you set.</p>
-      <p class="acts"><a class="btn" href="/app/provider/apply" data-app-path="/provider/apply" data-t="carers.cta">Apply as a carer</a></p>
+      <p class="acts two"><a class="btn" href="/app/provider/apply" data-app-path="/provider/apply" data-t="carers.cta">Apply as a carer</a> <a class="btn glass" href="/app/desk" data-app-path="/desk" data-t="carers.doctor">I’m a doctor</a></p>
     </div>
   </section>
 
-  <section class="end" id="end" data-shot="8">
+  <section class="end" id="end" data-shot="10">
     <div class="pin">
       <svg class="mark big-mark" viewBox="0 0 512 456" aria-hidden="true" focusable="false">
         <path class="arch" pathLength="1" d="M91.87 439.64A239.67 245.01 0 1 1 420.13 439.64" />

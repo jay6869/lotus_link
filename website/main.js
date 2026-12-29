@@ -42,10 +42,15 @@
     parts.forEach((p) => seen.observe(p));
   }
 
-  /* ---- Where in the story the page is: 0 at the top, 1 at the first step, and so on. ---- */
+  /* ---- Where in the story the page is: 0 at the top, 1 at the first step, and so on. The doctor's part takes two steps,
+     one where it comes to rest and one where it moves on: the numbers go by in between. ---- */
+  const doctor = document.getElementById('doctor'), turn = parts.indexOf(doctor);
   let marks = [];
   function measure() {
-    marks = parts.map((p, i) => (i ? p.offsetTop + Math.max(0, p.offsetHeight - innerHeight) / 2 : 0));
+    marks = parts.flatMap((p, i) => {
+      const room = Math.max(0, p.offsetHeight - innerHeight);
+      return p === doctor ? [p.offsetTop + room * 0.08, p.offsetTop + room * 0.92] : i ? p.offsetTop + room / 2 : 0;
+    });
     const end = document.documentElement.scrollHeight - innerHeight;
     marks[marks.length - 1] = Math.min(marks[marks.length - 1], end);
   }
@@ -57,14 +62,29 @@
 
   const navMark = document.querySelector('.nav-mark');
   const bigMark = document.querySelector('.big-mark');
-  const last = parts.length - 1;
+  const last = parts.length; /* the doctor's part counts twice */
   let shown = -1;
   function draw(at) {
     if (Math.abs(at - shown) < 0.002) return;
     shown = at;
-    /* The small mark in the corner opens with the flower; the big one draws itself on the wall at the end. */
-    navMark.style.setProperty('--o', still.matches ? 1 : Math.min(1, 0.16 + at / 5));
+    line(Math.max(0, Math.min(1, at - turn)));
+    /* The small mark in the corner opens with the flower, and closes with it before the doctor's part; the big one draws itself on the wall at the end. */
+    const shut = Math.max(0, 1 - Math.abs(at - turn));
+    navMark.style.setProperty('--o', still.matches ? 1 : Math.min(1, 0.16 + at / 5) * (1 - 0.76 * shut * shut * (3 - 2 * shut)));
     bigMark.style.setProperty('--o', still.matches ? 1 : Math.max(0, Math.min(1, (at - (last - 0.42)) / 0.42)));
+  }
+
+  /* ---- The doctor's line: the numbers go by while the page moves, and the flower is open when it is Aachchi's turn. ---- */
+  const inside = doctor.querySelector('.inside'), MINE = 14, FIRST = 4;
+  let called = 0;
+  function line(k) {
+    const n = FIRST + Math.round(k * (MINE - FIRST));
+    if (n === called) return;
+    const moves = called && !still.matches && inside.animate;
+    if (moves) inside.animate([{ opacity: 0, transform: `translateY(${n > called ? 45 : -45}%)` }, { opacity: 1, transform: 'none' }], { duration: 320, easing: 'cubic-bezier(0.2, 0.75, 0.2, 1)' });
+    called = n;
+    inside.textContent = n;
+    doctor.dataset.turn = n >= MINE ? 'now' : n >= MINE - 4 ? 'leave' : 'home';
   }
 
   /* ---- The pond ---- */

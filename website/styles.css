@@ -51,7 +51,7 @@ ul { list-style: none; padding: 0; }
 }
 /* Slower phones: same panes, nothing blurred live (main.js adds this when frames run late). */
 .lite .glass { -webkit-backdrop-filter: none; backdrop-filter: none; background: rgba(252, 248, 242, 0.86); }
-@media (prefers-reduced-transparency: reduce) { .glass { -webkit-backdrop-filter: none; backdrop-filter: none; background: #fbf7f1; } }
+@media (prefers-reduced-transparency: reduce) { .glass, .btn.glass { -webkit-backdrop-filter: none; backdrop-filter: none; background: #fbf7f1; } }
 
 /* Top bar */
 .bar { position: fixed; z-index: 20; inset: 0 0 auto; display: flex; align-items: center; justify-content: space-between; padding: calc(16px + env(safe-area-inset-top)) var(--side) 0; pointer-events: none; }
@@ -122,8 +122,13 @@ ul { list-style: none; padding: 0; }
 
 /* Buttons */
 .btn { display: inline-flex; align-items: center; justify-content: center; min-height: 58px; padding: 0 32px; border-radius: 99px; background: var(--deep); color: #fff; font-weight: 600; text-align: center; text-decoration: none; box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.3), 0 14px 30px rgba(58, 72, 52, 0.28); transition: transform 0.4s var(--ease), background-color 0.25s, box-shadow 0.4s; }
+/* The second of two buttons: the same shape in glass, so the choice is between equals and the page keeps one dark spot. */
+.btn.glass { background: linear-gradient(160deg, rgba(255, 255, 255, 0.78), rgba(255, 252, 247, 0.56) 55%, rgba(255, 252, 247, 0.68)); color: #3a4834; }
+.lite .btn.glass { background: rgba(252, 248, 242, 0.9); }
+.acts { display: flex; flex-wrap: wrap; gap: 12px; }
 @media (hover: hover) {
-  .btn:hover { background: #3a4834; box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.3), 0 20px 40px rgba(58, 72, 52, 0.34); transform: translateY(-2px); }
+  .btn.glass:hover { background: rgba(255, 255, 255, 0.86); transform: translateY(-2px); }
+  .btn:not(.glass):hover { background: #3a4834; box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.3), 0 20px 40px rgba(58, 72, 52, 0.34); transform: translateY(-2px); }
   .pill:hover { background-color: rgba(255, 255, 255, 0.7); }
 }
 
@@ -163,6 +168,15 @@ h1 { font-size: calc(clamp(54px, 8.2vw, 148px) * var(--fit)); }
 .card .tag { font-size: 13px; }
 .card hr { border: 0; height: 1px; background: rgba(74, 90, 66, 0.16); margin: 4px 0; }
 .card .rate { font: 400 28px/1.3 var(--display); color: var(--ink); }
+/* The doctor's line: two numbers side by side, and what they mean for you. The three lines share one place, so the card keeps its size. */
+.numbers { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; overflow: clip; }
+.numbers b { display: block; font: 400 52px/1.15 var(--display); color: var(--ink); font-variant-numeric: lining-nums; }
+.numbers .inside { color: var(--deep); }
+.say-now { display: grid; }
+.say-now span { grid-area: 1 / 1; visibility: hidden; opacity: 0; transform: translateY(8px); transition: opacity 0.12s, transform 0s 0.12s, visibility 0s 0.12s; }
+[data-turn='home'] .home, [data-turn='leave'] .leave, [data-turn='now'] .now { visibility: visible; opacity: 1; transform: none; transition: opacity 0.4s 0.1s, transform 0.5s 0.1s var(--ease), visibility 0s 0.1s; }
+/* Longer than the other steps, so the numbers have room to go by. */
+#doctor { min-height: 200vh; min-height: 200lvh; }
 .ok { display: flex; gap: 9px; align-items: center; font-weight: 500; color: var(--deep); }
 .ok svg { width: 20px; flex: none; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 .who { display: flex; gap: 14px; align-items: center; }
@@ -174,7 +188,7 @@ h1 { font-size: calc(clamp(54px, 8.2vw, 148px) * var(--fit)); }
 .checks { min-height: 170vh; min-height: 170lvh; }
 .checks .pin { display: grid; align-content: space-between; padding-top: 15vh; padding-bottom: 9vh; }
 .checks h2 { font-size: calc(clamp(38px, 4.6vw, 80px) * var(--fit)); max-width: 7.4em; }
-.checks li { position: absolute; width: min(290px, 24vw); padding: 20px 24px; border-radius: 26px; font-weight: 500; font-size: 17px; line-height: 1.4; }
+.checks li { position: absolute; width: min(290px, 24vw); padding: 20px 24px; border-radius: 26px; font-weight: 500; font-size: 17px; line-height: 1.4; text-wrap: balance; }
 .js .checks li { opacity: 0; transform: translateY(30px) scale(0.92); transition: opacity 0.6s var(--w), transform 1s var(--w) var(--ease); }
 .js .checks.on li { opacity: 1; transform: none; }
 .checks li:nth-child(1) { --w: 0.25s; right: 13vw; top: 17vh; }
@@ -222,6 +236,7 @@ h1 { font-size: calc(clamp(54px, 8.2vw, 148px) * var(--fit)); }
   .step h2 { font-size: calc(clamp(56px, 18.5vw, 132px) * var(--fit)); }
   .step .say p { margin-top: 10px; }
   .card { margin: 0; align-self: stretch; padding: 20px 22px; border-radius: 28px; max-width: 480px; }
+  .card .rate { font-size: clamp(22px, 7vw, 28px); }
   .checks .pin { padding-top: 13vh; padding-top: 13svh; padding-bottom: 4vh; padding-bottom: 4svh; }
   .checks h2 { font-size: calc(clamp(40px, 11.5vw, 84px) * var(--fit)); }
   .checks ul { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
@@ -237,7 +252,8 @@ h1 { font-size: calc(clamp(54px, 8.2vw, 148px) * var(--fit)); }
   .end .foot { justify-content: center; gap: 8px; }
   .end .foot a { padding: 9px 15px; font-size: 14px; }
 }
-@media (max-width: 480px) { .brand span { display: none; } }
+/* Phones: two buttons share the width of the page, side by side when the words fit, or else one above the other. */
+@media (max-width: 480px) { .brand span { display: none; } .two { align-self: stretch; } .two .btn { flex: 1 1 auto; padding: 0 clamp(16px, 6.5vw, 32px); } }
 /* Short, wide windows (a phone on its side) */
 @media (max-height: 520px) and (min-aspect-ratio: 1/1) {
   h1 { font-size: calc(15vh * var(--fit)); } .step .pin { grid-template-columns: minmax(0, 1fr) minmax(0, min(380px, 52vw)); } .step h2 { font-size: calc(min(16vh, 7.2vw) * var(--fit)); } .step .say { padding-top: max(68px, 20vh); } .step .say p { margin-top: 8px; font-size: 16px; } .card { margin-bottom: 5vh; padding: 16px 20px; gap: 6px; }
@@ -245,19 +261,23 @@ h1 { font-size: calc(clamp(54px, 8.2vw, 148px) * var(--fit)); }
   .checks .pin { padding-top: 76px; } .checks li { width: min(230px, 27vw); padding: 10px 15px; font-size: 13.5px; } .checks li:nth-child(1) { top: 70px; } .checks li:nth-child(2) { top: 47vh; } .checks li:nth-child(3) { bottom: 7vh; }
   .words .pin { gap: 8px; padding-top: 48px; } .tongues { flex-wrap: nowrap; } .tongues button { font-size: min(16vh, 7.6vw); } .words p, .lead { font-size: 16px; }
   .carers .pin { justify-content: flex-start; gap: 10px; padding-top: 68px; padding-bottom: 0; } .carers h2 { font-size: calc(min(13vh, 6vw) * var(--fit)); }
+  #doctor .pin { grid-template-columns: minmax(0, 1fr) minmax(0, min(310px, 46vw)); } .numbers b { font-size: 38px; } .card .rate { font-size: 24px; }
 }
 /* The smallest phones on their side: the panes stand in two columns beside the title instead of around the flower. */
 @media (max-height: 520px) and (min-aspect-ratio: 1/1) and (max-width: 700px) {
   .checks ul { position: absolute; inset: 66px var(--side) 12px auto; width: 50vw; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; align-content: center; }
-  .checks ul li:nth-child(n) { position: static; width: auto; overflow-wrap: anywhere; } html[lang='ta'] .checks li { padding: 9px 12px; font-size: 12.5px; }
-  .checks h2 { font-size: calc(32px * var(--fit)); }
+  .checks ul li:nth-child(n) { position: static; width: auto; overflow-wrap: anywhere; } html[lang='ta'] .checks li { padding: 9px 10px; font-size: 12px; }
+  .checks h2 { font-size: calc(32px * var(--fit)); max-width: 40vw; }
   .card { font-size: 14px; padding: 12px 16px; gap: 4px; } .av { width: 38px; height: 38px; } .step .say p, .carers p { font-size: 15px; }
   .big-mark { width: 18vh; } .name { font-size: 10vh; margin-top: 0; } .end .pin { padding-top: 48px; padding-bottom: 60px; } .end .acts, .end .fine { margin-top: 5px; } .end .btn { min-height: 44px; } .fine { font-size: 14px; }
   .end .foot { flex-wrap: nowrap; } .end .foot a { padding: 9px 14px; font-size: 13px; white-space: nowrap; }
+  .numbers { font-size: 13px; } .numbers b { font-size: 30px; } .card .rate { font-size: 20px; }
+  .two { gap: 8px; } .two .btn { min-height: 42px; padding: 0 14px; font-size: 14.5px; } .carers .pin { gap: 8px; padding-left: 43vw; } .carers p { font-size: 14px; }
 }
 /* The smallest phones held upright */
 @media (max-width: 360px) and (max-height: 600px) {
   .step .pin { padding-top: 70px; padding-bottom: 14px; } .step .say p { font-size: 16px; margin-top: 6px; } .card { padding: 14px 16px; gap: 6px; font-size: 14px; }
+  .numbers b { font-size: 40px; } .two { gap: 8px; } .hero .btn { min-height: 50px; } .checks li { padding: 12px; font-size: 14px; }
   .big-mark { width: 30vh; } .end .acts { margin-top: 16px; } .end .fine { margin-top: 12px; }
 }
 

@@ -18,7 +18,8 @@ The whole doctor visit, not just the number:
 
 - The first thing on a family's Home is the choice: **Care workers** or **Doctors** (`src/components/side-choice.tsx`). The rest of the page belongs to the side that is open. The other half says what waits there, for example "Leave home now".
 - The app remembers the side on this device (`src/lib/home-side.ts`). Care workers is where it starts.
-- On a phone the second tab follows the choice: Carers or Doctors. The sidebar on a computer shows both.
+- On a phone the second tab follows the choice: Carers or Doctors. The sidebar on a computer shows both. A link opens either list, and the tab and Home follow.
+- The homepage asks the same question: "Find a carer" or "Find a doctor". "I'm a doctor" stands beside "Apply as a carer" there, and "Run my clinic" is a choice when somebody creates an account. The introduction has a page about doctors.
 - Bookings holds both kinds, sorted by time (`src/lib/order.ts`). Inbox is shared.
 - Doctors find "For doctors: my clinic" in Profile and at the end of the doctors' side.
 
@@ -38,7 +39,7 @@ The whole doctor visit, not just the number:
 | Tables, access rules and functions | `supabase/migrations/20261229000000_doctor_visits_v10.sql` |
 
 - The app never reads or writes the tables itself. Everything goes through the functions in the migration, which check who is asking.
-- `useDoctors()` is false until the migration has run. Until then the app hides the choice and everything about doctors, so it can go out before the database is ready.
+- `useDoctors()` is false until the migration has run. Until then the app hides the choice and everything about doctors, so it can go out before the database is ready. The homepage can't know that, so `/doctors` and `/desk` say "coming soon" then (`src/components/doctors-soon.tsx`).
 - `demo-doctors.ts` copies the rules of the SQL functions. Change both together.
 - Going along is an ordinary `clinic_escort` care request, so offers, booking, chat and payment are the ones the app already has.
 

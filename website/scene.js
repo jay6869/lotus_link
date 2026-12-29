@@ -1,37 +1,48 @@
 /* The pond: a sunlit wall, still water and one lotus that opens as you scroll.
    Drawn live with WebGL2 and no libraries. main.js calls:
      const pond = LotusPond(canvas)   null when the browser can't draw it (the page then shows a still picture)
-     pond.go(n)                       where the story is: 0 = top of the page, 1 = first step, and so on (see SHOTS)
+     pond.go(n)                       where the story is: 0 = top of the page, 1 = first step, and so on (see WIDE)
      pond.touch(x, y)                 a ripple under the pointer
      pond.door = {...}                a plain wall with a round window in it, for the way in (see DOOR_F and main.js)
      pond.draw(seconds)               one frame */
 (function () {
   'use strict';
 
+  /* The flower's own way through the story, one entry per step: how far it has opened and how far it has turned.
+     The light on it was worked out along this way (scripts/lotus-bake), so the flower never leaves it. */
+  const BLOOM = [
+    { open: 0.36, az: -0.5 }, { open: 0.52, az: -0.1 }, { open: 0.7, az: 0.35 }, { open: 0.86, az: 0.8 }, { open: 1, az: 1.25 },
+    { open: 1, az: 1.9 }, { open: 1, az: 2.5 }, { open: 0.94, az: 3.0 }, { open: 1, az: 3.4 },
+  ];
   /* One camera shot per part of the page. The pond glides between them.
-     open: how far the flower has opened, az/el/d: where the camera stands around it, ty: the height it looks at,
-     x/y: where the flower sits on screen (-1..1). The second set is for tall phone screens. */
+     at: where the flower is on its way, el/d: how high and how far away the camera stands, ty: the height it looks at,
+     x/y: where the flower sits on screen (-1..1). The second set is for tall phone screens.
+     The doctor's part has two shots: the flower has closed again, and opens while the numbers go by. */
   const WIDE = [
-    /* hero    */ { open: 0.36, az: -0.5, el: 0.12, d: 4.3, ty: 0.62, x: 0.42, y: -0.10 },
-    /* ask     */ { open: 0.52, az: -0.1, el: 0.2, d: 4.7, ty: 0.55, x: 0.16, y: -0.16 },
-    /* answer  */ { open: 0.7, az: 0.35, el: 0.3, d: 4.6, ty: 0.5, x: 0.16, y: -0.14 },
-    /* choose  */ { open: 0.86, az: 0.8, el: 0.42, d: 4.5, ty: 0.46, x: 0.16, y: -0.1 },
-    /* close   */ { open: 1, az: 1.25, el: 0.3, d: 4.7, ty: 0.5, x: 0.16, y: -0.14 },
-    /* checks  */ { open: 1, az: 1.9, el: 1.18, d: 4.9, ty: 0.3, x: 0, y: 0 },
-    /* words   */ { open: 1, az: 2.5, el: 0.1, d: 6.6, ty: 1.0, x: 0, y: -0.62 },
-    /* carers  */ { open: 0.94, az: 3.0, el: 0.17, d: 5.0, ty: 0.6, x: -0.44, y: -0.12 },
-    /* end     */ { open: 1, az: 3.4, el: 0.08, d: 8.2, ty: 1.0, x: -0.62, y: -0.52 },
+    /* hero    */ { at: 0, el: 0.12, d: 4.3, ty: 0.62, x: 0.42, y: -0.10 },
+    /* ask     */ { at: 1, el: 0.2, d: 4.7, ty: 0.55, x: 0.16, y: -0.16 },
+    /* answer  */ { at: 2, el: 0.3, d: 4.6, ty: 0.5, x: 0.16, y: -0.14 },
+    /* choose  */ { at: 3, el: 0.42, d: 4.5, ty: 0.46, x: 0.16, y: -0.1 },
+    /* close   */ { at: 4, el: 0.3, d: 4.7, ty: 0.5, x: 0.16, y: -0.14 },
+    /* doctor  */ { at: 0.4, el: 0.14, d: 4.6, ty: 0.6, x: 0.16, y: -0.16 },
+    /*         */ { at: 4, el: 0.24, d: 4.6, ty: 0.52, x: 0.16, y: -0.14 },
+    /* checks  */ { at: 5, el: 1.18, d: 4.9, ty: 0.3, x: 0, y: 0 },
+    /* words   */ { at: 6, el: 0.1, d: 6.6, ty: 1.0, x: 0, y: -0.62 },
+    /* carers  */ { at: 7, el: 0.17, d: 5.0, ty: 0.6, x: -0.44, y: -0.12 },
+    /* end     */ { at: 8, el: 0.08, d: 8.2, ty: 1.0, x: -0.62, y: -0.52 },
   ];
   const TALL = [
-    { open: 0.36, az: -0.5, el: 0.15, d: 7.0, ty: 0.6, x: 0.06, y: -0.42 },
-    { open: 0.52, az: -0.1, el: 0.22, d: 7.0, ty: 0.55, x: 0, y: -0.02 },
-    { open: 0.7, az: 0.35, el: 0.32, d: 6.9, ty: 0.5, x: 0, y: 0 },
-    { open: 0.86, az: 0.8, el: 0.44, d: 6.8, ty: 0.46, x: 0, y: 0 },
-    { open: 1, az: 1.25, el: 0.32, d: 7.0, ty: 0.5, x: 0, y: 0 },
-    { open: 1, az: 1.9, el: 1.18, d: 8.6, ty: 0.3, x: 0, y: 0.06 },
-    { open: 1, az: 2.5, el: 0.12, d: 9.0, ty: 1.0, x: 0, y: -0.66 },
-    { open: 0.94, az: 3.0, el: 0.2, d: 7.6, ty: 0.6, x: 0, y: -0.44 },
-    { open: 1, az: 3.4, el: 0.08, d: 10, ty: 1.0, x: -0.5, y: -0.72 },
+    { at: 0, el: 0.15, d: 7.0, ty: 0.6, x: 0.06, y: -0.42 },
+    { at: 1, el: 0.22, d: 7.0, ty: 0.55, x: 0, y: -0.02 },
+    { at: 2, el: 0.32, d: 6.9, ty: 0.5, x: 0, y: 0 },
+    { at: 3, el: 0.44, d: 6.8, ty: 0.46, x: 0, y: 0 },
+    { at: 4, el: 0.32, d: 7.0, ty: 0.5, x: 0, y: 0 },
+    { at: 0.4, el: 0.17, d: 7.4, ty: 0.6, x: 0, y: -0.06 },
+    { at: 4, el: 0.28, d: 7.0, ty: 0.5, x: 0, y: 0 },
+    { at: 5, el: 1.18, d: 8.6, ty: 0.3, x: 0, y: 0.06 },
+    { at: 6, el: 0.12, d: 9.0, ty: 1.0, x: 0, y: -0.66 },
+    { at: 7, el: 0.2, d: 7.6, ty: 0.6, x: 0, y: -0.44 },
+    { at: 8, el: 0.08, d: 10, ty: 1.0, x: -0.5, y: -0.72 },
   ];
 
   /* Shared by every shader: the light, the wall and the leaf shadows that move across all of it. */
@@ -446,7 +457,7 @@
     const flower = sheet(16, 28, -1, petals, 3, 1.5), rough = sheet(8, 14, -1, petals, 3, 1.6), /* the reflection is blurred: fewer points will do */
       stamens = sheet(6, 12, -1, middle, 3, 1.5), pod = [0, 1, 1, 1, 0.5, -0.5, 0, 0.5, 2, 0, 0, 0], seeds = sheet(36, 14, -1, [pod], 3);
     /* For scripts/lotus-bake, which works out the light on exactly this flower. */
-    window.LotusPond.flower = { shader: PETAL_V, shots: WIDE, petals, pod };
+    window.LotusPond.flower = { shader: PETAL_V, shots: BLOOM, petals, pod };
 
     const leaves = [
       [0.18, 0.12, 0.98, 2.2, 0.16, 0.5, 0, 0.3],
@@ -571,12 +582,17 @@
     const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
     const norm = (a) => { const l = Math.hypot(a[0], a[1], a[2]); return [a[0] / l, a[1] / l, a[2] / l]; };
     const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
-    const smooth = (x) => x * x * (3 - 2 * x);
+    const smooth = (x) => x * x * (3 - 2 * x), unsmooth = (x) => 0.5 - Math.sin(Math.asin(1 - 2 * x) / 3), mix = (a, b, f) => a + (b - a) * f;
 
     let want = 0, pos = 0, drift = [0, 0], driftWant = [0, 0], cam = null;
     function shotAt(n, tall) {
       const S = tall ? TALL : WIDE, i = Math.max(0, Math.min(S.length - 1, Math.floor(n))), j = Math.min(S.length - 1, i + 1), f = smooth(Math.max(0, Math.min(1, n - i))), o = {};
-      for (const k in S[i]) o[k] = S[i][k] + (S[j][k] - S[i][k]) * f;
+      for (const k in S[i]) o[k] = mix(S[i][k], S[j][k], f);
+      /* The flower eases in and out once between two shots, also when it goes back over several steps of its way. */
+      const k = Math.min(BLOOM.length - 2, Math.floor(o.at)), g = o.at - k;
+      o.open = mix(BLOOM[k].open, BLOOM[k + 1].open, g);
+      o.az = mix(BLOOM[k].az, BLOOM[k + 1].az, g);
+      o.lit = (k + unsmooth(g)) / (BLOOM.length - 1);
       return o;
     }
     function aim(w, h) {
@@ -600,7 +616,7 @@
         const x = c < 3 ? V[c * 3] : T[0], y = c < 3 ? V[c * 3 + 1] : T[1], z = c < 3 ? V[c * 3 + 2] : T[2], one = c < 3 ? 0 : 1;
         m[c * 4] = P0 * x - s.x * z; m[c * 4 + 1] = P5 * y - s.y * z; m[c * 4 + 2] = A * z + B * one; m[c * 4 + 3] = -z;
       }
-      cam = { eye, right, up, fwd, m, lens: [1 / P0, 1 / P5, s.x, s.y], open: s.open, asp, turn: az };
+      cam = { eye, right, up, fwd, m, lens: [1 / P0, 1 / P5, s.x, s.y], open: s.open, asp, turn: az, lit: s.lit };
     }
     /* Where a point on the screen (-1..1) lands on the water. */
     function onWater(x, y) {
@@ -615,7 +631,7 @@
     function light(prog) {
       gl.useProgram(prog.p);
       if (prog.u.t) gl.uniform1f(prog.u.t, now);
-      if (prog.u.stage) gl.uniform1f(prog.u.stage, (0.5 + (Math.max(0, Math.min(WIDE.length - 1, pos)) / (WIDE.length - 1)) * (LAYERS - 1)) / LAYERS);
+      if (prog.u.stage) gl.uniform1f(prog.u.stage, (0.5 + cam.lit * (LAYERS - 1)) / LAYERS);
       for (const k in UNITS) if (prog.u[k]) gl.uniform1i(prog.u[k], UNITS[k]);
     }
     /* Nearest petals first, so the ones hidden behind them cost nothing. */
@@ -723,7 +739,7 @@
         gl.depthMask(true);
 
         gl.disable(gl.DEPTH_TEST);
-        const top = Math.max(0, 1 - Math.abs(pos - 0) / 0.9), end = Math.max(0, 1 - Math.abs(pos - 8) / 0.9), show = Math.min(1, Math.max(top, end)) * (api.door ? api.door.near : 1);
+        const top = Math.max(0, 1 - Math.abs(pos - 0) / 0.9), end = Math.max(0, 1 - Math.abs(pos - (WIDE.length - 1)) / 0.9), show = Math.min(1, Math.max(top, end)) * (api.door ? api.door.near : 1);
         if (show > 0.01) {
           const { u } = P.sprig;
           light(P.sprig);
