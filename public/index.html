@@ -41,15 +41,31 @@
          because the site's security headers let browsers run scripts from our own files only.
          "defer" then keeps them from holding up the opening picture; they still run in this order, before the app. -->
     <script defer>
-      // A "new password" link carries the keys to an account after the # sign. They are taken out of
+      // The links in our emails carry the keys to an account after the # sign. They are taken out of
       // the address bar here, before the app starts (later the app's own address keeping would write
-      // them back), and handed to the page in memory only. So they are not in a copied address, not
-      // in the browser's history and not readable by anything that looks at the address later.
+      // them back). So they are not in a copied address, not in the browser's history and not readable
+      // by anything that looks at the address later.
       (function () {
         try {
-          if (!/\/reset-password\/?$/.test(location.pathname) || (!location.hash && !location.search)) return;
-          window.lotusLink = location.href;
-          history.replaceState(null, '', location.pathname);
+          var path = location.pathname, hash = location.hash;
+          function go(to) { history.replaceState(null, '', to); }
+          // "New password": handed to the page, in memory only.
+          if (/\/reset-password\/?$/.test(path)) {
+            if (hash || location.search) {
+              window.lotusLink = location.href;
+              go(path);
+            }
+            return;
+          }
+          // "Confirm your email" comes back to the start of the app (the homepage sends it on, website/main.js).
+          // The link signs nobody in: its keys are dropped, and sign-in says that it worked, or that it is too old.
+          // A "new password" link lands here too when its own address is missing in the project's settings.
+          if (!/^\/(app\/?)?$/.test(path) || !/[#&](access_token|error|error_code)=/.test(hash)) return;
+          var app = path.replace(/\/$/, '');
+          if (/[#&]type=recovery(&|$)/.test(hash)) {
+            window.lotusLink = location.href;
+            go(app + '/reset-password');
+          } else go(app + '/sign-in?email=' + (/[#&]access_token=/.test(hash) ? 'ok' : 'old'));
         } catch (e) {}
       })();
       // Stand-ins for what older browsers don't have (iPhones on iOS 15, Chrome before 110). Without

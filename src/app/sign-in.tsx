@@ -1,3 +1,4 @@
+import type { User } from '@supabase/supabase-js';
 import { Image } from 'expo-image';
 import * as Linking from 'expo-linking';
 import { router, useLocalSearchParams } from 'expo-router';
@@ -37,7 +38,8 @@ const isEmail = (v: string) => /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(v);
 export default function SignIn() {
   const { setMode: setAppMode } = useAuth();
   // Someone new, from "Get started" or one of the homepage's buttons, starts with a new account.
-  const { new: getStarted } = useLocalSearchParams<{ new?: string }>();
+  // `email` is there when someone opened the link that confirms their address (public/index.html): "ok", or "old" for a link that no longer works.
+  const { new: getStarted, email: fromLink } = useLocalSearchParams<{ new?: string; email?: string }>();
   const [joining] = useState(comesToJoin);
   const [mode, setMode] = useState<'sign_in' | 'sign_up'>(joining || getStarted ? 'sign_up' : 'sign_in');
   const [method, setMethod] = useState<'email' | 'phone'>('email');
@@ -51,7 +53,9 @@ export default function SignIn() {
   const [show, setShow] = useState(false);
   const [fullName, setFullName] = useState('');
   const [phone, setPhone] = useState('');
-  const [busy, setBusy] = useState<'main' | 'forgot' | null>(null);
+  // Where the link to confirm a new account went. It can be sent again, a minute after the last one.
+  const [mail, setMail] = useState<{ to: string; justSent: boolean } | null>(null);
+  const [busy, setBusy] = useState<'main' | 'forgot' | 'again' | null>(null);
   const { bad, setBad, typing } = useProblems<'name' | 'phone' | 'email' | 'password' | 'code'>();
   const [err, setErr] = useState<string | null>(null);
   const [info, setInfo] = useState<string | null>(null);
@@ -96,28 +100,48 @@ export default function SignIn() {
       if (!isNew) {
         const { data, error } = await supabase.auth.signInWithPassword({ email: email.trim(), password });
         if (error) throw error;
-        goInside(data.user.id);
+        await afterSignIn(data.user, false);
       } else {
         const { data, error } = await supabase.auth.signUp({
           email: email.trim(),
           password,
-          options: { data: { full_name: tidyName(fullName), phone: number! } },
+          options: { data: { full_name: tidyName(fullName), phone: number!, ...(goal === 'family' ? {} : { goal }) } },
         });
         if (error) throw error;
         if (!data.session) {
           setSigningIn(false);
+          setMail({ to: email.trim(), justSent: true });
           setInfo('Check your email to confirm your account, then sign in. If no email comes, you may already have an account: sign in, or use "Forgot password?".');
           setMode('sign_in');
           return;
         }
-        await afterSignIn(true, data.session.user.id);
+        await afterSignIn(data.session.user, true);
       }
     } catch (e) {
       setSigningIn(false);
       setErr(errorText(e));
+      if ((e as { code?: string }).code === 'email_not_confirmed') setMail((m) => (m?.to === email.trim() ? m : { to: email.trim(), justSent: false }));
     } finally {
       setBusy(null);
     }
+  }
+
+  useEffect(() => {
+    if (!mail?.justSent) return;
+    const t = setTimeout(() => setMail((m) => m && { ...m, justSent: false }), 60000);
+    return () => clearTimeout(t);
+  }, [mail]);
+
+  /** The link to confirm a new account, once more. */
+  async function sendAgain() {
+    if (busy || !mail) return;
+    clean();
+    setBusy('again');
+    const { error } = await supabase.auth.resend({ type: 'signup', email: mail.to });
+    setBusy(null);
+    if (error) return setErr(errorText(error));
+    setMail({ to: mail.to, justSent: true });
+    setInfo('The email is on its way again. It can take a few minutes. Check your spam folder too.');
   }
 
   // A new code can be asked for after a minute. canResend is set to false
@@ -128,11 +152,19 @@ export default function SignIn() {
     return () => clearTimeout(t);
   }, [codeSentTo, sentCount]);
 
-  async function afterSignIn(isNew: boolean, uid: string) {
-    if (isNew && goal === 'carer') await setAppMode('carer');
-    const next = isNew && GOALS.find((g) => g.value === goal)?.next;
+  /**
+   * A new carer, doctor or pharmacy goes on to their own form. Where a new account waits for its email
+   * first, they sign in later, perhaps on another device, so what they chose is kept with the account
+   * until it is used.
+   */
+  async function afterSignIn(user: User, isNew: boolean) {
+    const kept = user.user_metadata?.goal as unknown;
+    const chosen = isNew ? goal : kept;
+    if (chosen === 'carer') await setAppMode('carer');
+    const next = GOALS.find((g) => g.value === chosen)?.next;
     if (next) openLater(next);
-    goInside(uid);
+    if (kept) supabase.auth.updateUser({ data: { goal: null } }).catch(() => {});
+    goInside(user.id);
   }
 
   async function sendCode() {
@@ -168,7 +200,7 @@ export default function SignIn() {
         setSigningIn(false);
         return setErr(/expired|invalid/i.test(error.message) ? 'That code is wrong or too old. Check the SMS or ask for a new code.' : errorText(error));
       }
-      if (data.user) await afterSignIn(mode === 'sign_up', data.user.id);
+      if (data.user) await afterSignIn(data.user, mode === 'sign_up');
     } catch (e) {
       setSigningIn(false);
       setErr(errorText(e));
@@ -187,7 +219,8 @@ export default function SignIn() {
     setBusy(null);
     if (error) setErr(errorText(error));
     // The server doesn't say whether an account exists, so this doesn't promise one.
-    else setInfo('If there is an account with this email, a link to choose a new password is on its way. It can take a few minutes. Check your spam folder too.');
+    else if (Platform.OS === 'web') setInfo('If there is an account with this email, a link to choose a new password is on its way. It can take a few minutes. Check your spam folder too.');
+    else setInfo('If there is an account with this email, a link to choose a new password is on its way. Open it on this phone. Check your spam folder too.');
   }
 
   function tryDemo(as: Mode) {
@@ -207,6 +240,8 @@ export default function SignIn() {
         </View>
       </Row>
       <LanguageSwitch />
+      {fromLink === 'ok' ? <Banner tone="ok" icon="checkmark-circle-outline" title="Your email is confirmed" body="You can sign in now, here or in the phone app." /> : null}
+      {fromLink === 'old' ? <Banner tone="warn" icon="time-outline" title="This link is too old or was used before" body="Try to sign in. If your email still needs confirming, we can send you a new link." /> : null}
 
       {isDemo ? (
         <Card tone="info">
@@ -388,6 +423,9 @@ export default function SignIn() {
       )}
       <ErrorText text={err} />
       {info ? <Banner tone="ok" icon="checkmark-circle-outline" title={info} /> : null}
+      {mail && mode === 'sign_in' && method === 'email' ? (
+        <TextLink title={busy === 'again' ? 'Sending' : mail.justSent ? 'Send it again in a minute' : 'Send the email again'} onPress={sendAgain} disabled={mail.justSent || !!busy} />
+      ) : null}
       {method === 'phone' ? (
         codeSentTo ? (
           <Button title="Verify and continue" onPress={verifyCode} loading={busy === 'main'} />

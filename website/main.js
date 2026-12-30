@@ -7,6 +7,9 @@
   /* Where the web app lives. Change data-app on <html>, for example to https://app.lotuslink.lk */
   const app = root.dataset.app || '/app';
   for (const a of document.querySelectorAll('[data-app-path]')) a.href = app + a.dataset.appPath;
+  /* The link in "confirm your email" comes back to the site's own address, with the keys to an account behind the # sign. That is the app's
+     business: it takes them out of the address and says that it worked (public/index.html). */
+  if (/[#&](access_token|error|error_code)=/.test(location.hash)) { location.replace(app + '/' + location.hash); return; }
 
   /* ---- Language. English is in the page; Sinhala and Tamil are in i18n.js. ---- */
   const dict = window.LL_I18N || {};

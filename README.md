@@ -105,9 +105,14 @@ As soon as you add `.env.local` with real Supabase settings, the app uses Supaba
 
 The code for everything above is done. These steps need your own accounts, so the app cannot do them for you. Until they are done, the matching feature simply stays off or shows a clear message.
 
-### 1. Password reset link
+### 1. The links in emails (new password, confirm your email)
 
-Supabase > **Authentication > URL Configuration > Redirect URLs**: add `lotuslink://reset-password` for the phone app and `https://<your-site>/app/reset-password` for the web version (and `http://localhost:8081/reset-password` for testing in the browser). Without it, the reset email opens a page that cannot set the password. List whole addresses, no `*`: a wildcard would let a reset link be sent to somebody else's page.
+Supabase > **Authentication > URL Configuration**:
+
+- **Site URL**: the address of the website, `https://<your-site>`. The link in "confirm your email" comes back there; the homepage hands it to the app, which says that it worked. The link signs nobody in.
+- **Redirect URLs**: `https://<your-site>/app/reset-password` for the web version, `lotuslink://reset-password` for the phone app (and `http://localhost:8081/reset-password` for testing in the browser). List whole addresses, no `*`: a wildcard would let a reset link be sent to somebody else's page.
+
+The two emails in Sinhala, Tamil and English are in `supabase/templates/`. Paste them under **Authentication > Emails > Templates**: `confirm-email.html` into *Confirm signup* (subject: `Lotus Link: confirm your email · ඊමේල් තහවුරු කරන්න · மின்னஞ்சலை உறுதிப்படுத்துங்கள்`) and `reset-password.html` into *Reset password* (subject: `Lotus Link: a new password · නව මුරපදය · புதிய கடவுச்சொல்`).
 
 ### 2. Phone number sign-in (SMS)
 
@@ -154,7 +159,7 @@ Supabase > **Authentication > Sign In / Providers > Email** (the names may read 
 
 1. **Minimum password length: 8.** The app refuses shorter ones itself, but only this setting stops somebody who talks to Supabase directly.
 2. **Require current password when changing password: on.** The app's Change password page sends it. Without the setting, anyone who gets hold of an unlocked phone can set a new password. Reset links from email keep working.
-3. **Confirm email: on** before real people sign up, with your own SMTP (**Authentication > Emails > SMTP Settings**), because the built-in sender only writes to your team.
+3. **Confirm email: on** before real people sign up, with your own SMTP (**Authentication > Emails > SMTP Settings**), because the built-in sender only writes to your team. New people then sign in after opening the link in the email; a carer, doctor or pharmacy goes on to their own form, also when they opened the email on another device, because what they chose is kept with the account until then.
 4. On a paid plan: **Prevent use of leaked passwords**.
 5. Leave **Secure password change** (a code by email before a change) off: the app has no page for that code. Leave CAPTCHA off too until the app sends its token, or nobody can sign in.
 
