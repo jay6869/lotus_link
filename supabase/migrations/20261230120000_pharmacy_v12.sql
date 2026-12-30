@@ -829,7 +829,7 @@ set search_path = public
 as $$
 declare r record;
 begin
-  for r in select id from medicine_requests where pharmacy_id = old.id and status in ('reserved', 'ready') loop
+  for r in select m.id from medicine_requests m join profiles f on f.id = m.owner_id where m.pharmacy_id = old.id and m.status in ('reserved', 'ready') loop
     perform public.reopen_medicines(r.id);
   end loop;
   return old;

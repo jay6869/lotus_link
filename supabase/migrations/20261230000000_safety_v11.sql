@@ -4,6 +4,8 @@
 --   * Words that don't belong here. Text with one of them is not saved. The list is a table you can change.
 --   * Report a profile without having had a visit. It goes to the reviewers and pauses nobody: only a report about a
 --     visit does that, because anybody can open a profile.
+--   * A test group. The stores want to try every side of the app before each version goes out, and so do we. People in the
+--     group only ever meet each other: no real carer gets an alert from them, and no family finds them.
 -- Run after 20261229000000_doctor_visits_v10.sql. Running it twice does no harm.
 
 do $$ begin
@@ -29,7 +31,28 @@ alter table public.blocked_people enable row level security;
 revoke all on public.blocked_people from public, anon, authenticated;
 grant select, insert, update, delete on public.blocked_people to service_role;
 
--- Either of the two blocked the other. People can only ask it about themselves.
+-- The test group. Nobody can read or change this from the app: put somebody in or take them out in the SQL editor (README,
+-- "Test accounts"). It is kept beside the profiles, because people may change their own profile.
+create table if not exists public.test_accounts (
+  user_id uuid primary key references public.profiles (id) on delete cascade,
+  created_at timestamptz not null default now()
+);
+alter table public.test_accounts enable row level security;
+revoke all on public.test_accounts from public, anon, authenticated;
+grant select, insert, update, delete on public.test_accounts to service_role;
+
+-- One of the two is in the test group and the other is not.
+create or replace function public.is_apart(a uuid, b uuid)
+returns boolean
+language sql
+stable
+security definer
+set search_path = public
+as $$
+  select exists (select 1 from test_accounts t where t.user_id = a) <> exists (select 1 from test_accounts t where t.user_id = b);
+$$;
+
+-- Either of the two blocked the other, or only one of them is in the test group. People can only ask it about themselves.
 create or replace function public.are_blocked(a uuid, b uuid)
 returns boolean
 language sql
@@ -37,8 +60,9 @@ stable
 security definer
 set search_path = public
 as $$
-  select (auth.uid() is null or auth.uid() in (a, b))
-     and exists (select 1 from blocked_people x where (x.blocker_id = a and x.blocked_id = b) or (x.blocker_id = b and x.blocked_id = a));
+  select (auth.uid() is null or auth.uid() in (a, b)) and a is not null and b is not null
+     and (exists (select 1 from blocked_people x where (x.blocker_id = a and x.blocked_id = b) or (x.blocker_id = b and x.blocked_id = a))
+          or public.is_apart(a, b));
 $$;
 
 -- The short name of somebody this person has met here, or whose profile everybody can open. Empty for anyone else, so
@@ -195,7 +219,7 @@ as $$
      and not public.are_blocked(b.seeker_id, b.provider_id);
 $$;
 
--- As before, and never between two people of whom one blocked the other.
+-- As before, and never between two people of whom one blocked the other, or of whom only one is in the test group.
 create or replace function public.provider_matches_request(p public.providers, r public.care_requests)
 returns boolean
 language sql
@@ -225,10 +249,11 @@ as $$
                 and not exists (select 1 from bookings b where b.id = r.replaces_booking_id and b.provider_id = p.id)
          end
      and not exists (select 1 from blocked_people x
-                      where (x.blocker_id = r.seeker_id and x.blocked_id = p.id) or (x.blocker_id = p.id and x.blocked_id = r.seeker_id));
+                      where (x.blocker_id = r.seeker_id and x.blocked_id = p.id) or (x.blocker_id = p.id and x.blocked_id = r.seeker_id))
+     and not public.is_apart(r.seeker_id, p.id);
 $$;
 
--- As before (see update 8 for the order and the speed), without the people one of the two blocked.
+-- As before (see update 8 for the order and the speed), without the people one of the two blocked, and the test group apart.
 create or replace function public.search_providers(
   p_type public.provider_type default null,
   p_district text default null,
@@ -274,6 +299,7 @@ begin
            or exists (select 1 from unnest(p.services) s where replace(s, '_', ' ') ilike '%' || p_query || '%'))
       and p.id not in (select x.blocked_id from blocked_people x where x.blocker_id = (select auth.uid())
                        union all select x.blocker_id from blocked_people x where x.blocked_id = (select auth.uid()))
+      and (p.id in (select t.user_id from test_accounts t)) = (exists (select 1 from test_accounts t where t.user_id = (select auth.uid())))
   ),
   per_family as (
     select b.provider_id, b.seeker_id, count(*) as visits
@@ -334,6 +360,95 @@ begin
              - 0.20 * least(coalesce(l.cancelled_late, 0), 5) desc,
            c.rating_count desc, c.id
   limit 100;
+end;
+$$;
+
+-- Doctors as in update 10, without the people one of the two blocked, and the test group apart.
+create or replace function public.search_doctors(p_query text default null, p_specialty text default null, p_district text default null, p_id uuid default null, p_limit int default 100)
+returns jsonb
+language sql
+stable
+security definer
+set search_path = public
+as $$
+  select coalesce(jsonb_agg(to_jsonb(x) order by x.next_at nulls last, x.full_name), '[]'::jsonb) from (
+    select d.id, d.full_name, d.specialty, d.languages, d.slmc_no, d.checked_at,
+           (select coalesce(jsonb_agg(public.place_json(p) order by p.created_at), '[]'::jsonb)
+              from doctor_places p where p.doctor_id = d.id and not p.removed) as places,
+           (select min(s.starts_at) from doctor_sessions s
+             where s.doctor_id = d.id and s.status = 'open' and s.starts_at > now() - interval '3 hours'
+               and (select count(*) from doctor_visits v where v.session_id = s.id and v.status <> 'cancelled') < s.max_patients) as next_at
+      from doctors d
+     where (select auth.uid()) is not null and d.status = 'approved'
+       and (p_id is null or d.id = p_id)
+       and not public.are_blocked((select auth.uid()), d.owner_id)
+       and (p_specialty is null or d.specialty = p_specialty)
+       and (p_district is null or exists (select 1 from doctor_places p where p.doctor_id = d.id and not p.removed and p.district = p_district))
+       and (coalesce(trim(p_query), '') = ''
+            or position(lower(trim(p_query)) in lower(d.full_name)) > 0
+            or exists (select 1 from doctor_places p
+                        where p.doctor_id = d.id and not p.removed and position(lower(trim(p_query)) in lower(p.name || ' ' || p.address)) > 0))
+     order by next_at nulls last, d.full_name
+     limit least(greatest(coalesce(p_limit, 100), 1), 100)
+  ) x;
+$$;
+
+create or replace function public.open_doctor_sessions(p_doctor uuid)
+returns jsonb
+language sql
+stable
+security definer
+set search_path = public
+as $$
+  select coalesce(jsonb_agg(x.j order by x.starts_at), '[]'::jsonb) from (
+    select s.starts_at, jsonb_build_object(
+             'id', s.id, 'doctor_id', d.id, 'doctor_name', d.full_name, 'specialty', d.specialty, 'place', public.place_json(p),
+             'number', n.number, 'left', greatest(0, s.max_patients - n.taken), 'queue', public.doctor_queue(s.id, n.number)) as j
+      from doctor_sessions s
+      join doctors d on d.id = s.doctor_id and d.status = 'approved'
+      join doctor_places p on p.id = s.place_id
+      cross join lateral (
+        select coalesce(max(v.number), 0) + 1 as number, count(*) filter (where v.status <> 'cancelled') as taken
+          from doctor_visits v where v.session_id = s.id) n
+     where (select auth.uid()) is not null and s.doctor_id = p_doctor and s.status = 'open' and s.starts_at > now() - interval '3 hours'
+       and not public.are_blocked((select auth.uid()), d.owner_id)
+     order by s.starts_at
+     limit 60
+  ) x;
+$$;
+
+create or replace function public.book_doctor(p_session uuid, p_patient text, p_age int, p_reason text, p_travel int, p_consent boolean)
+returns uuid
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  s doctor_sessions;
+  v_number int;
+  v_id uuid;
+begin
+  if auth.uid() is null then raise exception 'Not signed in.'; end if;
+  if not coalesce(p_consent, false) then raise exception 'Tick the box to share these details with the clinic.'; end if;
+  if coalesce(trim(p_patient), '') = '' then raise exception 'Add who is seeing the doctor.'; end if;
+  -- One after the other, so two people never get the same number.
+  select * into s from doctor_sessions where id = p_session for update;
+  if s.id is null or s.status <> 'open' or s.starts_at < now() - interval '3 hours'
+     or not exists (select 1 from doctors d where d.id = s.doctor_id and d.status = 'approved' and not public.are_blocked(auth.uid(), d.owner_id)) then
+    raise exception 'This session is closed. Pick another time.';
+  end if;
+  select coalesce(max(number), 0) + 1 into v_number from doctor_visits where session_id = s.id;
+  if v_number > 300 or (select count(*) from doctor_visits v where v.session_id = s.id and v.status <> 'cancelled') >= s.max_patients then
+    raise exception 'All numbers for this session are taken. Pick another time.';
+  end if;
+  -- Numbers cost nothing, so nobody may collect them.
+  if (select count(*) from doctor_visits v where v.session_id = s.id and v.owner_id = auth.uid() and v.status in ('booked', 'here', 'inside')) >= 3 then
+    raise exception 'You already have 3 numbers for this session.';
+  end if;
+  insert into doctor_visits (owner_id, session_id, number, patient_label, patient_age, reason, travel_minutes, consent_health_data)
+  values (auth.uid(), s.id, v_number, trim(p_patient), p_age, coalesce(trim(p_reason), ''), coalesce(p_travel, 30), true)
+  returning id into v_id;
+  return v_id;
 end;
 $$;
 
@@ -543,10 +658,10 @@ grant execute on function
   public.are_blocked(uuid, uuid), public.block_person(uuid), public.unblock_person(uuid), public.my_blocks(), public.report_listing(text, uuid, text)
   to authenticated, service_role;
 revoke execute on function
-  public.met_as(uuid), public.block_now(uuid, text), public.refuse_blocked_chat(), public.refuse_blocked_request(), public.has_refused_words(text, text), public.refuse_words(),
+  public.is_apart(uuid, uuid), public.met_as(uuid), public.block_now(uuid, text), public.refuse_blocked_chat(), public.refuse_blocked_request(), public.has_refused_words(text, text), public.refuse_words(),
   public.check_report(), public.after_report_insert()
   from public, anon, authenticated;
 grant execute on function
-  public.met_as(uuid), public.block_now(uuid, text), public.refuse_blocked_chat(), public.refuse_blocked_request(), public.has_refused_words(text, text), public.refuse_words(),
+  public.is_apart(uuid, uuid), public.met_as(uuid), public.block_now(uuid, text), public.refuse_blocked_chat(), public.refuse_blocked_request(), public.has_refused_words(text, text), public.refuse_words(),
   public.check_report(), public.after_report_insert()
   to service_role;

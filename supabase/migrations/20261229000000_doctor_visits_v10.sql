@@ -845,9 +845,10 @@ set search_path = public
 as $$
 declare r record;
 begin
-  -- Walk-ins, and numbers the doctor took: nobody is left to keep them for.
+  -- Walk-ins, numbers the doctor took, and families who are deleted in the same moment: nobody is left to keep them for.
   delete from doctor_visits v using doctor_sessions s
-   where v.session_id = s.id and s.doctor_id = old.id and (v.owner_id is null or v.owner_id = old.owner_id);
+   where v.session_id = s.id and s.doctor_id = old.id
+     and (v.owner_id is null or v.owner_id = old.owner_id or not exists (select 1 from profiles f where f.id = v.owner_id));
   for r in select s.id from doctor_sessions s where s.doctor_id = old.id and public.session_is_live(s) loop
     perform public.doctor_session_off(r.id);
   end loop;

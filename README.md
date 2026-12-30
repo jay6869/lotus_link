@@ -175,6 +175,18 @@ update public.profiles set is_admin = true where id = (select id from auth.users
 
 The next time they sign in, the app opens on the **Review** tab. Profile lets them switch to the family or carer side and back.
 
+### Test accounts
+
+People from Google and Apple try every side of the app before each version goes out, and we test on the real site too. Put such accounts in the test group. They only ever meet each other: no real carer, doctor or pharmacy gets an alert from them, and no family finds them. Reviewers see their applications like any other.
+
+```sql
+insert into public.test_accounts (user_id)
+select id from auth.users where email in ('store-family@example.com', 'store-carer@example.com')
+on conflict do nothing;
+```
+
+To take somebody out again: `delete from public.test_accounts where user_id = (select id from auth.users where email = 'store-carer@example.com');`. An account in the group that finds nobody is alone in it.
+
 ## Website and web app
 
 `website/` is the public homepage. The web version of the app is the same code as the phone app, built for browsers and served under `/app` on the same site. It signs in to the same Supabase project, so families and carers use one account on both. In a wide browser window the tabs become a sidebar.
