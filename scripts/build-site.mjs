@@ -32,6 +32,10 @@ execSync(`npx expo export --platform web --output-dir ${out}${base}`, {
   stdio: 'inherit',
   env: { ...env, WEB_BASE_URL: base, ...(live ? {} : { EXPO_PUBLIC_SUPABASE_URL: '', EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY: '' }) },
 });
+// A site with a database must have no sample people in it (metro.config.js leaves them out).
+if (live) execSync(`node scripts/check-no-demo.mjs ${out}${base}`, { stdio: 'inherit' });
+// The public privacy page, terms and "Delete your account", from the same words as the app's.
+execSync('node scripts/legal-pages.mjs', { stdio: 'inherit' });
 cpSync('website', out, { recursive: true, filter: (src) => !src.endsWith('README.md') });
 // The pages as the security headers in vercel.json need them (see scripts/harden-site.mjs).
 execSync(`node scripts/harden-site.mjs ${out}`, { stdio: 'inherit', env });

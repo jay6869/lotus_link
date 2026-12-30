@@ -3,6 +3,7 @@
      const pond = LotusPond(canvas)   null when the browser can't draw it (the page then shows a still picture)
      pond.go(n)                       where the story is: 0 = top of the page, 1 = first step, and so on (see WIDE)
      pond.touch(x, y)                 a ripple under the pointer
+     pond.ring()                      three rings that go out from the flower
      pond.door = {...}                a plain wall with a round window in it, for the way in (see DOOR_F and main.js)
      pond.draw(seconds)               one frame */
 (function () {
@@ -17,7 +18,8 @@
   /* One camera shot per part of the page. The pond glides between them.
      at: where the flower is on its way, el/d: how high and how far away the camera stands, ty: the height it looks at,
      x/y: where the flower sits on screen (-1..1). The second set is for tall phone screens.
-     The doctor's part has two shots: the flower has closed again, and opens while the numbers go by. */
+     The doctor's part has two shots: the flower has closed again, and opens while the numbers go by. The pharmacies' part has two
+     as well: the camera rises until the leaves lie around the flower. */
   const WIDE = [
     /* hero    */ { at: 0, el: 0.12, d: 4.3, ty: 0.62, x: 0.42, y: -0.10 },
     /* ask     */ { at: 1, el: 0.2, d: 4.7, ty: 0.55, x: 0.16, y: -0.16 },
@@ -26,6 +28,8 @@
     /* close   */ { at: 4, el: 0.3, d: 4.7, ty: 0.5, x: 0.16, y: -0.14 },
     /* doctor  */ { at: 0.4, el: 0.14, d: 4.6, ty: 0.6, x: 0.16, y: -0.16 },
     /*         */ { at: 4, el: 0.24, d: 4.6, ty: 0.52, x: 0.16, y: -0.14 },
+    /* pharmacy*/ { at: 4.2, el: 0.5, d: 5.5, ty: 0.42, x: 0.1, y: -0.06 },
+    /*         */ { at: 4.6, el: 0.78, d: 6.3, ty: 0.36, x: 0.1, y: 0 },
     /* checks  */ { at: 5, el: 1.18, d: 4.9, ty: 0.3, x: 0, y: 0 },
     /* words   */ { at: 6, el: 0.1, d: 6.6, ty: 1.0, x: 0, y: -0.62 },
     /* carers  */ { at: 7, el: 0.17, d: 5.0, ty: 0.6, x: -0.44, y: -0.12 },
@@ -39,6 +43,8 @@
     { at: 4, el: 0.32, d: 7.0, ty: 0.5, x: 0, y: 0 },
     { at: 0.4, el: 0.17, d: 7.4, ty: 0.6, x: 0, y: -0.06 },
     { at: 4, el: 0.28, d: 7.0, ty: 0.5, x: 0, y: 0 },
+    { at: 4.2, el: 0.5, d: 7.8, ty: 0.42, x: 0, y: 0.02 },
+    { at: 4.6, el: 0.8, d: 9.4, ty: 0.36, x: 0, y: 0.04 },
     { at: 5, el: 1.18, d: 8.6, ty: 0.3, x: 0, y: 0.06 },
     { at: 6, el: 0.12, d: 9.0, ty: 1.0, x: 0, y: -0.66 },
     { at: 7, el: 0.2, d: 7.6, ty: 0.6, x: 0, y: -0.44 },
@@ -573,8 +579,8 @@
     /* Ripples: x, z, start time, strength. */
     const rip = new Float32Array(32);
     let ripAt = 0, now = 0, lastTouch = null, nextDrop = 2.2;
-    function ripple(x, z, amp) {
-      rip.set([x, z, now, amp], ripAt * 4);
+    function ripple(x, z, amp, wait = 0) {
+      rip.set([x, z, now + wait, amp], ripAt * 4);
       ripAt = (ripAt + 1) % 8;
     }
 
@@ -680,6 +686,7 @@
         lastTouch = [p[0], p[1], now];
         ripple(p[0], p[1], 0.75);
       },
+      ring() { [2.6, 2.2, 1.7].forEach((amp, i) => ripple(0, 0, amp, i * 0.42)); },
       draw(time, dt, w, h) {
         now = time;
         const k = 1 - Math.exp(-dt * 5.2);

@@ -2,14 +2,13 @@
 //
 // This side needs migration 10. Until it has run on the project's database, useDoctors() is
 // false and the app shows only care workers.
-import { useEffect, useSyncExternalStore } from 'react';
-
 import type { IconName, Tone } from '@/components/ui';
 import { DISTRICTS, formatTime, startOfDay, whenText, type BookingStatus, type RequestStatus } from './care';
 import { GONE } from './errors';
 import { must } from './hooks';
 import { tr, trf } from './i18n';
-import { isDemo, supabase } from './supabase'; // also installs localStorage on phones (expo-sqlite)
+import { partOfDatabase } from './side-ready';
+import { supabase } from './supabase';
 import { leaveAt, minutesSaved, pace, toFive, turnRange, type Queue } from './turn';
 
 export type Specialty = 'general' | 'child' | 'elders' | 'heart' | 'diabetes' | 'women' | 'eye' | 'ent' | 'skin' | 'bones' | 'teeth' | 'mind' | 'other';
@@ -130,61 +129,8 @@ export const VISIT_TONE: Record<VisitStatus, Tone> = { booked: 'sage', here: 'ok
 // ---------------------------------------------------------------------------
 // Is this side there yet?
 // ---------------------------------------------------------------------------
-const FOUND = 'lotus.doctors';
-function foundBefore() {
-  try {
-    return globalThis.localStorage?.getItem(FOUND) === '1';
-  } catch {
-    return false;
-  }
-}
-/** undefined until the first answer is in. */
-let ready: boolean | undefined = isDemo || foundBefore() ? true : undefined;
-/** Table found, or surely not there. Without a connection it is asked again. */
-let settled = ready === true;
-let asking = false;
-const listeners = new Set<() => void>();
-
-/** Asks whether the database has the doctor tables. Call it signed in. */
-async function check() {
-  if (settled || asking) return;
-  asking = true;
-  const { error } = await supabase.from('doctor_visits').select('id').limit(1);
-  asking = false;
-  settled = !error || error.code === 'PGRST205' || error.code === '42P01';
-  ready = !error;
-  if (ready) {
-    try {
-      globalThis.localStorage?.setItem(FOUND, '1');
-    } catch {
-      // Then the next start asks again.
-    }
-  }
-  listeners.forEach((l) => l());
-}
-
-const subscribe = (l: () => void) => {
-  listeners.add(l);
-  return () => {
-    listeners.delete(l);
-  };
-};
-const snapshot = () => ready;
-const notYet = () => settled && ready === false;
-
-/** Whether the app has a doctor side. undefined: not known yet, on the very first start. */
-export function useDoctors(): boolean | undefined {
-  useEffect(() => {
-    check();
-  });
-  return useSyncExternalStore(subscribe, snapshot, snapshot);
-}
-
-/** True when the database surely has no doctor side yet, not just when nobody could ask. */
-export function useDoctorsSoon(): boolean {
-  useDoctors();
-  return useSyncExternalStore(subscribe, notYet, notYet);
-}
+/** Whether the app has a doctor side, and whether it surely has none yet. */
+export const { useReady: useDoctors, useSoon: useDoctorsSoon } = partOfDatabase('lotus.doctors', 'doctor_visits');
 
 // ---------------------------------------------------------------------------
 // What a visit says right now

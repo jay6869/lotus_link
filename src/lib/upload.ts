@@ -87,23 +87,33 @@ export async function pickPhoto(source: 'camera' | 'library', front = false, max
   return phonePhoto(asset.uri, maxSide);
 }
 
-/** Uploads to the private provider-docs bucket under the user's own folder. Returns the storage path. */
-export async function uploadProviderFile(userId: string, file: PickedFile, label: string): Promise<string> {
+/** Folders nobody opens without a reason: carers' documents, pharmacies' licences, families' prescriptions. */
+export type PrivateBucket = 'provider-docs' | 'pharmacy-docs' | 'prescriptions';
+
+/** Uploads into the person's own part of a private folder. Returns the storage path. */
+export async function uploadPrivateFile(bucket: PrivateBucket, userId: string, file: PickedFile, label: string): Promise<string> {
   const path = `${userId}/${label}-${Date.now()}.${file.ext}`;
   if (isDemo) {
     rememberDemoFile(path, file.uri);
     return path;
   }
   const body = await (await fetch(file.uri)).arrayBuffer();
-  const { error } = await supabase.storage.from('provider-docs').upload(path, body, { contentType: file.mimeType });
+  const { error } = await supabase.storage.from(bucket).upload(path, body, { contentType: file.mimeType });
   if (error) throw error;
   return path;
 }
 
-/** Short-lived link so the owner or a reviewer can view a private document. */
-export async function signedUrl(path: string): Promise<string | null> {
-  const { data } = await supabase.storage.from('provider-docs').createSignedUrl(path, 60 * 10);
+/** Short-lived link for whoever may see a private file: the owner, a reviewer, or the pharmacy that was chosen. */
+export async function signedUrl(path: string, bucket: PrivateBucket = 'provider-docs'): Promise<string | null> {
+  const { data } = await supabase.storage.from(bucket).createSignedUrl(path, 60 * 10);
   return data?.signedUrl ?? null;
+}
+
+/** Takes someone's own files away again. Throws when they can't be removed. */
+export async function removeFiles(bucket: PrivateBucket, paths: string[]) {
+  if (isDemo || !paths.length) return;
+  const { error } = await supabase.storage.from(bucket).remove(paths);
+  if (error) throw error;
 }
 
 /**
@@ -138,8 +148,10 @@ export async function uploadAvatar(userId: string, file: PickedFile): Promise<st
  */
 export async function deleteMyFiles(userId: string) {
   if (isDemo) return;
-  for (const bucket of ['provider-docs', 'avatars']) {
+  for (const bucket of ['provider-docs', 'avatars', 'pharmacy-docs', 'prescriptions']) {
     const { data, error } = await supabase.storage.from(bucket).list(userId, { limit: 1000 });
+    // The last two are new in migration 12.
+    if (error && /bucket.*not found/i.test(error.message)) continue;
     if (error) throw error;
     if (!data?.length) continue;
     const { error: e } = await supabase.storage.from(bucket).remove(data.map((f) => `${userId}/${f.name}`));

@@ -2,7 +2,8 @@
 
 The public homepage. Plain HTML, CSS and JavaScript with no build step and no libraries.
 
-- `index.html`: the homepage. One scene, about 250 words. Everything longer lives in `questions.html`.
+- `index.html`: the homepage. One scene, about 280 words. Everything longer lives in `questions.html`.
+- `privacy.html`, `terms.html`, `delete-account.html`: written by `node scripts/legal-pages.mjs` from `src/lib/legal.ts`, the same text as in the app, in all three languages. Don't edit them by hand. The app stores ask for the first and the last one.
 - `404.html`: what an address that doesn't exist shows. Vercel finds it by its name.
 - `scene.js`: the pond, drawn live with WebGL2: the wall, the water, the lily pads and a lotus that opens as you scroll. `BLOOM` at the top is the flower's own way: how far it opens and turns, step by step. `WIDE` and `TALL` hold the camera shots, one per part of the page (computers, then phones), and say where on that way the flower is.
 - `main.js`: app links, language switch, the loading page, the words arriving, and driving the pond.
@@ -14,9 +15,9 @@ The public homepage. Plain HTML, CSS and JavaScript with no build step and no li
 
 ## The parts of the page
 
-`#top`, then `ask`, `hear`, `choose`, `close` (finding a carer), `doctor`, `checks`, `words`, `carers` (people who want to join) and `end`. Each `data-shot` is the number of its camera shot.
+`#top`, then `ask`, `hear`, `choose`, `close` (finding a carer), `doctor`, `pharmacy`, `checks`, `words`, `carers` (people who want to join) and `end`. Each `data-shot` is the number of its camera shot.
 
-`#doctor` is longer than the others and has two shots: the flower has closed again, and opens while the numbers go by. `line()` in `main.js` counts "Inside now" from 4 to 14 with the scroll and sets `data-turn` on the part to `home`, `leave` or `now`, the same three things the app says on the day.
+`#doctor` and `#pharmacy` are longer than the others and have two shots each. In the first one the flower has closed again, and opens while the numbers go by. `line()` in `main.js` counts "Inside now" from 4 to 14 with the scroll and sets `data-turn` on the part to `home`, `leave` or `now`, the same three things the app says on the day. In the second one the list goes out as rings on the water while the camera rises over the leaves; `answers()` lets the two pharmacies answer and sets `data-turn` to `asked`, `heard` or `aside`.
 
 ## The loading page
 
@@ -48,11 +49,13 @@ Every button to the app uses `data-app` on the `<html>` tag. `/app` assumes the 
 | Button | Page in the app | Somebody new gets |
 | --- | --- | --- |
 | Find a carer | `/` | the introduction |
-| Find a doctor | `/doctors` | a new account, "Find care or a doctor" ticked |
+| Find a doctor | `/doctors` | a new account, "Find care, a doctor or medicines" ticked |
+| Find a pharmacy | `/pharmacies` | the same |
 | Apply as a carer | `/provider/apply` | a new account, "Work as a carer" ticked |
 | I'm a doctor | `/desk` | a new account, "Run my clinic" ticked |
+| I run a pharmacy | `/counter` | a new account, "Run my pharmacy" ticked |
 
-After signing in they land on that page (`src/lib/after-sign-in.ts`). The two doctor pages say "coming soon" as long as the database has no doctors yet.
+After signing in they land on that page (`src/lib/after-sign-in.ts`). The pages for doctors and pharmacies say "coming soon" as long as the database doesn't have them yet.
 
 ## Adding or changing text
 
@@ -60,4 +63,4 @@ After signing in they land on that page (`src/lib/after-sign-in.ts`). The two do
 2. Add the same key to `i18n.js` with `si` and `ta`.
 3. Sinhala conjuncts such as ශ්‍රී and ක්‍රියා need the zero-width joiner; write it as `\u200d`.
 
-The cards marked "Sample" are made-up examples of what the app shows. Never put a real family, carer or document on this page, and name no doctor: single doctors may not advertise in electronic media (see `docs/doctor-visits.md`).
+The cards marked "Sample" are made-up examples of what the app shows. Never put a real family, carer or document on this page, and name no doctor: single doctors may not advertise in electronic media (see `docs/doctor-visits.md`). Name no medicine and no price either: that would be advertising one (see `docs/pharmacy.md`).

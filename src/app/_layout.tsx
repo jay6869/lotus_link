@@ -91,6 +91,12 @@ function pageName(path: string): string {
   if (is('/doctors')) return tr('See a doctor');
   if (is('/visit')) return tr('Doctor visit');
   if (is('/desk')) return tr('My clinic');
+  if (is('/pharmacies')) return tr('Pharmacies');
+  if (is('/medicine/chat')) return tr('Chat');
+  if (is('/medicine/new')) return tr('Ask for medicines');
+  if (is('/medicine')) return tr('Your medicines');
+  if (is('/counter')) return tr('My counter');
+  if (is('/blocked')) return tr('Blocked people');
   if (is('/request/new')) return tr('Ask for help');
   if (is('/request')) return tr('Your request');
   if (is('/provider')) return tr('My carer details');
@@ -99,6 +105,8 @@ function pageName(path: string): string {
   if (is('/privacy')) return tr('Privacy');
   if (is('/terms')) return tr('Terms of use');
   if (is('/admin/doctor')) return tr('Doctor');
+  if (is('/admin/pharmacy')) return tr('Pharmacy');
+  if (is('/admin/medicine')) return tr('Medicine request');
   if (is('/admin')) return tr(path === '/admin' ? 'Review' : 'Application');
   return '';
 }
@@ -125,13 +133,16 @@ function Opening() {
 /** Where Back goes when a page was opened from a link or refreshed, so there is no page before it. */
 function parentOf(path: string, signedIn: boolean): Href {
   if (!signedIn) return '/sign-in';
-  if (path.startsWith('/chat/')) return '/inbox';
+  if (/^\/(medicine\/)?chat\//.test(path)) return '/inbox';
   if (/^\/(booking|book-again)\//.test(path)) return '/bookings';
   if (/^\/visit\/(escort|notes)\//.test(path)) return path.replace(/\/(escort|notes)/, '') as Href;
   if (path.startsWith('/visit/')) return '/bookings';
   if (path.startsWith('/doctors/')) return '/doctors';
   if (path.startsWith('/desk/')) return '/desk';
-  if (/^\/(profile|provider|record|saved|help|privacy|terms|desk)/.test(path)) return '/account';
+  if (/^\/medicine\/(?!new)/.test(path)) return '/bookings';
+  if (path.startsWith('/pharmacies/')) return '/pharmacies';
+  if (path.startsWith('/counter/')) return '/counter';
+  if (/^\/(profile|provider|record|saved|blocked|help|privacy|terms|desk|counter)/.test(path)) return '/account';
   return '/(tabs)';
 }
 
@@ -221,6 +232,15 @@ function Screens() {
           <Stack.Screen name="desk/add" options={{ title: '' }} />
           <Stack.Screen name="desk/join" options={{ title: '' }} />
           <Stack.Screen name="desk/place" options={{ title: '' }} />
+          <Stack.Screen name="pharmacies/[id]" options={{ title: '' }} />
+          <Stack.Screen name="medicine/new" options={{ title: tr('Ask for medicines') }} />
+          <Stack.Screen name="medicine/[id]" options={{ title: tr('Your medicines') }} />
+          <Stack.Screen name="medicine/chat/[id]" options={{ title: '' }} />
+          <Stack.Screen name="counter/index" options={{ title: tr('My counter') }} />
+          <Stack.Screen name="counter/[id]" options={{ title: tr('Medicine request') }} />
+          <Stack.Screen name="counter/join" options={{ title: '' }} />
+          <Stack.Screen name="counter/hours" options={{ title: '' }} />
+          <Stack.Screen name="blocked" options={{ title: tr('Blocked people') }} />
           <Stack.Screen name="record" options={{ title: tr('My work record') }} />
           <Stack.Screen name="provider/apply" options={{ title: tr('Become a carer') }} />
           <Stack.Screen name="profile/edit" options={{ title: tr('Edit profile') }} />
@@ -232,6 +252,8 @@ function Screens() {
           <Stack.Screen name="admin/[id]" options={{ title: tr('Application') }} />
           <Stack.Screen name="admin/booking/[id]" options={{ title: tr('Booking') }} />
           <Stack.Screen name="admin/doctor/[id]" options={{ title: tr('Doctor') }} />
+          <Stack.Screen name="admin/pharmacy/[id]" options={{ title: tr('Pharmacy') }} />
+          <Stack.Screen name="admin/medicine/[id]" options={{ title: tr('Medicine request') }} />
           <Stack.Screen name="+not-found" options={{ title: '' }} />
         </Stack>
       </View>

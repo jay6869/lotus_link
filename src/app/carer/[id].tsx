@@ -4,12 +4,15 @@ import { useState } from 'react';
 import { useWindowDimensions, View } from 'react-native';
 
 import { ServiceTags, returning } from '@/components/care-cards';
-import { Avatar, Banner, Button, EmptyState, ErrorState, Figures, Group, IconButton, KeyValue, Loading, NameTitle, notify, Pill, Row, Screen, Section, Stars, T } from '@/components/ui';
+import { Safety } from '@/components/safety';
+import { Avatar, Banner, Button, EmptyState, ErrorState, Figures, Group, IconButton, KeyValue, Loading, NameTitle, notify, Pill, Row, Screen, Section, Stars, T, useReveal } from '@/components/ui';
 import { useAuth } from '@/lib/auth';
 import { LANGUAGES, LEVEL_TEXT, firstName, labelOf, placeText, plural, rateText, timeAgo, typeInfo, type ProviderReview, type SearchProvider } from '@/lib/care';
 import { setSaved } from '@/lib/favourites';
 import { must, useData } from '@/lib/hooks';
+import { usePharmacies } from '@/lib/pharmacy';
 import { hasRepeatCare } from '@/lib/repeat-care';
+import { PROFILE_REPORTS, reportListing } from '@/lib/safety';
 import { supabase } from '@/lib/supabase';
 import { tr, trf } from '@/lib/i18n';
 import { colors } from '@/theme';
@@ -26,6 +29,9 @@ export default function CarerProfile() {
   const avatar = useWindowDimensions().width < 360 ? 64 : 80;
   const { profile } = useAuth();
   const [allReviews, setAllReviews] = useState(false);
+  // Reports about a profile came to the database together with pharmacies.
+  const canReport = usePharmacies();
+  const { scrollRef, at, reveal } = useReveal<'safety'>();
   const { data, setData, error, reload } = useData<{ c: SearchProvider | null; reviews: ProviderReview[]; busyCanAnswer: boolean }>(
     async () => {
       const [c, r, repeat] = await Promise.all([supabase.rpc('search_providers', { p_id: id }), supabase.rpc('provider_reviews', { p_provider: id }), hasRepeatCare()]);
@@ -72,6 +78,8 @@ export default function CarerProfile() {
 
   return (
     <Screen
+      keyboard
+      scrollRef={scrollRef}
       footer={
         mine ? undefined : (
           <Row gap={12}>
@@ -191,7 +199,7 @@ export default function CarerProfile() {
       <Section title={reviews.length ? `Reviews (${reviews.length})` : 'Reviews'}>
         {reviews.length ? (
           <Group>
-            <View style={{ padding: 16, gap: 6 }} accessible accessibilityLabel={stars.map((x) => `${x.n} stars: ${x.count}`).join(', ')}>
+            <View style={{ padding: 16, gap: 6 }} accessible accessibilityLabel={stars.map((x) => trf('{0} stars: {1}', x.n, x.count)).join(', ')}>
               {stars.map((x) => (
                 <Row key={x.n} gap={8}>
                   <T v="caption" num style={{ width: 12 }}>
@@ -229,6 +237,12 @@ export default function CarerProfile() {
           <T v="small">No reviews yet. Families can rate a carer after each finished visit.</T>
         )}
       </Section>
+
+      {canReport && !mine ? (
+        <View onLayout={at('safety')}>
+          <Safety title="Report this profile" reasons={PROFILE_REPORTS} send={(reason) => reportListing('carer', c.id, reason)} onOpen={() => reveal('safety')} />
+        </View>
+      ) : null}
     </Screen>
   );
 }

@@ -12,9 +12,12 @@ import { useAuth } from '@/lib/auth';
 import { useDoctors } from '@/lib/doctors';
 import { useHomeSide } from '@/lib/home-side';
 import { tr } from '@/lib/i18n';
+import { usePharmacies } from '@/lib/pharmacy';
 import { useUnread } from '@/lib/unread';
 
 type IconName = ComponentProps<typeof Ionicons>['name'];
+/** The list to search on each side of Home. */
+const LISTS = { care: 'carers', doctors: 'doctors', pharmacy: 'pharmacies' } as const;
 /** An outline that fills up when its tab is chosen. */
 function icon(on: IconName, off: IconName) {
   return function TabIcon({ focused }: { focused: boolean }) {
@@ -48,7 +51,7 @@ export default function TabsLayout() {
   const { alerts, messages, reviews } = useUnread();
   const sidebar = useSidebar();
   const space = useTabBarSpace();
-  const doctors = useDoctors();
+  const there = { care: true, doctors: useDoctors(), pharmacy: usePharmacies() };
   // Home's own choice moves first, this bar follows.
   const side = useDeferredValue(useHomeSide());
   // Signed-out people are sent to sign-in by the root layout, which also remembers the page they wanted.
@@ -56,11 +59,12 @@ export default function TabsLayout() {
   const carer = profile.mode === 'carer';
   const reviewer = profile.mode === 'reviewer';
   // Not for this account: a link to one of these leads Home.
-  const closed = reviewer ? ['carers', 'doctors', 'work', 'bookings'] : carer ? ['carers', 'doctors'] : ['work'];
-  // A phone has room for one list to search: the one of the side chosen on Home. The sidebar shows both.
-  // A link opens the other one too, and this bar follows (showSide in both lists).
-  const other = !doctors ? ['doctors'] : sidebar ? [] : [side === 'doctors' ? 'carers' : 'doctors'];
-  const hidden = [...closed, ...other];
+  const lists: string[] = Object.values(LISTS);
+  const closed = reviewer ? [...lists, 'work', 'bookings'] : carer ? lists : ['work'];
+  // A phone has room for one list to search: the one of the side chosen on Home. The sidebar shows all there are.
+  // A link opens the others too, and this bar follows (showSide in each list).
+  const shown = (Object.keys(LISTS) as (keyof typeof LISTS)[]).filter((s) => (sidebar ? there[s] : s === side)).map((s) => LISTS[s] as string);
+  const hidden = [...closed, ...lists.filter((l) => !shown.includes(l))];
   // A reviewer's own chats belong to the family or carer side.
   const inbox = reviewer ? alerts : alerts + messages;
 
@@ -99,6 +103,7 @@ export default function TabsLayout() {
             />
             <Tabs.Screen name="carers" options={{ title: tr('Carers'), tabBarIcon: icon('people', 'people-outline'), href: closed.includes('carers') ? null : undefined }} />
             <Tabs.Screen name="doctors" options={{ title: tr('Doctors'), tabBarIcon: icon('medkit', 'medkit-outline'), href: closed.includes('doctors') ? null : undefined }} />
+            <Tabs.Screen name="pharmacies" options={{ title: tr('Pharmacies'), tabBarIcon: icon('storefront', 'storefront-outline'), href: closed.includes('pharmacies') ? null : undefined }} />
             <Tabs.Screen name="work" options={{ title: tr('Jobs'), tabBarIcon: icon('briefcase', 'briefcase-outline'), href: closed.includes('work') ? null : undefined }} />
             <Tabs.Screen name="bookings" options={{ title: tr('Bookings'), tabBarIcon: icon('calendar', 'calendar-outline'), href: closed.includes('bookings') ? null : undefined }} />
             <Tabs.Screen

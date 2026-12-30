@@ -20,7 +20,7 @@ const SKIP_ATTRS = new Set(['name', 'icon', 'kind', 'v', 'tone', 'size', 'testID
 const SKIP_PROPS = new Set(['icon', 'kind', 'tone', 'value', 'href', 'route', 'path', 'link', 'table', 'column', 'id', 'key', 'type', 'status', 'urgency', 'provider_type', 'mode', 'fontFamily', 'color', 'backgroundColor', 'borderColor', 'name']);
 
 // Found by the search but never shown as text.
-const NOT_TEXT = /-outline$|=eq\.|^INSERT$|^https?:|PushToken|avatar-|^Lotus Link$|^Rs\.$|^AM$|^PM$|^(approved carer|unread alert|unread message|finished job|finished visit|(?:person|people) waiting|numbers? left)$|^\((?:prefers-|hover: |any-pointer)|^(?:chat|note|request|doctor\.notes)\.\{0\}|^Run \d+_|^\{0\} opening$|^SLMC \{0\}$|^lotus\.|^linear-gradient|^bottom left$|deg$|^NFKC$|^Lotus Link \{0\}\{1\}$|^Lotus Link uses|^<svg |^width:\d|^M-?\d[\d\s.,A-Za-z-]*$|rgba\(|\dpx|\{0\}px|^\{0\}ms$|^cubic-bezier\(|^(?:rotate|scale)\(|^(?:width|color), /;
+const NOT_TEXT = /-outline$|=eq\.|^INSERT$|^https?:|PushToken|avatar-|^Lotus Link$|^Rs\.$|^AM$|^PM$|^(approved carer|unread alert|unread message|finished job|finished visit|(?:person|people) waiting|numbers? left)$|^\((?:prefers-|hover: |any-pointer)|^(?:chat|note|request|doctor\.notes|medicine|pharmacy)\.\{0\}|^\/(?:medicine|counter)\/\{0\}|^Run \d+_|^\{0\} opening$|^SLMC \{0\}$|^lotus\.|^linear-gradient|^bottom left$|deg$|^NFKC$|^Lotus Link \{0\}\{1\}$|^Lotus Link uses|^<svg |^width:\d|^M-?\d[\d\s.,A-Za-z-]*$|rgba\(|\dpx|\{0\}px|^\{0\}ms$|^cubic-bezier\(|^(?:rotate|scale)\(|^(?:width|color), /;
 const letters = (s) => (s.match(/\p{L}/gu) ?? []).length;
 function looksLikeText(s) {
   const t = s.trim();
@@ -61,7 +61,7 @@ export function extract() {
   };
 
   // The reviewer screens (src/app/admin) are for the Lotus Link team and stay in English.
-  const list = files(path.join(root, 'src')).filter((f) => !/src\/(i18n\/|app\/admin\/|lib\/demo(?:-doctors)?\.ts$|lib\/i18n\.ts$|theme\.ts$|components\/language\.tsx$)/.test(f));
+  const list = files(path.join(root, 'src')).filter((f) => !/src\/(i18n\/|app\/admin\/|lib\/(?:no-demo|demo(?:-doctors|-pharmacy)?)\.ts$|lib\/i18n\.ts$|theme\.ts$|components\/language\.tsx$)/.test(f));
   for (const file of list) {
     const src = ts.createSourceFile(file, fs.readFileSync(file, 'utf8'), ts.ScriptTarget.Latest, true, file.endsWith('x') ? ts.ScriptKind.TSX : ts.ScriptKind.TS);
     const rel = path.relative(root, file);
@@ -137,8 +137,16 @@ export function extract() {
     const sql = fs.readFileSync(path.join(root, 'supabase/migrations', f), 'utf8');
     const where = `supabase/migrations/${f}`;
     for (const m of sql.matchAll(/raise exception '((?:[^']|'')+)'/g)) add(m[1].replace(/''/g, "'").replace(/%/g, () => '{0}'), where);
+    // raise exception '%', case when … then 'One sentence.' else 'Another.' end
+    for (const m of sql.matchAll(/raise exception '%', case([\s\S]*?)\bend;/g)) for (const t of m[1].matchAll(/\b(?:then|else)\s+'((?:[^']|'')+)'/g)) add(t[1].replace(/''/g, "'"), where);
     // notify(who, 'kind', 'Title', 'Body', …), and doctor_notify(visit, 'Title', 'Body'), which finds out who by itself.
-    const alerts = [...sql.matchAll(/\bnotify(?:_once)?\(\s*[\w.]+(?:\([\w.]*\))?,\s*'[a-z_]+',([\s\S]*?)\);/g), ...sql.matchAll(/doctor_notify\(\s*[\w.]+,(\s*'[\s\S]*?)\);/g)];
+    // tell_family(request, 'Title', 'Body') and tell_pharmacy(pharmacy, request, 'Title', 'Body') do the same for medicines.
+    const alerts = [
+      ...sql.matchAll(/\bnotify(?:_once)?\(\s*[\w.]+(?:\([\w.]*\))?,\s*'[a-z_]+',([\s\S]*?)\);/g),
+      ...sql.matchAll(/doctor_notify\(\s*[\w.]+,(\s*'[\s\S]*?)\);/g),
+      ...sql.matchAll(/tell_family\(\s*[\w.]+,(\s*'[\s\S]*?)\);/g),
+      ...sql.matchAll(/tell_pharmacy\(\s*[\w.]+,\s*[\w.]+,(\s*'[\s\S]*?)\);/g),
+    ];
     for (const m of alerts) {
       // Split the remaining arguments at top-level commas, then turn 'a' || x || 'b' into "a{0}b".
       const args = [];
@@ -154,6 +162,12 @@ export function extract() {
       }
       args.push(cur);
       for (const a of args.slice(0, 2)) {
+        // case when … then 'One' else 'Other' end
+        const either = /^\s*case\b[\s\S]*\bend\s*$/.test(a) ? [...a.matchAll(/\b(?:then|else)\s+'((?:[^']|'')+)'/g)] : [];
+        if (either.length) {
+          for (const e of either) add(e[1].replace(/''/g, "'"), where);
+          continue;
+        }
         const parts = a.split('||').map((x) => x.trim());
         if (parts.length === 1 && !/^'/.test(parts[0])) continue;
         let i = 0;

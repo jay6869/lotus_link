@@ -1,5 +1,5 @@
 // Where to go once someone has signed in. A link to a booking opens that booking after
-// the sign-in screen, and a carer or doctor who joins goes straight to their own form.
+// the sign-in screen, and a carer, doctor or pharmacy who joins goes straight to their own form.
 import { router, type Href } from 'expo-router';
 
 import { ownLink } from './links';
@@ -17,11 +17,14 @@ export function openLater(path: string | null, uid: string | null = null) {
 }
 
 /** What someone joins for. Everybody can use the family side; it is where a new account starts. */
-export type Joining = 'family' | 'carer' | 'doctor';
+export type Joining = 'family' | 'carer' | 'doctor' | 'pharmacy';
 const FROM_HOMEPAGE: [start: string, as: Joining][] = [
   ['/provider/apply', 'carer'], // "Apply as a carer"
   ['/desk', 'doctor'], // "I'm a doctor"
+  ['/counter', 'pharmacy'], // "I run a pharmacy"
   ['/doctors', 'family'], // "Find a doctor"
+  ['/pharmacies', 'family'], // "Find medicines"
+  ['/medicine', 'family'],
 ];
 
 /** Which button on the homepage brought someone here, on a device nobody has signed in on: they need a new account first. */
@@ -31,7 +34,7 @@ export function comesToJoin(): Joining | null {
   return FROM_HOMEPAGE.find(([start]) => path.startsWith(start))?.[1] ?? null;
 }
 
-const TABS = ['/', '/carers', '/doctors', '/work', '/bookings', '/inbox', '/account'];
+const TABS = ['/', '/carers', '/doctors', '/pharmacies', '/work', '/bookings', '/inbox', '/account'];
 
 /** Someone pressed "Sign out": whoever signs in next starts on Home, not on the page this person left. */
 export function forgetPages() {

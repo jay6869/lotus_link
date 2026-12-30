@@ -302,7 +302,7 @@ export default function Job() {
                     feel="row"
                     onPress={() => setMessage((m) => (m.trim() ? `${m.trim()} ${tr(q)}` : tr(q)).slice(0, 500))}
                     accessibilityRole="button"
-                    accessibilityLabel={tr(`Add: ${q}`)}
+                    accessibilityLabel={trf('Add: {0}', tr(q))}
                     style={{ flexDirection: 'row', gap: 12, alignItems: 'center', minHeight: 48, paddingHorizontal: 16, paddingVertical: 10 }}>
                     <Ionicons name="add-circle-outline" size={20} color={colors.primary} />
                     <T v="body" style={{ flex: 1 }}>

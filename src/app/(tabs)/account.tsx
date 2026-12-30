@@ -11,7 +11,8 @@ import { Avatar, confirm, Group, ListRow, notify, Screen, Section, Segmented, Si
 import { useAuth, type Mode } from '@/lib/auth';
 import { APPLICATION_STATUS_TEXT, type MyBooking } from '@/lib/care';
 import { useDoctors } from '@/lib/doctors';
-import { useLang } from '@/lib/i18n';
+import { trf, useLang } from '@/lib/i18n';
+import { closeMyPharmacy, usePharmacies } from '@/lib/pharmacy';
 import { showPhone } from '@/lib/phone';
 import { errorText, isDemo, supabase } from '@/lib/supabase';
 import { deleteMyFiles } from '@/lib/upload';
@@ -21,6 +22,7 @@ export default function Account() {
   const { profile, session, providerStatus, setMode, signOut } = useAuth();
   const lang = useLang();
   const doctors = useDoctors();
+  const pharmacies = usePharmacies();
   const [busy, setBusy] = useState<'out' | 'delete' | null>(null);
   // "Edit" is a long word in Sinhala and Tamil. On a small phone the name needs the room, and the arrow says enough.
   const roomy = useWindowDimensions().width >= (lang === 'en' ? 340 : 380);
@@ -54,7 +56,7 @@ export default function Account() {
     }
     const yes = await confirm(
       'Delete your account?',
-      'This removes your profile, requests, bookings, messages and carer application for good. It cannot be undone.',
+      'This removes your profile and everything that belongs to it for good: requests, bookings, messages, photos and applications. It cannot be undone.',
       'Delete my account',
       true
     );
@@ -65,6 +67,7 @@ export default function Account() {
       // (PGRST202: a database from before this step existed. There the files go as they are.)
       const { error: kept } = await supabase.rpc('withdraw_my_application');
       if (kept && kept.code !== 'PGRST202') throw kept;
+      if (pharmacies) await closeMyPharmacy();
       await deleteMyFiles(profile.id);
       const { error } = await supabase.rpc('delete_my_account');
       if (error) throw error;
@@ -84,7 +87,7 @@ export default function Account() {
           feel="row"
           onPress={() => router.push('/profile/edit')}
           accessibilityRole="button"
-          accessibilityLabel={`${profile.full_name}. Edit profile`}
+          accessibilityLabel={trf('{0}. Edit profile', profile.full_name)}
           style={{ flexDirection: 'row', alignItems: 'center', gap: 14, padding: 16 }}>
           <Avatar name={profile.full_name} url={profile.avatar_url} size={56} />
           <View style={{ flex: 1, gap: 2 }}>
@@ -141,6 +144,7 @@ export default function Account() {
           />
           {!carer && !providerStatus ? <ListRow icon="medkit-outline" title="Become a carer" subtitle="Earn by caring for people near you" onPress={() => switchMode('carer')} /> : null}
           {!carer && doctors ? <ListRow icon="business-outline" title="For doctors: my clinic" subtitle="Give out numbers and run the line from a phone" onPress={() => router.push('/desk')} /> : null}
+          {!carer && pharmacies ? <ListRow icon="storefront-outline" title="For pharmacies: my counter" subtitle="Answer families nearby and keep their medicines ready" onPress={() => router.push('/counter')} /> : null}
         </Group>
       )}
 
@@ -154,6 +158,7 @@ export default function Account() {
       <Group inset={52}>
         <ListRow icon="help-buoy-outline" title="Help and safety" onPress={() => router.push('/help')} />
         <ListRow icon="lock-closed-outline" title="Privacy and your data" onPress={() => router.push('/privacy')} />
+        {pharmacies ? <ListRow icon="ban-outline" title="Blocked people" onPress={() => router.push('/blocked')} /> : null}
         <ListRow icon="document-text-outline" title="Terms of use" onPress={() => router.push('/terms')} />
       </Group>
 

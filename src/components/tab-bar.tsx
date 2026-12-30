@@ -46,6 +46,8 @@ export function TabBar({ state, descriptors, emitter, navigateToTab, hidden }: B
   const routes = state.routes.filter((r) => !hidden.includes(r.name) && descriptors[r.key]?.options.title);
   // -1: the page that is open has no tab here.
   const at = routes.findIndex((r) => r.key === state.routes[state.index].key);
+  // On the smallest phones "Pharmacies" is wider than its tab. Phones shrink it by themselves, browsers don't.
+  const narrow = !side && inner > 0 && inner / routes.length < 58;
 
   const items = routes.map((route) => {
     const { options } = descriptors[route.key];
@@ -69,7 +71,7 @@ export function TabBar({ state, descriptors, emitter, navigateToTab, hidden }: B
         {...stateProps({ selected: focused })}
         {...spaceKey(press)}
         accessibilityLabel={options.tabBarAccessibilityLabel ?? options.title}
-        style={side ? styles.sidePress : [styles.press, { borderRadius: height / 2 - PAD }]}>
+        style={side ? styles.sidePress : [styles.press, narrow && styles.close, { borderRadius: height / 2 - PAD }]}>
         <Glide springy scale={focused && !side ? 1.08 : 1} style={styles.icon}>
           {options.tabBarIcon?.({ focused, color, size: 24 })}
           {badge ? (
@@ -85,7 +87,7 @@ export function TabBar({ state, descriptors, emitter, navigateToTab, hidden }: B
           numberOfLines={1}
           adjustsFontSizeToFit={!side}
           minimumFontScale={0.75}
-          style={[focused ? fonts.semibold : fonts.medium, side ? styles.sideLabel : styles.label, fades, { color }]}>
+          style={[focused ? fonts.semibold : fonts.medium, side ? styles.sideLabel : styles.label, narrow && styles.narrow, fades, { color }]}>
           {options.title}
         </Text>
       </Press>
@@ -136,6 +138,8 @@ const styles = StyleSheet.create({
   press: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 2, paddingHorizontal: 2 },
   icon: { width: 30, height: 26, alignItems: 'center', justifyContent: 'center' },
   label: { fontSize: 11, lineHeight: 15, letterSpacing: -0.1, maxWidth: '100%', textAlign: 'center' },
+  narrow: { fontSize: 10, letterSpacing: -0.25 },
+  close: { paddingHorizontal: 0 },
   thumb: { backgroundColor: 'rgba(124,136,101,0.20)', boxShadow: 'inset 0px 1px 1px rgba(255,255,255,0.75), inset 0px -1px 1px rgba(255,255,255,0.35)' },
   badge: { position: 'absolute', top: -5, left: 17, minWidth: 18, height: 18, borderRadius: 9, paddingHorizontal: 4, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.rose },
   badgeText: { fontSize: 11, lineHeight: 15, color: colors.white },

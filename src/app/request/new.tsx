@@ -111,9 +111,12 @@ type Draft = {
   notes: string;
 };
 
-type Params = { edit?: string; like?: string; type?: ProviderType; carer?: string };
+type Params = { edit?: string; like?: string; type?: ProviderType; service?: string; carer?: string };
 
-/** New request, ?like=<id> to start from an earlier one, ?edit=<id> to change an open one, or ?carer=<id> to ask one carer. */
+/**
+ * New request, ?like=<id> to start from an earlier one, ?edit=<id> to change an open one, or ?carer=<id> to ask one carer.
+ * ?type= and ?service= choose the kind of help.
+ */
 export default function NewRequest() {
   const { profile } = useAuth();
   const { edit, like, carer: carerId } = useLocalSearchParams<Params>();
@@ -214,7 +217,12 @@ function RequestForm({
     return wanted && can.includes(wanted) ? wanted : can.includes('care_worker') ? 'care_worker' : (can[0] ?? 'care_worker');
   });
   // Kept for each type, so looking at another type and coming back loses nothing.
-  const [picked, setPicked] = useState<Partial<Record<ProviderType, string[]>>>(d?.picked ?? (i ? { [i.provider_type]: i.services } : {}));
+  const [picked, setPicked] = useState<Partial<Record<ProviderType, string[]>>>(() => {
+    const kept = d?.picked ?? (i ? { [i.provider_type]: i.services } : {});
+    // "Find someone to collect them" on a medicine request starts with that kind of help chosen.
+    const wanted = SERVICES[type].some((s) => s.value === params.service) ? params.service! : null;
+    return wanted && !kept[type]?.includes(wanted) ? { ...kept, [type]: [...(kept[type] ?? []), wanted] } : kept;
+  });
   const services = picked[type] ?? [];
   const setServices = (v: string[]) => setPicked((cur) => ({ ...cur, [type]: v }));
   const [patientLabel, setPatientLabel] = useState(i?.patient_label ?? d?.patientLabel ?? '');
@@ -476,7 +484,7 @@ function RequestForm({
 
       {step === 0 ? (
         <>
-          <View style={{ gap: 10 }} accessibilityRole="radiogroup" accessibilityLabel="Type of help">
+          <View style={{ gap: 10 }} accessibilityRole="radiogroup" accessibilityLabel={tr('Type of help')}>
             <T v="label">Type of help</T>
             {types.map((t) => (
               <ChoiceCard

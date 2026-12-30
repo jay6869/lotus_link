@@ -12,6 +12,7 @@ import { doctorVisit, escortState, isUpcoming, readTurn, TRAVEL, updateVisit, ty
 import { useData, useEvery } from '@/lib/hooks';
 import { tr, trf } from '@/lib/i18n';
 import { useLeaveGuard } from '@/lib/leave-guard';
+import { usePharmacies } from '@/lib/pharmacy';
 import { errorText, isDemo } from '@/lib/supabase';
 import { colors } from '@/theme';
 
@@ -334,6 +335,7 @@ function Questions({ v, live, busy, onSave, problem }: { v: DoctorVisit; live: b
 
 function Notes({ v, canWrite, now }: { v: DoctorVisit; canWrite: boolean; now: number }) {
   const n = v.note;
+  const canAsk = usePharmacies();
   const write = () => router.push(`/visit/notes/${v.id}`);
   if (!n) {
     return (
@@ -371,6 +373,9 @@ function Notes({ v, canWrite, now }: { v: DoctorVisit; canWrite: boolean; now: n
       <T v="caption">
         {n.mine ? trf('You wrote this {0}.', tr(timeAgo(n.updated_at))) : trf('{0} wrote this {1}.', n.by || tr('The carer'), tr(timeAgo(n.updated_at)))} {tr('It is not a prescription. Follow the paper from the doctor.')}
       </T>
+      {v.role === 'family' && n.medicines && canAsk ? (
+        <Button title="Ask pharmacies for these medicines" kind="soft" size="md" icon="storefront-outline" onPress={() => router.push(`/medicine/new?visit=${v.id}`)} />
+      ) : null}
       {v.role === 'family' && next && next > now - 86400000 ? (
         <Button title="Take a number for the next visit" kind="soft" size="md" icon="repeat-outline" onPress={() => router.push(v.doctor_id ? `/doctors/${v.doctor_id}` : '/doctors/outside')} />
       ) : null}

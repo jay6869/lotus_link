@@ -168,15 +168,19 @@ h1 { font-size: calc(clamp(54px, 8.2vw, 148px) * var(--fit)); }
 .card .tag { font-size: 13px; }
 .card hr { border: 0; height: 1px; background: rgba(74, 90, 66, 0.16); margin: 4px 0; }
 .card .rate { font: 400 28px/1.3 var(--display); color: var(--ink); }
-/* The doctor's line: two numbers side by side, and what they mean for you. The three lines share one place, so the card keeps its size. */
+/* The doctor's line and the pharmacies' answers: two numbers side by side, and what they mean for you. The three lines share one place, so the card keeps its size. */
 .numbers { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; overflow: clip; }
 .numbers b { display: block; font: 400 52px/1.15 var(--display); color: var(--ink); font-variant-numeric: lining-nums; }
 .numbers .inside { color: var(--deep); }
+html[lang='ta'] .numbers span { font-size: 0.93em; }
 .say-now { display: grid; }
 .say-now span { grid-area: 1 / 1; visibility: hidden; opacity: 0; transform: translateY(8px); transition: opacity 0.12s, transform 0s 0.12s, visibility 0s 0.12s; }
-[data-turn='home'] .home, [data-turn='leave'] .leave, [data-turn='now'] .now { visibility: visible; opacity: 1; transform: none; transition: opacity 0.4s 0.1s, transform 0.5s 0.1s var(--ease), visibility 0s 0.1s; }
+[data-turn='home'] .home, [data-turn='leave'] .leave, [data-turn='now'] .now, [data-turn='asked'] .asked, [data-turn='heard'] .heard, [data-turn='aside'] .aside { visibility: visible; opacity: 1; transform: none; transition: opacity 0.4s 0.1s, transform 0.5s 0.1s var(--ease), visibility 0s 0.1s; }
+/* Not answered yet, or not chosen: the number steps back. */
+#pharmacy .numbers b { transition: color 0.6s; }
+#pharmacy .numbers .wait, #pharmacy[data-turn='aside'] .numbers p:first-child b { color: #8d917a; }
 /* Longer than the other steps, so the numbers have room to go by. */
-#doctor { min-height: 200vh; min-height: 200lvh; }
+.long { min-height: 200vh; min-height: 200lvh; }
 .ok { display: flex; gap: 9px; align-items: center; font-weight: 500; color: var(--deep); }
 .ok svg { width: 20px; flex: none; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 .who { display: flex; gap: 14px; align-items: center; }
@@ -252,8 +256,10 @@ h1 { font-size: calc(clamp(54px, 8.2vw, 148px) * var(--fit)); }
   .end .foot { justify-content: center; gap: 8px; }
   .end .foot a { padding: 9px 15px; font-size: 14px; }
 }
-/* Phones: two buttons share the width of the page, side by side when the words fit, or else one above the other. */
-@media (max-width: 480px) { .brand span { display: none; } .two { align-self: stretch; } .two .btn { flex: 1 1 auto; padding: 0 clamp(16px, 6.5vw, 32px); } }
+/* Phones: the first button has a line of its own, the other two share the next one when the words fit, or else stand one above the other. */
+@media (max-width: 480px) { .brand span { display: none; } .three { align-self: stretch; } .three .btn { flex: 1 1 auto; padding: 0 clamp(14px, 4.4vw, 32px); } .three .btn:first-child { flex-basis: 100%; } html[lang='ta'] .card .rate { font-size: 20px; } }
+/* Tamil words fill a small phone down to the last button, so there is no room left for "scroll to open". */
+@media (max-width: 480px) and (max-height: 700px) { html[lang='ta'] .cue { display: none; } }
 /* Short, wide windows (a phone on its side) */
 @media (max-height: 520px) and (min-aspect-ratio: 1/1) {
   h1 { font-size: calc(15vh * var(--fit)); } .step .pin { grid-template-columns: minmax(0, 1fr) minmax(0, min(380px, 52vw)); } .step h2 { font-size: calc(min(16vh, 7.2vw) * var(--fit)); } .step .say { padding-top: max(68px, 20vh); } .step .say p { margin-top: 8px; font-size: 16px; } .card { margin-bottom: 5vh; padding: 16px 20px; gap: 6px; }
@@ -261,7 +267,8 @@ h1 { font-size: calc(clamp(54px, 8.2vw, 148px) * var(--fit)); }
   .checks .pin { padding-top: 76px; } .checks li { width: min(230px, 27vw); padding: 10px 15px; font-size: 13.5px; } .checks li:nth-child(1) { top: 70px; } .checks li:nth-child(2) { top: 47vh; } .checks li:nth-child(3) { bottom: 7vh; }
   .words .pin { gap: 8px; padding-top: 48px; } .tongues { flex-wrap: nowrap; } .tongues button { font-size: min(16vh, 7.6vw); } .words p, .lead { font-size: 16px; }
   .carers .pin { justify-content: flex-start; gap: 10px; padding-top: 68px; padding-bottom: 0; } .carers h2 { font-size: calc(min(13vh, 6vw) * var(--fit)); }
-  #doctor .pin { grid-template-columns: minmax(0, 1fr) minmax(0, min(310px, 46vw)); } .numbers b { font-size: 38px; } .card .rate { font-size: 24px; }
+  .three { gap: 8px; } .three .btn { min-height: 42px; padding: 0 13px; font-size: 14px; }
+  .long .pin { grid-template-columns: minmax(0, 1fr) minmax(0, min(310px, 46vw)); } .numbers b { font-size: 38px; } .card .rate { font-size: 24px; }
 }
 /* The smallest phones on their side: the panes stand in two columns beside the title instead of around the flower. */
 @media (max-height: 520px) and (min-aspect-ratio: 1/1) and (max-width: 700px) {
@@ -269,16 +276,24 @@ h1 { font-size: calc(clamp(54px, 8.2vw, 148px) * var(--fit)); }
   .checks ul li:nth-child(n) { position: static; width: auto; overflow-wrap: anywhere; } html[lang='ta'] .checks li { padding: 9px 10px; font-size: 12px; }
   .checks h2 { font-size: calc(32px * var(--fit)); max-width: 40vw; }
   .card { font-size: 14px; padding: 12px 16px; gap: 4px; } .av { width: 38px; height: 38px; } .step .say p, .carers p { font-size: 15px; }
-  .big-mark { width: 18vh; } .name { font-size: 10vh; margin-top: 0; } .end .pin { padding-top: 48px; padding-bottom: 60px; } .end .acts, .end .fine { margin-top: 5px; } .end .btn { min-height: 44px; } .fine { font-size: 14px; }
-  .end .foot { flex-wrap: nowrap; } .end .foot a { padding: 9px 14px; font-size: 13px; white-space: nowrap; }
+  .big-mark { width: 18vh; } .name { font-size: 10vh; margin-top: 0; } .end .acts, .end .fine { margin-top: 5px; } .end .btn { min-height: 44px; } .fine { font-size: 14px; }
   .numbers { font-size: 13px; } .numbers b { font-size: 30px; } .card .rate { font-size: 20px; }
-  .two { gap: 8px; } .two .btn { min-height: 42px; padding: 0 14px; font-size: 14.5px; } .carers .pin { gap: 8px; padding-left: 43vw; } .carers p { font-size: 14px; }
+  .three .btn { padding: 0 9px; } .hero .pin { gap: 8px; padding-bottom: 8px; } .carers .pin { gap: 8px; padding-left: 43vw; } .carers p { font-size: 14px; }
 }
 /* The smallest phones held upright */
 @media (max-width: 360px) and (max-height: 600px) {
   .step .pin { padding-top: 70px; padding-bottom: 14px; } .step .say p { font-size: 16px; margin-top: 6px; } .card { padding: 14px 16px; gap: 6px; font-size: 14px; }
-  .numbers b { font-size: 40px; } .two { gap: 8px; } .hero .btn { min-height: 50px; } .checks li { padding: 12px; font-size: 14px; }
+  .numbers b { font-size: 40px; } .cue { display: none; } .three { gap: 8px; } .three .btn { min-height: 50px; padding: 0 10px; font-size: 15px; } .checks li { padding: 12px; font-size: 14px; }
   .big-mark { width: 30vh; } .end .acts { margin-top: 16px; } .end .fine { margin-top: 12px; }
+}
+/* The last part on small windows: the words at the foot stand under the rest instead of on it, and the logo gives way. */
+@media (max-height: 520px) and (min-aspect-ratio: 1/1), (max-width: 480px) and (max-height: 700px) {
+  .end .pin { padding-top: 66px; padding-bottom: max(12px, env(safe-area-inset-bottom)); }
+  .end .big-mark { flex: 0 1 auto; min-height: 0; margin-top: auto; }
+  .end .fine { margin-bottom: auto; color: var(--deep); text-shadow: 0 0 3px var(--plaster), 0 0 9px var(--plaster), 0 0 16px var(--plaster); }
+  .end .foot { position: static; align-self: stretch; flex-wrap: wrap; justify-content: center; align-items: center; gap: 6px 8px; padding-top: 10px; }
+  .end .foot nav { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; }
+  .end .foot a { padding: 9px 14px; font-size: 13.5px; }
 }
 
 /* Nothing moves for people who ask for less motion; the flower still opens as they scroll. */
@@ -311,3 +326,14 @@ h1 { font-size: calc(clamp(54px, 8.2vw, 148px) * var(--fit)); }
 .plain .fine { margin: 40px 0 20px; }
 .plain .lost { font-size: 19px; }
 .plain .ways { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 32px; }
+/* The long pages: privacy, terms, deleting an account. scripts/legal-pages.mjs writes them. */
+.legal h1 { margin-bottom: 20px; }
+.legal .intro { font-size: 19px; color: var(--soft); max-width: 58ch; margin-bottom: 32px; }
+.legal article { padding: 22px 24px; border-top: 1px solid rgba(74, 90, 66, 0.12); scroll-margin-top: 90px; }
+.legal article:first-child { border: 0; }
+.legal h2 { font: 600 18px/1.4 var(--text); letter-spacing: 0; margin: 0 0 6px; }
+.legal article p { color: var(--soft); max-width: 68ch; overflow-wrap: break-word; }
+.steps { display: grid; gap: 12px; padding-left: 1.5em; font-size: 18px; max-width: 58ch; }
+.steps ::marker { font-weight: 600; color: var(--deep); }
+.steps ~ section { margin-top: 48px; }
+.plain .foot nav { display: flex; flex-wrap: wrap; gap: 0 22px; }

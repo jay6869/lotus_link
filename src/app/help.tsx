@@ -6,6 +6,8 @@ import { Fold, Glide, Press } from '@/components/motion';
 import { Button, Card, Group, Row, Screen, Section, T } from '@/components/ui';
 import { stateProps } from '@/lib/a11y';
 import { HELPLINES } from '@/lib/care';
+import { tr, trf } from '@/lib/i18n';
+import { usePharmacies } from '@/lib/pharmacy';
 import { useRepeatCare } from '@/lib/repeat-care';
 import { colors } from '@/theme';
 
@@ -65,6 +67,26 @@ const FAQ = [
     needs: 'repeat' as const,
   },
   {
+    q: 'How do I find medicines?',
+    a: 'Choose "Pharmacies" on Home and add your medicines, with a photo of the prescription if you have one. Checked pharmacies near you say what they have and what it costs. You choose one, it puts them aside, and you collect and pay there. Lotus Link sells no medicines.',
+    needs: 'pharmacy' as const,
+  },
+  {
+    q: 'Who sees my prescription?',
+    a: 'Only the pharmacy you choose, until you have collected the medicines. The others see the list, but not your name or the photo. The pharmacist still has to see the paper, so take it with you.',
+    needs: 'pharmacy' as const,
+  },
+  {
+    q: 'What is not possible with medicines?',
+    a: 'Strictly controlled medicines, such as strong painkillers, can’t be asked for here. Take that prescription to a hospital or a pharmacy yourself. Never change or stop a medicine because of what somebody writes in a chat: ask your doctor.',
+    needs: 'pharmacy' as const,
+  },
+  {
+    q: 'How do I block someone?',
+    a: 'Open a booking or a medicine request with them and tap "Block". You no longer find or reach each other, and they are not told. You can undo it in Profile, under "Blocked people".',
+    needs: 'pharmacy' as const,
+  },
+  {
     q: 'Can carers give medicines or injections?',
     a: 'Caregivers can remind and help with tablets. Injections, drips and wound dressing need a registered nurse. Choose "Registered nurse" as the minimum qualification when you post.',
   },
@@ -80,12 +102,14 @@ const TIPS = [
   'Agree on the hours, meals and the rate before the visit starts.',
   'Read the care notes after each visit and call if something looks wrong.',
   'Never share bank PINs, OTP codes or card numbers in chat.',
+  'Lotus Link is not a doctor. Ask a doctor or a pharmacist before you decide anything about your health.',
 ];
 
 export default function Help() {
   const [open, setOpen] = useState<number | null>(0);
   const repeatCare = useRepeatCare();
-  const questions = FAQ.filter((f) => !('needs' in f) || repeatCare);
+  const there = { repeat: repeatCare, pharmacy: usePharmacies() };
+  const questions = FAQ.filter((f) => !('needs' in f) || there[f.needs!]);
   return (
     <Screen>
       <Section title="Emergency numbers">
@@ -96,7 +120,7 @@ export default function Help() {
               feel="row"
               onPress={() => Linking.openURL(`tel:${h.number}`)}
               accessibilityRole="button"
-              accessibilityLabel={`Call ${h.label}, ${h.number.split('').join(' ')}`}
+              accessibilityLabel={trf('Call {0}, {1}', tr(h.label), h.number.split('').join(' '))}
               style={{ flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 16, minHeight: 60 }}>
               <View style={{ width: 40, height: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center', backgroundColor: i === 0 ? colors.danger : colors.dangerSoft }}>
                 <Ionicons name="call" size={18} color={i === 0 ? colors.white : colors.danger} />
@@ -134,7 +158,7 @@ export default function Help() {
                 <Press
                   feel="row"
                   onPress={() => setOpen(isOpen ? null : i)}
-                  accessibilityLabel={f.q}
+                  accessibilityLabel={tr(f.q)}
                   accessibilityRole="button"
                   {...stateProps({ expanded: isOpen })}
                   style={{ flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 16, paddingVertical: 14, minHeight: 52 }}>

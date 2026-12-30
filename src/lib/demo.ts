@@ -6,6 +6,7 @@
 
 import { CONTACT_MESSAGE, hasContactDetails } from './contact';
 import { carerDemoVisit, doctorDemo, doctorTables } from './demo-doctors';
+import { isBlocked, pharmaciesToReview, pharmacyDemo, pharmacyTables, pharmacyTriggers, unreadMedicines } from './demo-pharmacy';
 
 type Row = Record<string, any>;
 type Result = { data: any; error: { message: string } | null };
@@ -16,7 +17,9 @@ const hours = (h: number) => new Date(now + h * 3600 * 1000).toISOString();
 const stamp = () => new Date().toISOString();
 let seq = 1;
 const newId = (prefix: string) => `${prefix}-${seq++}`;
-const DOC_PLACEHOLDER = 'https://placehold.co/600x400/F7F2EA/5F7155/png?text=Sample+document';
+/** A drawn page that says "Sample document". It is kept here so the sample app asks no other site for it. */
+const DOC_PLACEHOLDER =
+  'data:image/png;base64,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';
 const later = (ms: number, fn: () => void) => setTimeout(fn, ms);
 
 // --- Seed data ----------------------------------------------------------------
@@ -293,6 +296,7 @@ const tables: Record<string, Row[]> = {
   visit_locations: visitLocations,
   push_tokens: pushTokens,
   ...doctorTables,
+  ...pharmacyTables,
 };
 
 const ID_PREFIX: Record<string, string> = {
@@ -306,15 +310,17 @@ const ID_PREFIX: Record<string, string> = {
   notifications: 'ntf',
   messages: 'msg',
   care_logs: 'log',
+  medicine_messages: 'mmsg',
 };
 
 /** Columns the database fills in when a row is inserted. */
 const DEFAULTS: Record<string, () => Row> = {
   messages: () => ({ sender_id: ME, read_at: null }),
+  medicine_messages: () => ({ sender_id: ME, read_at: null }),
   care_logs: () => ({ author_id: ME }),
   favourites: () => ({ user_id: ME }),
   reviews: () => ({ author_id: ME }),
-  reports: () => ({ reporter_id: ME, resolved: false }),
+  reports: () => ({ reporter_id: ME, resolved: false, about: 'visit', subject_id: null }),
   provider_references: () => ({ checked: false }),
   provider_documents: () => ({ status: 'pending', review_note: null }),
   care_requests: () => ({ seeker_id: ME, status: 'open', target_provider_id: null, repeat_weekdays: null, auto_book: false, declined_by: null, replaces_booking_id: null }),
@@ -595,6 +601,7 @@ const REPLIES = [
 ];
 
 const triggers: Record<string, { before?: (row: Row) => string | null; after?: (row: Row) => void }> = {
+  ...pharmacyTriggers,
   care_requests: {
     before(row) {
       if ([row.notes, row.condition, row.hospital_name].some(hasContactDetails)) return CONTACT_MESSAGE;
@@ -609,6 +616,7 @@ const triggers: Record<string, { before?: (row: Row) => string | null; after?: (
       const b = bookings.find((x) => x.id === row.booking_id);
       if (!b || ![b.seeker_id, b.provider_id].includes(row.sender_id)) return 'You are not part of this booking.';
       if (!String(row.body ?? '').trim()) return 'Message is empty.';
+      if (isBlocked(b.seeker_id === ME ? b.provider_id : b.seeker_id)) return 'You blocked this person. Unblock them first, under Profile.';
       return null;
     },
     after(m) {
@@ -653,9 +661,9 @@ const triggers: Record<string, { before?: (row: Row) => string | null; after?: (
   },
   reports: {
     after(rep) {
-      // Mirrors after_report_insert(): a report about a carer pauses them while it is checked.
+      // Mirrors after_report_insert(): a report about a visit pauses the carer while it is checked.
       const b = bookings.find((x) => x.id === rep.booking_id);
-      if (b ? b.provider_id === rep.reported_id : providers.some((p) => p.id === rep.reported_id)) {
+      if (rep.about === 'visit' && b?.provider_id === rep.reported_id) {
         pauseProvider(rep.reported_id, 'Paused while a safety report is checked. A reviewer will call you.');
       }
       profiles.filter((x) => x.is_admin).forEach((a) => notify(a.id, 'review', 'New safety report', String(rep.reason).slice(0, 120), '/admin'));
@@ -675,7 +683,7 @@ const rpcs: Record<string, (args: Row) => Result> = {
     const p = providers.find((x) => x.id === ME);
     if (!p) return ok([]);
     const rows = careRequests
-      .filter((r) => (!p_id || r.id === p_id) && matches(p, r))
+      .filter((r) => (!p_id || r.id === p_id) && matches(p, r) && !isBlocked(r.seeker_id))
       .map((r) => {
         const { address_line, ward, patient_label, lat, lng, seeker_id, target_provider_id, ...safe } = r;
         void address_line; void ward; void patient_label;
@@ -922,7 +930,7 @@ const rpcs: Record<string, (args: Row) => Result> = {
   search_providers(a) {
     const q = String(a.p_query ?? '').trim().toLowerCase();
     const rows = providers
-      .filter((p) => p.status === 'approved' && p.id !== ME)
+      .filter((p) => p.status === 'approved' && p.id !== ME && !isBlocked(p.id))
       .filter((p) => !a.p_id || p.id === a.p_id)
       .filter((p) => !a.p_type || p.types.includes(a.p_type))
       .filter((p) => !a.p_district || p.district === a.p_district)
@@ -967,7 +975,7 @@ const rpcs: Record<string, (args: Row) => Result> = {
     return ok([
       {
         alerts: notifications.filter((n) => n.user_id === ME && !n.read_at && n.kind !== 'message').length,
-        messages: messages.filter((m) => mine.has(m.booking_id) && m.sender_id !== ME && !m.read_at).length,
+        messages: messages.filter((m) => mine.has(m.booking_id) && m.sender_id !== ME && !m.read_at).length + unreadMedicines(),
       },
     ]);
   },
@@ -1047,6 +1055,7 @@ const rpcs: Record<string, (args: Row) => Result> = {
       completed_bookings: bookings.filter((b) => b.status === 'completed').length,
       open_reports: reports.filter((r) => !r.resolved).length,
       doctors_to_review: doctorTables.doctors.filter((d) => d.status === 'submitted').length,
+      pharmacies_to_review: pharmaciesToReview(),
     });
   },
 
@@ -1125,6 +1134,30 @@ function choose(rr: Row, r: Row): Row {
 Object.assign(
   rpcs,
   doctorDemo({ ME, isReviewer: () => !!profileOf(ME)?.is_admin, firstName, profileOf, requests: careRequests, responses, bookings, notify, changed: () => changeListeners.forEach((fn) => fn()) })
+);
+// So does the pharmacy side, with blocking and reporting people.
+Object.assign(
+  rpcs,
+  pharmacyDemo({
+    ME,
+    isReviewer: () => !!profileOf(ME)?.is_admin,
+    firstName,
+    profileOf,
+    ownerOfDoctor: (id) => doctorTables.doctors.find((d) => d.id === id)?.owner_id,
+    bookings,
+    requests: careRequests,
+    responses,
+    plans: carePlans,
+    favourites,
+    reports,
+    insert: (table, row) => {
+      const saved = insertRow(table, row);
+      triggers[table]?.after?.(saved);
+      return saved;
+    },
+    notify,
+    changed: () => changeListeners.forEach((fn) => fn()),
+  })
 );
 
 // --- Query builder (the subset of supabase-js the app uses) --------------------

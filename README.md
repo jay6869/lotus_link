@@ -1,15 +1,13 @@
 # Lotus Link
 
-Android app (Expo SDK 58 + Supabase) for Sri Lanka, also as a web app. A family chooses on Home what they need: **care workers** (post a request and get matched with verified care workers, patient attendants and helpers nearby) or **doctors** (take a number at a clinic, see the live line and when to leave home).
+Android app (Expo SDK 58 + Supabase) for Sri Lanka, also as a web app. A family chooses on Home what they need: **care workers** (post a request and get matched with verified care workers, patient attendants and helpers nearby), **doctors** (take a number at a clinic, see the live line and when to leave home) or **pharmacies** (send a medicine list once, see who nearby has it, and collect it there).
 
-Spec of the care workers' side: [Lotus Link Care: care workers module spec](https://claude.ai/artifact/UHqR7YVzN38dBpUTz3zQrY). Doctors' side: [docs/doctor-visits.md](docs/doctor-visits.md).
+Spec of the care workers' side: [Lotus Link Care: care workers module spec](https://claude.ai/artifact/UHqR7YVzN38dBpUTz3zQrY). Doctors' side: [docs/doctor-visits.md](docs/doctor-visits.md). Pharmacies' side: [docs/pharmacy.md](docs/pharmacy.md).
 
-The pharmacy stock finder is on hold and is not in this code yet.
-
-## What's in the app (version 0.8.0)
+## What's in the app (version 0.9.0)
 
 **For families**
-- Home starts with the choice between **care workers** and **doctors**. The app remembers it. Bookings and Inbox hold both.
+- Home starts with the choice between **care workers**, **doctors** and **pharmacies**. The app remembers it. Bookings and Inbox hold all three.
 - Home with quick "Find a care worker / attendant / helper" tiles, upcoming visits, open requests and top-rated carers nearby.
 - **Carers** tab: search by name, filter by type, district, gender, language spoken, rating and "available now". Save favourites.
 - Carer profile: photo, checks passed (NIC, Grama Niladhari, police), qualifications, services, languages, reviews with a star breakdown, **Request this carer** directly.
@@ -35,6 +33,12 @@ The pharmacy stock finder is on hold and is not in this code yet.
 - Ask a checked patient attendant to go along. They see the turn and the family's questions, and write down what the doctor said if the patient agrees.
 - Doctors run their clinic from a phone (Profile > "For doctors: my clinic"): sessions, walk-ins, "The doctor is here", "Next", running late. Reviewers check the SLMC number before a doctor is listed.
 
+**Pharmacies** (needs migrations 11 and 12; how it works and the rules behind it: [docs/pharmacy.md](docs/pharmacy.md))
+- Write the medicines once, with a photo of the prescription if there is one. Up to 15 checked pharmacies nearby say what they have, what it costs and how long they keep it.
+- Choose one: it puts them aside, says when they are ready, and the family collects and pays at the counter. Chat with it, ask for the same again, or ask a helper to collect.
+- Pharmacies answer from a phone (Profile > "For pharmacies: my counter"). Reviewers compare the licence with the NMRA's list before families can find a pharmacy, and it leaves the list by itself when the licence runs out.
+- Lotus Link sells nothing and shows no public list of medicines, prices or stock.
+
 **Keeping bookings in the app** (the reasons to stay, and the rules that protect both sides)
 - Phone numbers, emails and chat apps are refused in offers, requests, carer profiles, reviews and names (`src/lib/contact.ts` in the app, `has_contact_details()` in the database). The examples in `scripts/contact-cases.json` test both.
 - The phone number is shared from booking until a day after the visit. The chat stays open.
@@ -45,7 +49,8 @@ The pharmacy stock finder is on hold and is not in this code yet.
 - **Alerts when the app is closed** (push notifications), including urgent requests. Chat text, care notes and report reasons are never put in the push itself.
 - **Sinhala, Tamil and English**: starts in the language of the phone or browser if it is one of these; change it on the welcome screen, sign-in screen or Profile.
 - Inbox with alerts and messages, unread badges, live updates.
-- Account: edit profile and photo, emergency contact, **change password** (asks for the current one), switch between family and carer mode, saved carers, help and safety (1990, 119, 1929), privacy (PDPA summary), delete account.
+- Account: edit profile and photo, emergency contact, **change password** (asks for the current one), switch between family and carer mode, saved carers, help and safety (1990, 119, 1929), privacy policy, terms, delete account.
+- **Block and report**: anyone a family, carer or pharmacy has to do with can be blocked (they no longer find each other) or reported, also a profile, a doctor or a pharmacy nobody has booked yet. Undo it under Profile > "Blocked people".
 - Reviewer side (only for `is_admin` accounts, which start there): the **Review** tab shows the carers waiting for a decision, open safety reports, and family requests that still have no carer, without patient names or addresses. On an application: verify or reject each document, approve, ask for changes or reject, and a warning when the NIC does not match the date of birth. On a report: both phone numbers and how the visit went. Reviewers get an alert for every new application and report.
 
 **Safety rules the database keeps** (since 0.6.0, migration 8; the app only shows what the database allows)
@@ -55,12 +60,13 @@ The pharmacy stock finder is on hold and is not in this code yet.
 - Reviewers read a chat or care notes only where a report was made.
 - An account cannot be deleted while a visit is booked or while the team is looking at a report or an application. A photo taken on a phone is saved again without the place and time the camera wrote into it.
 - Passwords need 8 characters. A new password signs the other devices out.
+- What has been over for 2 years is deleted when a reviewer opens the Review tab (`tidy_old_data()`), as the privacy policy says.
 
-**Not built yet:** in-app payments (PayHere). Families pay carers directly in cash or by bank transfer.
+**Not built yet:** in-app payments (PayHere). Families pay carers directly in cash or by bank transfer, and doctors and pharmacies at the counter.
 
 ## Try it without Supabase (demo mode)
 
-If there is no `.env.local`, the app runs in **demo mode** on fake sample data (`src/lib/demo.ts`). Nothing is saved, and everything resets when the app restarts. The demo also acts out the other side: carers answer your request after a few seconds, families pick you for a job, and chat messages get a reply.
+If there is no `.env.local`, the app runs in **demo mode** on fake sample data (`src/lib/demo.ts`). An app built with the two Supabase values has none of it inside: `metro.config.js` leaves the sample files out. Nothing is saved, and everything resets when the app restarts. The demo also acts out the other side: carers answer your request after a few seconds, families pick you for a job, and chat messages get a reply.
 
 1. `npm install`, then `npx expo start`.
 2. Press `w` to open it in your browser, or scan the QR code with **Expo Go** on your phone.
@@ -87,6 +93,8 @@ As soon as you add `.env.local` with real Supabase settings, the app uses Supaba
    8. `supabase/migrations/20261226000000_care_v8_security.sql` (the safety rules above, and speed: the carer search, the unread counter and the access rules). The app works without it, but the weaknesses it closes stay open, so run it before real people sign up.
    9. `supabase/migrations/20261228000000_care_v9_leaving.sql` (a carer whom a family had asked directly can delete the account)
    10. `supabase/migrations/20261229000000_doctor_visits_v10.sql` (doctor visits). It needs number 8 first. Until this one is run, the app hides everything about doctors and the rest works as before.
+   11. `supabase/migrations/20261230000000_safety_v11.sql` (blocking people, words that are refused, reports about a profile)
+   12. `supabase/migrations/20261230120000_pharmacy_v12.sql` (pharmacies, and deleting what is older than 2 years). Until this one is run, the app hides everything about pharmacies.
 
    (Or with the Supabase CLI: `npx supabase link` then `npx supabase db push`.)
 5. Copy `.env.example` to `.env.local` and fill in the two values from **Project Settings > API** (Project URL and publishable key).
@@ -112,7 +120,7 @@ Supabase > **Authentication > URL Configuration > Redirect URLs**: add `lotuslin
      ```
      Then Supabase > **Authentication > Hooks > Send SMS hook**: choose HTTPS, paste the function URL, generate the secret, and save it too: `npx supabase secrets set SEND_SMS_HOOK_SECRET='v1,whsec_...'`. Use `NotifyDEMO` as the Sender ID while testing.
    - **Twilio**: pick Twilio in the Phone provider settings and paste the Account SID, Auth Token and Message Service SID. No code needed.
-3. In `.env.local` and in `eas.json` (both build profiles) set `EXPO_PUBLIC_PHONE_SIGNIN=on`. Without it the sign-in screen only offers email (demo mode always shows both; the demo code is `123456`).
+3. Set `EXPO_PUBLIC_PHONE_SIGNIN=on` in `.env.local`, for the website in the settings of its host, and for the phone app among the EAS environment variables (see "Build an APK"). Without it the sign-in screen only offers email (demo mode always shows both; the demo code is `123456`).
 
 ### 3. Alerts when the app is closed (push)
 
@@ -218,7 +226,14 @@ npx eas-cli@latest login
 npx eas-cli@latest build -p android --profile preview
 ```
 
-It builds in the cloud and gives you a link to download the APK. `.env.local` is not uploaded, so to use real Supabase in that APK, put the same two values in `eas.json` under `build.preview.env` (the publishable key is safe to ship in the app). Left empty, the APK runs in demo mode.
+It builds in the cloud and gives you a link to download the APK. `.env.local` is not uploaded, so give EAS the same two values once (the publishable key is safe to ship in the app):
+
+```bash
+npx eas-cli@latest env:set --name EXPO_PUBLIC_SUPABASE_URL --value https://<your-project>.supabase.co --environment preview --environment production --visibility plaintext
+npx eas-cli@latest env:set --name EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY --value <publishable key> --environment preview --environment production --visibility plaintext
+```
+
+Without them the build stops and says so, instead of making an app that shows sample data. (For an APK with sample data on purpose, add a third one, `DEMO` with the value `1`, and leave the other two out.)
 
 For the Play Store, use `--profile production`. That makes an `.aab` signed with an upload key that EAS keeps for you.
 
@@ -228,6 +243,8 @@ For the Play Store, use `--profile production`. That makes an `.aab` signed with
 npx tsc --noEmit      # types
 npx expo export --platform android   # makes sure the Android bundle builds
 node scripts/i18n.mjs # text that still needs Sinhala or Tamil
+node scripts/legal-pages.mjs   # writes the public privacy, terms and account pages from src/lib/legal.ts; run it after changing that file
+node scripts/check-no-demo.mjs dist-site/app   # a finished build has no sample people in it (the site build runs this by itself)
 node --experimental-strip-types scripts/check-booking-order.mjs   # which visits Home and Bookings show first
 node --experimental-strip-types scripts/check-contact-filter.mjs  # phone numbers, emails and chat apps that must be caught, and text that must not
 node --experimental-strip-types scripts/check-turns.mjs           # turn and leaving times for doctor visits

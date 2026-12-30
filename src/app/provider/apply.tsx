@@ -8,6 +8,7 @@ import { statusCopy } from '@/components/application-status';
 import { ServiceTags } from '@/components/care-cards';
 import { LocationPicker, type Place } from '@/components/location-picker';
 import { Press } from '@/components/motion';
+import { PhotoButtons } from '@/components/photo-buttons';
 import { BackNext, Banner, Button, Card, Chips, ChoiceCard, confirm, ErrorState, ErrorText, Field, Group, KeyValue, Loading, notify, Pill, Row, Screen, Section, StepHeader, Swap, T, Toggle, toggleIn, useReveal } from '@/components/ui';
 import { colors } from '@/theme';
 import { stateProps } from '@/lib/a11y';
@@ -20,6 +21,7 @@ import {
   PROVIDER_TYPES,
   RADII,
   SERVICES,
+  asDate,
   dateText,
   isExactSpot,
   isValidNic,
@@ -28,6 +30,7 @@ import {
   placeText,
   plural,
   rateText,
+  realDate,
   typeInfo,
   typeTitle,
   type ApplicationStatus,
@@ -44,7 +47,7 @@ import { tr, trf } from '@/lib/i18n';
 import { useUnsaved } from '@/lib/leave-guard';
 import { cleanPhone, PHONE_HINT, showPhone } from '@/lib/phone';
 import { errorText, supabase } from '@/lib/supabase';
-import { canTakePhoto, pickPhoto, signedUrl, uploadProviderFile } from '@/lib/upload';
+import { signedUrl, uploadPrivateFile, type PickedFile } from '@/lib/upload';
 
 const STEPS = ['Type of work', 'About you', 'Qualifications', 'ID and references', 'Check and send'];
 const ID_DOCS: Exclude<DocKind, 'qualification'>[] = ['nic_front', 'nic_back', 'selfie', 'gn_certificate', 'police_clearance'];
@@ -111,22 +114,13 @@ function toForm(p: Provider): Form {
   };
 }
 
-/** Puts the dashes in while someone types the numbers: 19900521 becomes 1990-05-21. */
-const asDate = (typed: string) => {
-  const d = typed.replace(/\D/g, '').slice(0, 8);
-  return [d.slice(0, 4), d.slice(4, 6), d.slice(6)].filter(Boolean).join('-');
-};
-
 /** Full years since a date written as 1990-05-21, or null when there is no such day. */
 function ageFrom(date: string): number | null {
-  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(date);
-  if (!m) return null;
-  const [y, mo, d] = [Number(m[1]), Number(m[2]), Number(m[3])];
-  const born = new Date(y, mo - 1, d);
-  if (born.getFullYear() !== y || born.getMonth() !== mo - 1 || born.getDate() !== d) return null;
+  const born = realDate(date);
+  if (!born) return null;
   const now = new Date();
-  const had = now.getMonth() > mo - 1 || (now.getMonth() === mo - 1 && now.getDate() >= d);
-  return now.getFullYear() - y - (had ? 0 : 1);
+  const had = now.getMonth() > born.getMonth() || (now.getMonth() === born.getMonth() && now.getDate() >= born.getDate());
+  return now.getFullYear() - born.getFullYear() - (had ? 0 : 1);
 }
 
 const isQualified = (docs: ProviderDocument[], catalogue: QualificationType[]) =>
@@ -915,56 +909,9 @@ function DocCard({ doc, title, onChange }: { doc: ProviderDocument; title?: stri
   return title ? <Card>{body}</Card> : <View style={{ gap: 6 }}>{body}</View>;
 }
 
-type Photo = NonNullable<Awaited<ReturnType<typeof pickPhoto>>>;
-
-/** `ready` can stop the photo window from opening while something else is still missing. */
-function PhotoButtons({ onPicked, front, ready, onSending }: { onPicked: (f: Photo) => Promise<void>; front?: boolean; ready?: () => boolean; onSending?: (on: boolean) => void }) {
-  const [busy, setBusy] = useState<'camera' | 'library' | null>(null);
-  const [err, setErr] = useState<string | null>(null);
-  async function go(source: 'camera' | 'library') {
-    if (busy || (ready && !ready())) return;
-    setErr(null);
-    try {
-      const f = await pickPhoto(source, front);
-      if (!f) return;
-      setBusy(source);
-      onSending?.(true);
-      try {
-        await onPicked(f);
-      } finally {
-        onSending?.(false);
-      }
-    } catch (e) {
-      setErr(errorText(e));
-    } finally {
-      setBusy(null);
-    }
-  }
-  // A selfie is taken on the spot, unless this is a computer.
-  const gallery = !front || !canTakePhoto;
-  return (
-    <View style={{ gap: 6 }}>
-      <Row gap={12}>
-        {canTakePhoto ? (
-          <View style={{ flex: 1 }}>
-            <Button title="Take photo" icon="camera-outline" kind="soft" size="md" onPress={() => go('camera')} loading={busy === 'camera'} disabled={busy === 'library'} />
-          </View>
-        ) : null}
-        {gallery ? (
-          <View style={{ flex: 1 }}>
-            <Button title={canTakePhoto ? 'Gallery' : 'Choose a photo'} icon="images-outline" kind="soft" size="md" onPress={() => go('library')} loading={busy === 'library'} disabled={busy === 'camera'} />
-          </View>
-        ) : null}
-      </Row>
-      {busy ? <T v="caption">Sending the photo. This can take a moment.</T> : null}
-      <ErrorText text={err} />
-    </View>
-  );
-}
-
 /** Uploads a photo and adds it to the application. If the second part fails, the photo doesn't stay behind. */
-async function addDocument(uid: string, photo: Photo, row: { kind: DocKind; qualification_code?: string; institution?: string | null; year?: number | null; reference_number?: string | null }) {
-  const path = await uploadProviderFile(uid, photo, row.qualification_code ?? row.kind);
+async function addDocument(uid: string, photo: PickedFile, row: { kind: DocKind; qualification_code?: string; institution?: string | null; year?: number | null; reference_number?: string | null }) {
+  const path = await uploadPrivateFile('provider-docs', uid, photo, row.qualification_code ?? row.kind);
   const { error } = await supabase.from('provider_documents').insert({ provider_id: uid, file_path: path, ...row });
   if (!error) return;
   await supabase.storage.from('provider-docs').remove([path]);

@@ -1,11 +1,12 @@
-// The two halves of the family side: care workers, and doctors. Chosen at the top of Home and
-// kept on this device, so the app opens where somebody left it.
+// The parts of the family side: care workers, doctors, and pharmacies. Chosen at the top of Home
+// and kept on this device, so the app opens where somebody left it.
 import './supabase'; // installs localStorage on phones (expo-sqlite)
 import { useSyncExternalStore } from 'react';
 
 import { useDoctors } from './doctors';
+import { usePharmacies } from './pharmacy';
 
-export type HomeSide = 'care' | 'doctors';
+export type HomeSide = 'care' | 'doctors' | 'pharmacy';
 
 const KEY = 'lotus.home.side';
 const listeners = new Set<() => void>();
@@ -18,7 +19,8 @@ const subscribe = (l: () => void) => {
 
 function stored(): HomeSide {
   try {
-    return globalThis.localStorage?.getItem(KEY) === 'doctors' ? 'doctors' : 'care';
+    const kept = globalThis.localStorage?.getItem(KEY);
+    return kept === 'doctors' || kept === 'pharmacy' ? kept : 'care';
   } catch {
     return 'care';
   }
@@ -37,9 +39,9 @@ export function showSide(next: HomeSide) {
   listeners.forEach((l) => l());
 }
 
-/** Care workers as long as the database has no doctors yet (migration 10). */
+/** The side that is chosen. Care workers as long as the database doesn't have the chosen one yet (migrations 10 and 12). */
 export function useHomeSide(): HomeSide {
-  const doctors = useDoctors();
+  const there = { care: true, doctors: useDoctors(), pharmacy: usePharmacies() };
   const chosen = useSyncExternalStore(subscribe, snapshot, snapshot);
-  return doctors ? chosen : 'care';
+  return there[chosen] ? chosen : 'care';
 }

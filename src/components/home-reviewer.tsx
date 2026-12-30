@@ -1,6 +1,6 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
-import { router, useFocusEffect } from 'expo-router';
-import { useCallback, useState } from 'react';
+import { router, useFocusEffect, type Href } from 'expo-router';
+import { useCallback, useEffect, useState } from 'react';
 import { View } from 'react-native';
 
 import { AlertsPrompt } from '@/components/alerts';
@@ -12,13 +12,42 @@ import { APPLICATION_STATUS_TEXT, durationText, effectiveStatus, greeting, plura
 import { specialtyLabel, useDoctors, type DoctorStatus, type DoctorToCheck } from '@/lib/doctors';
 import { must, useData } from '@/lib/hooks';
 import { tr, trf } from '@/lib/i18n';
+import { usePharmacies, type PharmacyStatus, type PharmacyToCheck } from '@/lib/pharmacy';
 import { errorText, supabase } from '@/lib/supabase';
 import { useUnread, waitingReviews } from '@/lib/unread';
 import { offersOf } from '@/lib/visits';
 import { colors } from '@/theme';
 
 type Application = Pick<Provider, 'id' | 'status' | 'types' | 'district' | 'submitted_at' | 'approved_at'> & { profile: { full_name: string } | null };
-type Report = { id: string; reason: string; created_at: string; booking_id: string | null; reported: { full_name: string } | null };
+type Report = {
+  id: string;
+  reason: string;
+  created_at: string;
+  booking_id: string | null;
+  reported_id: string;
+  /** Since update 11: a visit, a profile, or a medicine request. */
+  about?: 'visit' | 'carer' | 'doctor' | 'pharmacy' | 'medicine';
+  subject_id?: string | null;
+  reported: { full_name: string } | null;
+};
+/** Once each time the app opens: what has been over for two years is deleted, as the privacy page says (migration 12). */
+let tidied = false;
+function tidyOldData() {
+  if (tidied) return;
+  tidied = true;
+  supabase.rpc('tidy_old_data').then(({ error }) => {
+    if (error) tidied = false;
+  });
+}
+/** Where a report is followed up. */
+function reportedPage(r: Report): { title: string; to: Href } | null {
+  if (r.booking_id) return { title: 'Open booking', to: `/admin/booking/${r.booking_id}` };
+  if (r.about === 'medicine' && r.subject_id) return { title: 'Open medicine request', to: `/admin/medicine/${r.subject_id}` };
+  if (r.about === 'pharmacy' && r.subject_id) return { title: 'Open pharmacy', to: `/admin/pharmacy/${r.subject_id}` };
+  if (r.about === 'doctor' && r.subject_id) return { title: 'Open doctor', to: `/admin/doctor/${r.subject_id}` };
+  if (r.about === 'carer') return { title: 'Open carer', to: `/admin/${r.reported_id}` };
+  return null;
+}
 type OpenRequest = Pick<CareRequest, 'id' | 'status' | 'provider_type' | 'district' | 'setting' | 'start_at' | 'pattern' | 'hours_per_day' | 'days' | 'urgency' | 'created_at' | 'expires_at' | 'target_provider_id'> & {
   responses: { status: string }[];
 };
@@ -31,6 +60,8 @@ type Data = {
   requests: OpenRequest[];
   /** Doctors who asked to be listed, or all of them. */
   doctors: DoctorToCheck[];
+  /** Pharmacies that asked to be listed or sent new details, or all of them. */
+  pharmacies: PharmacyToCheck[];
 };
 
 const APPLICATION = 'id, status, types, district, submitted_at, approved_at, profile:profiles!providers_id_fkey(full_name)';
@@ -42,7 +73,7 @@ const FILTERS: { value: string; label: string; title: string; empty: string; sta
   { value: 'closed', label: 'Rejected / suspended', title: 'Rejected or suspended', empty: 'No one is rejected or suspended.', statuses: ['rejected', 'suspended'] },
 ];
 
-const DOCTOR_STATUS: Record<DoctorStatus, string> = { submitted: 'To review', approved: 'Approved', changes_requested: 'Waiting for changes', rejected: 'Rejected', suspended: 'Suspended' };
+const DOCTOR_STATUS: Record<DoctorStatus & PharmacyStatus, string> = { submitted: 'To review', approved: 'Approved', changes_requested: 'Waiting for changes', rejected: 'Rejected', suspended: 'Suspended' };
 
 /** Rows before "Show all", so that open reports stay in reach when many carers wait. */
 const FIRST = 5;
@@ -59,11 +90,16 @@ export function ReviewerHome({ tab }: { tab?: boolean }) {
   const [all, setAll] = useState(false);
   const withDoctors = useDoctors();
   const [allDoctors, setAllDoctors] = useState(false);
+  const withPharmacies = usePharmacies();
+  const [allPharmacies, setAllPharmacies] = useState(false);
+  useEffect(() => {
+    if (withPharmacies) tidyOldData();
+  }, [withPharmacies]);
   const shown = FILTERS.find((f) => f.value === filter)!;
 
   const { data, refreshing, refresh, reload, error } = useData<Data>(
     async () => {
-      const [s, p, d, r, q, m] = await Promise.all([
+      const [s, p, d, r, q, m, c] = await Promise.all([
         supabase.rpc('admin_stats'),
         // Only what the list shows: the NIC number, birth date and home stay on the application page.
         supabase
@@ -76,7 +112,7 @@ export function ReviewerHome({ tab }: { tab?: boolean }) {
         supabase.from('provider_documents').select(`provider_id, provider:providers(${APPLICATION})`).eq('status', 'pending').order('created_at', { ascending: true }).limit(200),
         supabase
           .from('reports')
-          .select('id, reason, created_at, booking_id, reported:profiles!reports_reported_id_fkey(full_name)')
+          .select('*, reported:profiles!reports_reported_id_fkey(full_name)')
           .eq('resolved', false)
           .order('created_at', { ascending: false })
           .limit(50),
@@ -88,6 +124,7 @@ export function ReviewerHome({ tab }: { tab?: boolean }) {
           .order('start_at', { ascending: true })
           .limit(100),
         withDoctors ? supabase.rpc('admin_doctors', { p_all: allDoctors }) : null,
+        withPharmacies ? supabase.rpc('admin_pharmacies', { p_all: allPharmacies }) : null,
       ]);
       const stats = must(s) as AdminStats;
       const seen = new Set<string>();
@@ -100,9 +137,10 @@ export function ReviewerHome({ tab }: { tab?: boolean }) {
         reports: must(r) as unknown as Report[],
         requests: (must(q) as unknown as OpenRequest[]).filter((x) => effectiveStatus(x) === 'open'),
         doctors: m ? (must(m) as DoctorToCheck[]) : [],
+        pharmacies: c ? (must(c) as PharmacyToCheck[]) : [],
       };
     },
-    [filter, withDoctors, allDoctors],
+    [filter, withDoctors, allDoctors, withPharmacies, allPharmacies],
     { live: uid }
   );
 
@@ -116,7 +154,7 @@ export function ReviewerHome({ tab }: { tab?: boolean }) {
 
   if (!data && error) return <ErrorState title="Could not load the review page" message={error} onRetry={reload} />;
   if (!data) return <Loading label="Loading the review page" />;
-  const { stats, reports, requests, added, doctors } = data;
+  const { stats, reports, requests, added, doctors, pharmacies } = data;
   const applications = filter === 'todo' ? [...data.applications, ...added] : data.applications;
   const rows = all ? applications : applications.slice(0, FIRST);
 
@@ -170,24 +208,51 @@ export function ReviewerHome({ tab }: { tab?: boolean }) {
         </Section>
       ) : null}
 
+      {withPharmacies ? (
+        <Section
+          title={pharmacies.length ? trf(allPharmacies ? 'Pharmacies ({0})' : 'Pharmacies to check ({0})', pharmacies.length) : 'Pharmacies to check'}
+          action={allPharmacies ? 'Only those to check' : 'Show all'}
+          actionLabel={allPharmacies ? 'Show only the pharmacies to check' : 'Show all pharmacies'}
+          onAction={() => setAllPharmacies(!allPharmacies)}>
+          {pharmacies.length ? (
+            <Group inset={52}>
+              {pharmacies.map((x) => (
+                <ListRow
+                  key={x.id}
+                  icon="storefront-outline"
+                  title={x.name}
+                  subtitle={[x.district, x.changes ? tr('New details') : allPharmacies ? tr(DOCTOR_STATUS[x.status]) : trf('Sent {0}', tr(timeAgo(x.sent_at)))].join(' · ')}
+                  onPress={() => router.push(`/admin/pharmacy/${x.id}`)}
+                />
+              ))}
+            </Group>
+          ) : (
+            <T v="small">No pharmacy is waiting. New ones show up here.</T>
+          )}
+        </Section>
+      ) : null}
+
       {reports.length ? (
         <Section title={`Open reports (${reports.length})`}>
           <Group>
-            {reports.map((r) => (
-              <View key={r.id} style={{ padding: 16, gap: 8 }}>
-                <Row style={{ justifyContent: 'space-between', alignItems: 'flex-start' }} gap={8}>
-                  <T v="h3" style={{ flex: 1 }}>
-                    About {r.reported?.full_name ?? 'someone'}
-                  </T>
-                  <T v="caption">{timeAgo(r.created_at)}</T>
-                </Row>
-                <T raw>{r.reason}</T>
-                <Row gap={8} wrap>
-                  {r.booking_id ? <Button title="Open booking" kind="secondary" size="sm" full={false} onPress={() => router.push(`/admin/booking/${r.booking_id}`)} /> : null}
-                  <Button title="Mark resolved" kind="soft" size="sm" full={false} icon="checkmark" onPress={() => resolve(r.id)} />
-                </Row>
-              </View>
-            ))}
+            {reports.map((r) => {
+              const page = reportedPage(r);
+              return (
+                <View key={r.id} style={{ padding: 16, gap: 8 }}>
+                  <Row style={{ justifyContent: 'space-between', alignItems: 'flex-start' }} gap={8}>
+                    <T v="h3" style={{ flex: 1 }}>
+                      About {r.reported?.full_name ?? 'someone'}
+                    </T>
+                    <T v="caption">{timeAgo(r.created_at)}</T>
+                  </Row>
+                  <T raw>{r.reason}</T>
+                  <Row gap={8} wrap>
+                    {page ? <Button title={page.title} kind="secondary" size="sm" full={false} onPress={() => router.push(page.to)} /> : null}
+                    <Button title="Mark resolved" kind="soft" size="sm" full={false} icon="checkmark" onPress={() => resolve(r.id)} />
+                  </Row>
+                </View>
+              );
+            })}
           </Group>
         </Section>
       ) : null}
@@ -204,7 +269,7 @@ export function ReviewerHome({ tab }: { tab?: boolean }) {
         )}
       </Section>
 
-      <AlertsPrompt text="We will tell you when a carer applies or someone reports a problem." />
+      <AlertsPrompt text="We will tell you when a carer, a doctor or a pharmacy applies, or someone reports a problem." />
 
       <Section title="Numbers">
         <Group>

@@ -4,12 +4,15 @@ import { Linking, StyleSheet, View } from 'react-native';
 
 import { languageNames, openDirections, withoutTitle } from '@/components/doctor-cards';
 import { Press } from '@/components/motion';
-import { Avatar, Button, EmptyState, ErrorState, Group, ListRow, Loading, NameTitle, Row, Screen, Section, Sign, T } from '@/components/ui';
+import { Safety } from '@/components/safety';
+import { Avatar, Button, EmptyState, ErrorState, Group, ListRow, Loading, NameTitle, Row, Screen, Section, Sign, T, useReveal } from '@/components/ui';
 import { formatLkr, formatTime, placeText, plural } from '@/lib/care';
 import { doctorSessions, searchDoctors, sessionText, specialtyLabel, type Doctor, type OpenSession, type Place } from '@/lib/doctors';
 import { GONE } from '@/lib/errors';
 import { useData } from '@/lib/hooks';
-import { trf } from '@/lib/i18n';
+import { spoken, trf } from '@/lib/i18n';
+import { usePharmacies } from '@/lib/pharmacy';
+import { PROFILE_REPORTS, reportListing } from '@/lib/safety';
 import { toFive, turnAt } from '@/lib/turn';
 import { colors } from '@/theme';
 
@@ -19,6 +22,8 @@ const FIRST = 6;
 export default function DoctorPage() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const [all, setAll] = useState(false);
+  const canReport = usePharmacies();
+  const { scrollRef, at, reveal } = useReveal<'safety'>();
   const { data, error, reload, refreshing, refresh } = useData<{ d: Doctor | null; sessions: OpenSession[]; now: number }>(async () => {
     const [found, sessions] = await Promise.all([searchDoctors({ p_id: id }), doctorSessions(id)]);
     return { d: found[0] ?? null, sessions, now: Date.now() };
@@ -30,7 +35,7 @@ export default function DoctorPage() {
   const shown = all ? sessions : sessions.slice(0, FIRST);
 
   return (
-    <Screen refreshing={refreshing} onRefresh={refresh}>
+    <Screen keyboard scrollRef={scrollRef} refreshing={refreshing} onRefresh={refresh}>
       <Row gap={14}>
         <Avatar name={withoutTitle(d.full_name)} size={72} verified />
         <View style={{ flex: 1, gap: 2 }}>
@@ -71,6 +76,12 @@ export default function DoctorPage() {
           onPress={() => Linking.openURL('https://slmc.gov.lk/en/public/registers')}
         />
       </Group>
+
+      {canReport ? (
+        <View onLayout={at('safety')}>
+          <Safety title="Report this profile" reasons={PROFILE_REPORTS} send={(reason) => reportListing('doctor', d.id, reason)} onOpen={() => reveal('safety')} />
+        </View>
+      ) : null}
     </Screen>
   );
 }
@@ -116,7 +127,7 @@ function SessionRow({ s, now }: { s: OpenSession; now: number }) {
   );
   if (full) return <View style={st.row}>{words}</View>;
   return (
-    <Press feel="row" onPress={() => router.push(`/doctors/book/${s.id}?doctor=${s.doctor_id}`)} accessibilityRole="button" accessibilityLabel={[when, s.place.name, offer, late].filter(Boolean).join(', ')} style={st.row}>
+    <Press feel="row" onPress={() => router.push(`/doctors/book/${s.id}?doctor=${s.doctor_id}`)} accessibilityRole="button" accessibilityLabel={spoken([when, s.place.name, offer, late])} style={st.row}>
       {words}
       <Sign name="chevron-forward" size={18} color={colors.muted} />
     </Press>

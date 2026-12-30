@@ -8,6 +8,7 @@ import { ServiceTags } from '@/components/care-cards';
 import { LinkedDoctorVisit } from '@/components/doctor-cards';
 import { MAP_AVAILABLE, PinMap } from '@/components/map';
 import { Press } from '@/components/motion';
+import { blockNow, QuietRow } from '@/components/safety';
 import {
   Avatar,
   BackNext,
@@ -79,8 +80,10 @@ import { currentPosition } from '@/lib/here';
 import { must, useData } from '@/lib/hooks';
 import { tr, trf } from '@/lib/i18n';
 import { startSharing, stopSharing, useLocationShare } from '@/lib/location-share';
+import { usePharmacies } from '@/lib/pharmacy';
 import { showPhone } from '@/lib/phone';
 import { bookingContact, findAnotherCarer, useRepeatCare, type Contact } from '@/lib/repeat-care';
+import { blockPerson } from '@/lib/safety';
 import { errorText, supabase } from '@/lib/supabase';
 import { numberShared } from '@/lib/visits';
 import { colors, radius } from '@/theme';
@@ -106,7 +109,7 @@ const NO_SHOW_AFTER = 20 * 60 * 1000;
 /** Starting a visit this long before its time is probably the wrong booking. */
 const EARLY = 2 * 3600 * 1000;
 
-/** The two quiet lines at the end: cancel and report. */
+/** The quiet lines at the end: cancel and report. */
 const line = { flexDirection: 'row', alignItems: 'center', gap: 14, minHeight: 52, paddingHorizontal: 16 } as const;
 
 const FAMILY_REASONS = ['Plans changed', 'Patient is better', 'Found someone else', 'Can’t reach the carer', 'Other'];
@@ -116,10 +119,13 @@ const CARER_REASONS = ['I am ill', 'Family emergency', 'I can’t get there', 'C
 type Spot = 'visit' | 'confirm' | 'another' | 'weekly' | 'note' | 'review' | 'panel';
 
 export default function BookingDetail() {
-  const { id } = useLocalSearchParams<{ id: string }>();
+  /** The chat opens the report form here (?panel=report). */
+  const { id, panel: asked } = useLocalSearchParams<{ id: string; panel?: string }>();
   const { profile } = useAuth();
   const me = profile?.id ?? '';
   const repeatCare = useRepeatCare();
+  // Blocking came to the database together with pharmacies.
+  const canBlock = usePharmacies();
   const [busy, setBusy] = useState<string | null>(null);
   const [err, setErr] = useState<{ at: Spot; text: string } | null>(null);
   const fail = (at: Spot, text: string) => setErr({ at, text });
@@ -130,18 +136,20 @@ export default function BookingDetail() {
   const [logText, setLogText] = useState(() => readDraft<string>(noteKey) ?? '');
   const [stars, setStars] = useState(0);
   const [comment, setComment] = useState('');
-  const [panel, setPanel] = useState<'none' | 'cancel' | 'report'>('none');
+  const [panel, setPanel] = useState<'none' | 'cancel' | 'report'>(asked === 'report' ? 'report' : 'none');
   const [reason, setReason] = useState('');
   const [details, setDetails] = useState('');
 
   // The report form and the rating are far down the page: bring them into view when they open.
   const { scrollRef, at, reveal } = useReveal<'panel' | 'review'>();
-  const goTo = useRef<'panel' | 'review' | null>(null);
+  const goTo = useRef<'panel' | 'review' | null>(asked === 'report' ? 'panel' : null);
   const arrive = (key: 'panel' | 'review') => (e: LayoutChangeEvent) => {
     at(key)(e);
     if (goTo.current !== key) return;
     goTo.current = null;
-    reveal(key);
+    // On a page that has just opened, the scroll area takes a moment to know how long it is.
+    if (asked) setTimeout(() => reveal(key), 60);
+    else reveal(key);
   };
 
   const { data, error, reload, refreshing, refresh } = useData<Data>(
@@ -296,6 +304,16 @@ export default function BookingDetail() {
     closePanel();
     notify('Report sent', 'The Lotus Link team reads it and contacts you about it. In an emergency call 119.');
   }
+
+  const block = () =>
+    blockNow({
+      title: trf('Block {0}?', first),
+      message: carer
+        ? 'You no longer see each other in Lotus Link, and booked visits between you are cancelled. They are not told why.'
+        : 'They can no longer offer to help you, and booked visits between you are cancelled. They are not told why.',
+      run: () => blockPerson(other.id),
+      done: reload,
+    });
 
   function openPanel(which: 'cancel' | 'report') {
     goTo.current = 'panel';
@@ -632,7 +650,7 @@ export default function BookingDetail() {
           onPress={() => Linking.openURL('tel:1990')}
           style={{ flexDirection: 'row', alignItems: 'center', gap: 12, backgroundColor: colors.dangerSoft, borderRadius: radius.lg, padding: 16 }}
           accessibilityRole="button"
-          accessibilityLabel="Medical emergency. Call 1990 Suwa Seriya ambulance">
+          accessibilityLabel={tr('Medical emergency. Call 1990 Suwa Seriya ambulance')}>
           <View style={{ width: 40, height: 40, borderRadius: 20, backgroundColor: colors.danger, alignItems: 'center', justifyContent: 'center' }}>
             <Ionicons name="call" size={20} color={colors.white} />
           </View>
@@ -650,20 +668,21 @@ export default function BookingDetail() {
       {panel === 'none' ? (
         <Group>
           {active ? (
-            <Press feel="row" onPress={() => openPanel('cancel')} accessibilityRole="button" accessibilityLabel={weekly ? 'Skip this visit' : 'Cancel booking'} style={line}>
+            <Press feel="row" onPress={() => openPanel('cancel')} accessibilityRole="button" accessibilityLabel={tr(weekly ? 'Skip this visit' : 'Cancel booking')} style={line}>
               <Ionicons name="close-circle-outline" size={22} color={colors.danger} />
               <T v="body" color={colors.danger} style={{ flex: 1 }}>
                 {weekly ? 'Skip this visit' : 'Cancel booking'}
               </T>
             </Press>
           ) : null}
-          <Press feel="row" onPress={() => openPanel('report')} accessibilityRole="button" accessibilityLabel="Report a problem" style={line}>
+          <Press feel="row" onPress={() => openPanel('report')} accessibilityRole="button" accessibilityLabel={tr('Report a problem')} style={line}>
             <Ionicons name="flag-outline" size={22} color={colors.inkSoft} />
             <T v="body" style={{ flex: 1 }}>
               Report a problem
             </T>
             <Sign name="chevron-forward" size={18} color={colors.muted} />
           </Press>
+          {canBlock ? <QuietRow icon="ban-outline" title="Block" onPress={block} /> : null}
         </Group>
       ) : (
         <View onLayout={arrive('panel')}>

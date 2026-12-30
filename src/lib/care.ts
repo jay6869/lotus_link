@@ -248,10 +248,15 @@ export const formatWhen = (iso: string) => {
   return `${tr(WEEKDAYS[d.getDay()])} ${dayMonth(d.getDate(), d.getMonth())}, ${formatTime(iso)}`;
 };
 
+/** "8:30 AM" for a time of day in minutes after midnight. 1440 is midnight again. */
+export const clockText = (minutes: number) => {
+  const h = Math.floor(minutes / 60) % 24;
+  return inOnePiece(trf(h < 12 ? '{0} AM' : '{0} PM', `${h % 12 || 12}:${pad(minutes % 60)}`));
+};
+
 export const formatTime = (iso: string) => {
   const d = new Date(iso);
-  const h = d.getHours();
-  return inOnePiece(trf(h < 12 ? '{0} AM' : '{0} PM', `${h % 12 || 12}:${pad(d.getMinutes())}`));
+  return clockText(d.getHours() * 60 + d.getMinutes());
 };
 
 export const formatDay = (iso: string) => {
@@ -269,6 +274,21 @@ export const dateText = (ymd: string) => {
   const [y, m, d] = ymd.split('-').map(Number);
   return `${dayMonth(d, m - 1)} ${y}`;
 };
+
+/** Puts the dashes in while someone types the numbers: 19900521 becomes 1990-05-21. */
+export const asDate = (typed: string) => {
+  const d = typed.replace(/\D/g, '').slice(0, 8);
+  return [d.slice(0, 4), d.slice(4, 6), d.slice(6)].filter(Boolean).join('-');
+};
+
+/** The day written as 1990-05-21, or null when there is no such day. */
+export function realDate(ymd: string): Date | null {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(ymd);
+  if (!m) return null;
+  const [y, mo, d] = [Number(m[1]), Number(m[2]), Number(m[3])];
+  const day = new Date(y, mo - 1, d);
+  return day.getFullYear() === y && day.getMonth() === mo - 1 && day.getDate() === d ? day : null;
+}
 
 /** "just now", "5 min ago", "3 h ago", "2 d ago", then a date. */
 export const timeAgo = (iso: string) => {
@@ -835,6 +855,8 @@ export type AdminStats = {
   open_reports: number;
   /** Since migration 10. */
   doctors_to_review?: number;
+  /** Since migration 12: new pharmacies, and new details of checked ones. */
+  pharmacies_to_review?: number;
 };
 
 /** A reason picked from a list in the reader's language. What was added to it stays as it was typed. */
@@ -867,6 +889,8 @@ export const NOTIFICATION_ICONS: Record<string, IconName> = {
   location: 'navigate-outline',
   review: 'flag-outline',
   doctor: 'medkit-outline',
+  medicine: 'bandage-outline',
+  pharmacy: 'storefront-outline',
 };
 
 export const HELPLINES = [

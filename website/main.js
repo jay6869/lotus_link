@@ -16,6 +16,8 @@
     root.lang = lang;
     for (const n of nodes) n.el.innerHTML = (lang !== 'en' && dict[n.key] && dict[n.key][lang]) || n.en;
     if (document.body.classList.contains('home')) document.title = (lang !== 'en' && dict['meta.title'] && dict['meta.title'][lang]) || title;
+    /* The long pages (privacy, terms, deleting an account) hold all three languages. */
+    for (const el of document.querySelectorAll('[data-tongue]')) el.hidden = el.dataset.tongue !== lang;
     for (const b of document.querySelectorAll('[data-lang]')) b.setAttribute('aria-pressed', String(b.dataset.lang === lang));
     if (!save) return;
     /* The web app reads lotus.lang, so it opens in the same language. */
@@ -42,14 +44,16 @@
     parts.forEach((p) => seen.observe(p));
   }
 
-  /* ---- Where in the story the page is: 0 at the top, 1 at the first step, and so on. The doctor's part takes two steps,
-     one where it comes to rest and one where it moves on: the numbers go by in between. ---- */
-  const doctor = document.getElementById('doctor'), turn = parts.indexOf(doctor);
+  /* ---- Where in the story the page is: 0 at the top, 1 at the first step, and so on. The doctor's and the pharmacies' parts take
+     two steps each, one where they come to rest and one where they move on: the numbers and the answers come in between. ---- */
+  const doctor = document.getElementById('doctor'), shops = document.getElementById('pharmacy'), long = [doctor, shops];
+  const stepOf = (p) => parts.indexOf(p) + long.filter((x) => parts.indexOf(x) < parts.indexOf(p)).length;
+  const turn = stepOf(doctor), list = stepOf(shops);
   let marks = [];
   function measure() {
     marks = parts.flatMap((p, i) => {
       const room = Math.max(0, p.offsetHeight - innerHeight);
-      return p === doctor ? [p.offsetTop + room * 0.08, p.offsetTop + room * 0.92] : i ? p.offsetTop + room / 2 : 0;
+      return long.includes(p) ? [p.offsetTop + room * 0.08, p.offsetTop + room * 0.92] : i ? p.offsetTop + room / 2 : 0;
     });
     const end = document.documentElement.scrollHeight - innerHeight;
     marks[marks.length - 1] = Math.min(marks[marks.length - 1], end);
@@ -62,12 +66,13 @@
 
   const navMark = document.querySelector('.nav-mark');
   const bigMark = document.querySelector('.big-mark');
-  const last = parts.length; /* the doctor's part counts twice */
+  const last = parts.length - 1 + long.length; /* the long parts count twice */
   let shown = -1;
   function draw(at) {
     if (Math.abs(at - shown) < 0.002) return;
     shown = at;
     line(Math.max(0, Math.min(1, at - turn)));
+    answers(Math.max(0, Math.min(1, at - list)));
     /* The small mark in the corner opens with the flower, and closes with it before the doctor's part; the big one draws itself on the wall at the end. */
     const shut = Math.max(0, 1 - Math.abs(at - turn));
     navMark.style.setProperty('--o', still.matches ? 1 : Math.min(1, 0.16 + at / 5) * (1 - 0.76 * shut * shut * (3 - 2 * shut)));
@@ -85,6 +90,28 @@
     called = n;
     inside.textContent = n;
     doctor.dataset.turn = n >= MINE ? 'now' : n >= MINE - 4 ? 'leave' : 'home';
+  }
+
+  /* ---- The pharmacies: the list goes out over the water, one pharmacy after the other answers, and the one with everything puts it aside. ---- */
+  const has = [...shops.querySelectorAll('.numbers b')], said = has.map((b) => b.textContent);
+  let heard = -1, sent = false;
+  function answers(k) {
+    if (k > 0 !== sent) {
+      sent = k > 0;
+      if (sent && k < 0.3 && pond && pond.ready && !still.matches) pond.ring();
+    }
+    const n = k < 0.3 ? 0 : k < 0.55 ? 1 : k < 0.86 ? 2 : 3;
+    if (n === heard) return;
+    const first = heard < 0;
+    heard = n;
+    has.forEach((b, i) => {
+      const text = n > i ? said[i] : '…';
+      if (b.textContent === text) return;
+      b.textContent = text;
+      b.classList.toggle('wait', n <= i);
+      if (!first && !still.matches && b.animate) b.animate([{ opacity: 0, transform: 'translateY(45%)' }, { opacity: 1, transform: 'none' }], { duration: 420, easing: 'cubic-bezier(0.2, 0.75, 0.2, 1)' });
+    });
+    shops.dataset.turn = n > 2 ? 'aside' : n > 1 ? 'heard' : 'asked';
   }
 
   /* ---- The pond ---- */

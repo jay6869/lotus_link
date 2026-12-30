@@ -5,18 +5,51 @@ import { Platform, StyleSheet, View } from 'react-native';
 
 import { TabHeader } from '@/components/care-cards';
 import { Press } from '@/components/motion';
+import { RoundIcon } from '@/components/pharmacy-cards';
 import { Avatar, EmptyState, ErrorState, Group, Loading, Row, ScreenList, Segmented, T, TextLink } from '@/components/ui';
 import { HIDDEN } from '@/lib/a11y';
 import { useAuth } from '@/lib/auth';
 import { alertBody, NOTIFICATION_ICONS, plural, timeAgo, typeInfo, type AppNotification, type MyBooking } from '@/lib/care';
 import { must, useData } from '@/lib/hooks';
+import { spoken } from '@/lib/i18n';
 import { ownLink } from '@/lib/links';
 import { nextOfEachPlan } from '@/lib/order';
+import { counterList, medicinesText, myMedicines, usePharmacies } from '@/lib/pharmacy';
 import { supabase } from '@/lib/supabase';
 import { useUnread } from '@/lib/unread';
 import { colors, fonts, tabular } from '@/theme';
 
-type Item = { kind: 'alert'; n: AppNotification } | { kind: 'thread'; b: MyBooking };
+/** A chat in the list: about a booking, or with a pharmacy (or, for a pharmacy, with a family). */
+type Thread = { id: string; to: Href; name: string; avatar?: string | null; medicines?: 'family' | 'pharmacy'; unread: number; last: string | null; hint: string; at: string | null; since: string };
+type Item = { kind: 'alert'; n: AppNotification } | { kind: 'thread'; t: Thread };
+
+const ofBooking = (b: MyBooking): Thread => ({
+  id: b.id,
+  to: `/chat/${b.id}`,
+  name: b.other_name,
+  avatar: b.other_avatar,
+  unread: b.unread,
+  last: b.last_message,
+  hint: `${typeInfo(b.provider_type).title} booking. Say hello.`,
+  at: b.last_message_at,
+  since: b.created_at,
+});
+/** The chats about medicines, on whichever side somebody is. Finished ones stay for as long as they are open. */
+async function medicineThreads(): Promise<Thread[]> {
+  const [mine, counter] = await Promise.all([myMedicines(), counterList()]);
+  const thread = (x: (typeof mine)[number] | (typeof counter)[number], name: string, side: 'family' | 'pharmacy'): Thread => ({
+    id: x.id,
+    to: `/medicine/chat/${x.id}`,
+    name,
+    medicines: side,
+    unread: x.unread,
+    last: x.last_message,
+    hint: medicinesText(x.items ?? []),
+    at: x.last_message_at,
+    since: x.chosen_at ?? x.created_at,
+  });
+  return [...mine.filter((x) => x.chat).map((x) => thread(x, x.pharmacy_name ?? '', 'family')), ...counter.filter((x) => x.chat).map((x) => thread(x, x.family ?? '', 'pharmacy'))];
+}
 
 export default function Inbox() {
   const { profile } = useAuth();
@@ -25,20 +58,24 @@ export default function Inbox() {
   // Chats belong to bookings, so the review side only has alerts.
   const reviewer = profile?.mode === 'reviewer';
   const [picked, setTab] = useState<'alerts' | 'messages'>('alerts');
+  const pharmacies = usePharmacies();
 
-  const { data, setData, error, refreshing, refresh, reload } = useData<{ items: AppNotification[]; threads: MyBooking[] }>(
+  const { data, setData, error, refreshing, refresh, reload } = useData<{ items: AppNotification[]; threads: Thread[] }>(
     async () => {
-      const [n, b] = await Promise.all([
+      const [n, b, medicines] = await Promise.all([
         supabase.from('notifications').select('*').eq('user_id', uid).order('created_at', { ascending: false }).limit(100),
         supabase.rpc('my_bookings'),
+        pharmacies && !reviewer ? medicineThreads() : [],
       ]);
       // Weekly visits are booked ahead: only the next one gets an empty chat.
       const threads = nextOfEachPlan([...(must(b) as MyBooking[])].sort((x, y) => (x.last_message ? 0 : 1) - (y.last_message ? 0 : 1) || (x.start_at < y.start_at ? -1 : 1)))
         .filter((x) => x.last_message || ['confirmed', 'in_progress'].includes(x.status))
-        .sort((x, y) => ((x.last_message_at ?? x.created_at) < (y.last_message_at ?? y.created_at) ? 1 : -1));
+        .map(ofBooking)
+        .concat(medicines)
+        .sort((x, y) => ((x.at ?? x.since) < (y.at ?? y.since) ? 1 : -1));
       return { items: ((must(n) ?? []) as AppNotification[]).filter((x) => x.kind !== 'message'), threads };
     },
-    [uid],
+    [uid, pharmacies, reviewer],
     { live: uid, wait: !uid }
   );
 
@@ -68,17 +105,17 @@ export default function Inbox() {
   }
 
   const unreadAlerts = data.items.filter((x) => !x.read_at).length;
-  const items: Item[] = tab === 'alerts' ? data.items.map((n) => ({ kind: 'alert', n })) : data.threads.map((b) => ({ kind: 'thread', b }));
+  const items: Item[] = tab === 'alerts' ? data.items.map((n) => ({ kind: 'alert', n })) : data.threads.map((t) => ({ kind: 'thread', t }));
 
   return (
     <ScreenList
       tab
       data={items}
-      keyExtractor={(x) => (x.kind === 'alert' ? x.n.id : x.b.id)}
+      keyExtractor={(x) => (x.kind === 'alert' ? x.n.id : x.t.id)}
       inset={tab === 'alerts' ? 52 : 76}
       refreshing={refreshing}
       onRefresh={refresh}
-      renderItem={(x) => (x.kind === 'alert' ? <AlertRow n={x.n} onPress={() => open(x.n)} /> : <ThreadRow b={x.b} />)}
+      renderItem={(x) => (x.kind === 'alert' ? <AlertRow n={x.n} onPress={() => open(x.n)} /> : <ThreadRow t={x.t} />)}
       header={
         <>
           <TabHeader title="Inbox" />
@@ -108,7 +145,7 @@ export default function Inbox() {
           {tab === 'alerts' ? (
             <EmptyState icon="notifications-outline" title="No alerts yet" body={reviewer ? 'New applications and safety reports show up here.' : 'You will see carer offers, booking updates and care notes here.'} />
           ) : (
-            <EmptyState icon="chatbubbles-outline" title="No messages" body="You can chat with a carer or family once a booking is confirmed." />
+            <EmptyState icon="chatbubbles-outline" title="No messages" body={pharmacies ? 'You can chat once a booking is confirmed or a pharmacy keeps your medicines.' : 'You can chat with a carer or family once a booking is confirmed.'} />
           )}
         </Group>
       }
@@ -124,7 +161,7 @@ function AlertRow({ n, onPress }: { n: AppNotification; onPress: () => void }) {
       feel="row"
       onPress={onPress}
       accessibilityRole="button"
-      accessibilityLabel={[unread ? 'Unread' : null, n.title, body, timeAgo(n.created_at)].filter(Boolean).join(', ')}
+      accessibilityLabel={spoken([unread ? 'Unread' : null, n.title, body, timeAgo(n.created_at)])}
       style={s.row}>
       <View style={{ width: 24, alignItems: 'center', paddingTop: 1 }}>
         <Ionicons name={NOTIFICATION_ICONS[n.kind] ?? 'notifications-outline'} size={22} color={unread ? colors.primary : colors.muted} />
@@ -149,33 +186,33 @@ function AlertRow({ n, onPress }: { n: AppNotification; onPress: () => void }) {
   );
 }
 
-function ThreadRow({ b }: { b: MyBooking }) {
-  const preview = b.last_message ?? `${typeInfo(b.provider_type).title} booking. Say hello.`;
+function ThreadRow({ t }: { t: Thread }) {
+  const preview = t.last ?? t.hint;
   return (
     <Press
       feel="row"
-      onPress={() => router.push(`/chat/${b.id}`)}
+      onPress={() => router.push(t.to)}
       accessibilityRole="button"
-      accessibilityLabel={[b.other_name, b.unread ? plural(b.unread, 'unread message') : null, preview, b.last_message_at ? timeAgo(b.last_message_at) : null].filter(Boolean).join(', ')}
+      accessibilityLabel={[t.name, spoken([t.unread ? plural(t.unread, 'unread message') : null]), preview, t.at ? spoken([timeAgo(t.at)]) : null].filter(Boolean).join(', ')}
       style={[s.row, { alignItems: 'center' }]}>
-      <Avatar name={b.other_name} url={b.other_avatar} size={48} />
+      {t.medicines === 'family' ? <RoundIcon name="storefront-outline" size={48} /> : <Avatar name={t.name} url={t.avatar} size={48} />}
       <View style={{ flex: 1, gap: 2 }}>
         <View style={[s.head, { alignItems: 'center' }]}>
-          <T v={b.unread ? 'strong' : 'body'} lines={2} style={s.name} raw>
-            {b.other_name}
+          <T v={t.unread ? 'strong' : 'body'} lines={2} style={s.name} raw>
+            {t.name}
           </T>
           <T v="caption" num>
-            {b.last_message_at ? timeAgo(b.last_message_at) : ''}
+            {t.at ? timeAgo(t.at) : ''}
           </T>
         </View>
         <Row gap={8}>
-          <T v="small" lines={2} style={{ flex: 1 }} color={b.unread ? colors.ink : colors.inkSoft} raw={!!b.last_message}>
+          <T v="small" lines={2} style={{ flex: 1 }} color={t.unread ? colors.ink : colors.inkSoft} raw={!!t.last || !!t.medicines}>
             {preview}
           </T>
-          {b.unread ? (
+          {t.unread ? (
             <View style={s.badge} {...HIDDEN}>
               <T v="caption" color={colors.white} style={[fonts.semibold, tabular, { fontSize: 12, lineHeight: 16 }]}>
-                {b.unread > 9 ? '9+' : String(b.unread)}
+                {t.unread > 9 ? '9+' : String(t.unread)}
               </T>
             </View>
           ) : null}

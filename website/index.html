@@ -3,10 +3,10 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Lotus Link: checked carers and doctors, close to home</title>
-<meta name="description" content="Find checked care workers, patient attendants and helpers near you in Sri Lanka, or take a number to see a doctor and wait at home. In Sinhala, Tamil and English.">
-<meta property="og:title" content="Lotus Link: checked carers and doctors, close to home">
-<meta property="og:description" content="Find checked care workers, patient attendants and helpers near you in Sri Lanka, or take a number to see a doctor and wait at home. In Sinhala, Tamil and English.">
+<title>Lotus Link: checked carers, doctors and pharmacies, close to home</title>
+<meta name="description" content="Find checked carers near you in Sri Lanka, take a number to see a doctor and wait at home, or ask the pharmacies nearby for your medicines. In Sinhala, Tamil and English.">
+<meta property="og:title" content="Lotus Link: checked carers, doctors and pharmacies, close to home">
+<meta property="og:description" content="Find checked carers near you in Sri Lanka, take a number to see a doctor and wait at home, or ask the pharmacies nearby for your medicines. In Sinhala, Tamil and English.">
 <meta property="og:type" content="website">
 <meta property="og:image" content="https://lotuslink-murex.vercel.app/assets/share.jpg">
 <meta name="theme-color" content="#F3EBE1">
@@ -87,8 +87,8 @@
   <section class="hero" id="top" data-shot="0">
     <div class="pin">
       <h1><span class="line"><span data-t="hero.1">Care,</span></span> <span class="line"><span data-t="hero.2">close to home.</span></span></h1>
-      <p class="lead" data-t="hero.lead">Checked carers and doctors for the people who raised you.</p>
-      <p class="acts two"><a class="btn" href="/app/" data-app-path="/" data-t="hero.find">Find a carer</a> <a class="btn glass" href="/app/doctors" data-app-path="/doctors" data-t="hero.doctor">Find a doctor</a></p>
+      <p class="lead" data-t="hero.lead">Checked carers, doctors and pharmacies for the people who raised you.</p>
+      <p class="acts three"><a class="btn" href="/app/" data-app-path="/" data-t="hero.find">Find a carer</a> <a class="btn glass" href="/app/doctors" data-app-path="/doctors" data-t="hero.doctor">Find a doctor</a> <a class="btn glass" href="/app/pharmacies" data-app-path="/pharmacies" data-t="hero.pharmacy">Find a pharmacy</a></p>
       <a class="cue" href="#ask"><span data-t="hero.cue">Scroll to open</span></a>
     </div>
   </section>
@@ -155,7 +155,7 @@
   </section>
 
   <!-- The doctor's line. The flower has closed again and opens while the numbers go by (main.js, line). -->
-  <section class="step" id="doctor" data-shot="5" data-turn="home">
+  <section class="step long" id="doctor" data-shot="5" data-turn="home">
     <div class="pin">
       <div class="say">
         <h2><span class="line"><span data-t="doc.h">Wait less.</span></span></h2>
@@ -174,19 +174,41 @@
     </div>
   </section>
 
-  <section class="checks" id="checks" data-shot="7">
+  <!-- The pharmacies. The list goes out as rings on the water, and the answers come in while the page moves (main.js, answers).
+       No medicine is named here: that would be advertising one (docs/pharmacy.md). -->
+  <section class="step long" id="pharmacy" data-shot="7" data-turn="aside">
+    <div class="pin">
+      <div class="say">
+        <h2><span class="line"><span data-t="med.h">Walk less.</span></span></h2>
+        <p data-t="med.p">Send your medicine list once. Pharmacies nearby say what they have and put it aside.</p>
+      </div>
+      <figure class="card glass">
+        <p class="tag" data-t="sample">Sample</p>
+        <p class="big" data-t="med.c1">3 medicines for Aachchi</p>
+        <div class="numbers">
+          <p><b>2/3</b><span data-t="med.c2">Pharmacy, 1&nbsp;km</span></p>
+          <p><b>3/3</b><span data-t="med.c3">Pharmacy, 2&nbsp;km</span></p>
+        </div>
+        <hr>
+        <p class="rate say-now"><span class="asked" data-t="med.c4">Asking nearby</span><span class="heard" data-t="med.c5">Two have answered</span><span class="aside" data-t="med.c6">Put aside until 6&nbsp;PM</span></p>
+        <p class="ok"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 10.5l4 4 8-9" /></svg><span data-t="med.c7">Pay when you collect</span></p>
+      </figure>
+    </div>
+  </section>
+
+  <section class="checks" id="checks" data-shot="9">
     <div class="pin">
       <h2><span class="line"><span data-t="checks.h">Checked first. Always.</span></span></h2>
       <ul>
         <li class="glass" data-t="checks.1">Every carer’s ID card, selfie and Grama Niladhari certificate</li>
         <li class="glass" data-t="checks.2">Two references for every carer, called by our team</li>
         <li class="glass" data-t="checks.3">Every care worker’s qualification</li>
-        <li class="glass" data-t="checks.4">Every doctor’s SLMC number, in the register</li>
+        <li class="glass" data-t="checks.4">Every doctor’s SLMC number, every pharmacy’s licence</li>
       </ul>
     </div>
   </section>
 
-  <section class="words" id="words" data-shot="8">
+  <section class="words" id="words" data-shot="10">
     <div class="pin">
       <h2 class="vh" data-t="words.h">Your language</h2>
       <div class="tongues" role="group" aria-labelledby="words-p">
@@ -198,15 +220,15 @@
     </div>
   </section>
 
-  <section class="carers" id="carers" data-shot="9">
+  <section class="carers" id="carers" data-shot="11">
     <div class="pin">
       <h2><span class="line"><span data-t="work.h">Are you a carer?</span></span></h2>
       <p class="lead" data-t="work.p">Work near home. Families pay you directly, at the rate you set.</p>
-      <p class="acts two"><a class="btn" href="/app/provider/apply" data-app-path="/provider/apply" data-t="carers.cta">Apply as a carer</a> <a class="btn glass" href="/app/desk" data-app-path="/desk" data-t="carers.doctor">I’m a doctor</a></p>
+      <p class="acts three"><a class="btn" href="/app/provider/apply" data-app-path="/provider/apply" data-t="carers.cta">Apply as a carer</a> <a class="btn glass" href="/app/desk" data-app-path="/desk" data-t="carers.doctor">I’m a doctor</a> <a class="btn glass" href="/app/counter" data-app-path="/counter" data-t="carers.pharmacy">I run a pharmacy</a></p>
     </div>
   </section>
 
-  <section class="end" id="end" data-shot="10">
+  <section class="end" id="end" data-shot="12">
     <div class="pin">
       <svg class="mark big-mark" viewBox="0 0 512 456" aria-hidden="true" focusable="false">
         <path class="arch" pathLength="1" d="M91.87 439.64A239.67 245.01 0 1 1 420.13 439.64" />
@@ -223,6 +245,8 @@
         <a class="sos glass" href="tel:1990" data-t="foot.sos">Medical emergency? Call 1990</a>
         <nav aria-label="Footer">
           <a class="glass" href="questions.html" data-t="nav.faq">Questions</a>
+          <a class="glass" href="privacy.html" data-t="foot.privacy">Privacy</a>
+          <a class="glass" href="terms.html" data-t="foot.terms">Terms</a>
         </nav>
       </footer>
     </div>

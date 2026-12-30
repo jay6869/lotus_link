@@ -174,7 +174,7 @@ export function tr(text: string | undefined): string | undefined {
 
 // Units and what stands with them, in all three languages. Sinhala puts the unit before the number.
 const UNIT_AFTER =
-  /([\d+]) (?=(?:km|m|mg|d|h|min|AM|PM|(?:minute|hour|night|day|week|month|year)s?)(?!\p{L})|(?:கி\.மீ|மீட்ட|நிமிட|மணி|இரவு|நாள்|நாட்|வார|மாத|ஆண்டு|வயது))/gu;
+  /([\d+]) (?=(?:km|m|mg|mcg|ml|g|IU|d|h|min|AM|PM|(?:minute|hour|night|day|week|month|year)s?)(?!\p{L})|(?:கி\.மீ|மீட்ட|நிமிட|மணி|இரவு|நாள்|நாட்|வார|மாத|ஆண்டு|வயது))/gu;
 const UNIT_BEFORE =
   /(Rs\.|No\.|Level|රු\.|කි\.මී\.|මීටර්|මිනිත්තු|විනාඩි|පැය|රාත්‍රී|දින|සති|මාස|වසර|අවුරුදු|අංක|පෙ\.ව\.|ප\.ව\.|ரூ\.|மு\.ப\.|பி\.ப\.|இல\.) (?=\d)/g;
 
@@ -184,6 +184,9 @@ const ENDING_AFTER = /(\d)-(?=[\u0B80-\u0BFF])/g;
 /** Keeps a number and its unit on one line: "3.7 km", "2 years", "පැය 4", "5 நாட்கள்". */
 export const withUnits = (text: string) =>
   /\d/.test(text) ? text.replace(UNIT_AFTER, '$1\u00A0').replace(UNIT_BEFORE, '$1\u00A0').replace(ENDING_AFTER, '$1\u2011') : text;
+
+/** A label for a screen reader, put together from parts that are each translated by themselves. */
+export const spoken = (parts: (string | number | null | undefined | false)[]) => parts.filter(Boolean).map((p) => tr(String(p))).join(', ');
 
 /**
  * Fills a template from the table directly: trf('{0} for {1}', a, b).

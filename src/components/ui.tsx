@@ -142,11 +142,14 @@ export function T({
       numberOfLines={lines}
       accessibilityRole={header ? 'header' : undefined}
       accessibilityLabel={accessibilityLabel}
-      style={[variants[v], script, color ? { color } : null, center ? { textAlign: 'center' } : null, num ? tabular : null, style]}>
+      style={[variants[v], script, color ? { color } : null, center ? { textAlign: 'center' } : null, num && !tamilEnding(children) ? tabular : null, style]}>
       {children}
     </Text>
   );
 }
+
+/** "8:00-க்கு": among figures of equal width the hyphen would be as wide as a figure and tear the word apart. */
+const tamilEnding = (children: ReactNode) => currentLang() === 'ta' && [children].flat().some((c) => typeof c === 'string' && /[-\u2011][\u0B80-\u0BFF]/.test(c));
 
 /**
  * A title that is, or holds, someone's name. On a narrow phone a long name gets smaller letters,
@@ -1104,7 +1107,9 @@ export function Progress({ step, total }: { step: number; total: number }) {
       accessible
       accessibilityRole="progressbar"
       accessibilityLabel={tr(`Step ${step + 1} of ${total}`)}
-      accessibilityValue={{ min: 1, max: total, now: step + 1 }}
+      aria-valuemin={1}
+      aria-valuemax={total}
+      aria-valuenow={step + 1}
       style={{ flexDirection: 'row', gap: 4 }}>
       {Array.from({ length: total }).map((_, i) => (
         <View key={i} style={{ flex: 1, height: 4, borderRadius: 2, overflow: 'hidden', backgroundColor: colors.quietBorder }}>

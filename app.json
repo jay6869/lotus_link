@@ -2,13 +2,17 @@
   "expo": {
     "name": "Lotus Link",
     "slug": "lotus-link",
-    "version": "0.8.1",
+    "version": "0.9.0",
     "orientation": "portrait",
     "icon": "./assets/images/icon.png",
     "scheme": "lotuslink",
     "userInterfaceStyle": "light",
     "ios": {
-      "icon": "./assets/lotus.icon"
+      "icon": "./assets/lotus.icon",
+      "bundleIdentifier": "lk.lotuslink.app",
+      "config": {
+        "usesNonExemptEncryption": false
+      }
     },
     "android": {
       "package": "lk.lotuslink.app",
@@ -19,7 +23,7 @@
       },
       "predictiveBackGestureEnabled": false,
       "allowBackup": false,
-      "versionCode": 6,
+      "versionCode": 7,
       "softwareKeyboardLayoutMode": "resize"
     },
     "web": {
@@ -46,15 +50,15 @@
       [
         "expo-image-picker",
         {
-          "photosPermission": "Lotus Link uses your photos so you can upload your NIC and certificates.",
-          "cameraPermission": "Lotus Link uses the camera so you can photograph your NIC, certificates and a selfie.",
+          "photosPermission": "Lotus Link uses your photos so you can add a profile photo, your NIC and certificates, a licence or a prescription.",
+          "cameraPermission": "Lotus Link uses the camera so you can photograph yourself, your NIC and certificates, a licence or a prescription.",
           "microphonePermission": false
         }
       ],
       [
         "expo-location",
         {
-          "locationWhenInUsePermission": "Lotus Link uses your location to match care requests with people nearby. During a visit, a carer can choose to share where they are with the family while the app is open."
+          "locationWhenInUsePermission": "Lotus Link uses your location to find carers, doctors and pharmacies near you. During a visit, a carer can choose to share where they are with the family while the app is open."
         }
       ],
       [

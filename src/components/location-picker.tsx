@@ -59,7 +59,7 @@ export function DistrictList({
                 accessibilityRole="radio"
                 {...stateProps({ checked: on, selected: on })}
                 {...spaceKey(() => onChange(name))}
-                accessibilityLabel={text}
+                accessibilityLabel={tr(text)}
                 style={{ flexDirection: 'row', alignItems: 'center', minHeight: 48, paddingHorizontal: 16, paddingVertical: 10, gap: 12 }}>
                 <T v={on ? 'strong' : 'body'} color={on ? colors.primary : colors.ink} style={{ flex: 1 }}>
                   {text}
@@ -85,9 +85,9 @@ export function DistrictList({
 }
 
 /** Whose place it is: that decides what we say about who sees it, and whether a pin helps. */
-type Kind = 'home' | 'hospital' | 'carer' | 'clinic';
+type Kind = 'home' | 'hospital' | 'carer' | 'clinic' | 'pharmacy' | 'near';
 
-const HELP: Record<Kind, { ask: string; gps: string }> = {
+const HELP: Record<Kind, { ask: string; gps: string; rough?: (d: string) => string; outside?: string }> = {
   home: {
     ask: 'Pick your district, or share your location for closer matches.',
     gps: 'Carers see only the distance, never the exact spot.',
@@ -103,6 +103,17 @@ const HELP: Record<Kind, { ask: string; gps: string }> = {
   clinic: {
     ask: 'Pick the district, or share your location if you are at the clinic now.',
     gps: 'Families get directions to this spot.',
+  },
+  pharmacy: {
+    ask: 'Stand at the pharmacy and share your location.',
+    gps: 'Families get directions to this spot.',
+    rough: () => 'We need the exact spot. Stand at the pharmacy and share your location.',
+    outside: 'You seem to be outside Sri Lanka. Do this at the pharmacy.',
+  },
+  near: {
+    ask: 'Share your location to ask the pharmacies closest to you, or pick a district.',
+    gps: 'Pharmacies see only about how far away you are, never the exact spot.',
+    outside: 'You seem to be outside Sri Lanka. Pick the district where the medicines are needed instead.',
   },
 };
 
@@ -134,13 +145,26 @@ const PIN: Partial<Record<Kind, { icon: 'home-outline' | 'business-outline'; ask
     move: 'Drag the pin, or tap the map, to put it on the entrance.',
     tap: 'Tap the clinic on the map. Zoom in with the + button or two fingers.',
   },
+  pharmacy: {
+    icon: 'business-outline',
+    ask: 'Share your location if you are at the pharmacy now, or pick the district and tap the pharmacy on the map.',
+    done: 'Families get directions to this spot.',
+    pinned: (d) => `Pharmacy pinned in ${d}`,
+    rough: (d) => `The map shows ${d} district. Now tap the pharmacy on the map.`,
+    refused: 'Location permission was not given. Tap the pharmacy on the map.',
+    lost: 'We could not find your location. Try again, or tap the pharmacy on the map.',
+    outside: 'That spot is outside Sri Lanka. Tap the pharmacy on the map.',
+    map: 'Map for pinning the pharmacy',
+    move: 'Drag the pin, or tap the map, to put it on the entrance.',
+    tap: 'Tap the pharmacy on the map. Zoom in with the + button or two fingers.',
+  },
 };
 
 /**
  * Share GPS, or pick a district to use its main town. For a home or a clinic (web only for now)
  * a pin can also be put on the map, so the carer they choose, or the patients, get directions to it.
  */
-export function LocationPicker({ value, onChange, label, error, kind }: { value: Place; onChange: (p: Place) => void; label: string; error?: string | null; kind: Kind }) {
+export function LocationPicker({ value, onChange, label, error, kind }: { value: Place; onChange: (p: Place) => void; /** Left out where the title of the page already asks. */ label?: string; error?: string | null; kind: Kind }) {
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   const map = MAP_AVAILABLE ? PIN[kind] : undefined;
@@ -156,7 +180,7 @@ export function LocationPicker({ value, onChange, label, error, kind }: { value:
       const fix = await currentPosition(15000);
       if (!fix) return setErr(map?.lost ?? 'We could not find your location. Try again, or pick your district.');
       const { latitude: lat, longitude: lng } = fix;
-      if (!inSriLanka(lat, lng)) return setErr('You seem to be outside Sri Lanka. Pick the district where care is needed instead.');
+      if (!inSriLanka(lat, lng)) return setErr(help.outside ?? 'You seem to be outside Sri Lanka. Pick the district where care is needed instead.');
       // Nearest district capital, so the district is filled in for the user.
       onChange({ district: nearestDistrict(lat, lng).name, lat, lng, fromGps: true });
     } catch {
@@ -169,13 +193,13 @@ export function LocationPicker({ value, onChange, label, error, kind }: { value:
   const district = DISTRICTS.find((d) => d.name === value.district);
   return (
     <View style={{ gap: 10 }}>
-      <T v="label">{label}</T>
+      {label ? <T v="label">{label}</T> : null}
       {exact && map ? (
         <Banner tone="ok" icon={map.icon} title={value.pinned ? map.pinned(value.district) : `Using your location in ${value.district}`} body={map.done} />
       ) : exact ? (
         <Banner tone="ok" icon="navigate-outline" title={`Using your location in ${value.district}`} body={help.gps} />
       ) : value.district ? (
-        <T v="small">{map ? map.rough(value.district) : `Using the centre of ${value.district} district to work out distances.`}</T>
+        <T v="small">{map ? map.rough(value.district) : (help.rough?.(value.district) ?? `Using the centre of ${value.district} district to work out distances.`)}</T>
       ) : (
         <T v="small">{map ? map.ask : help.ask}</T>
       )}

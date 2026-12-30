@@ -11,6 +11,7 @@ import { useAuth, type Mode } from '@/lib/auth';
 import { nameProblem, tidyName } from '@/lib/care';
 import { demoSignIn } from '@/lib/demo';
 import { useProblems } from '@/lib/form';
+import { tr } from '@/lib/i18n';
 import { PASSWORD_MIN } from '@/lib/password';
 import { cleanPhone, PHONE_HINT, toE164 } from '@/lib/phone';
 import { setReviewerAway } from '@/lib/prefs';
@@ -23,11 +24,12 @@ import { colors } from '@/theme';
  */
 const PHONE_SIGNIN = isDemo || process.env.EXPO_PUBLIC_PHONE_SIGNIN === 'on';
 
-/** What a new account is for. A carer and a doctor go on to their own form. */
+/** What a new account is for. A carer, a doctor and a pharmacy go on to their own form. */
 const GOALS: { value: Joining; icon: IconName; title: string; body: string; next?: string }[] = [
-  { value: 'family', icon: 'heart-outline', title: 'Find care or a doctor', body: 'For a parent, a patient or my home' },
+  { value: 'family', icon: 'heart-outline', title: 'Find care, a doctor or medicines', body: 'For a parent, a patient or my home' },
   { value: 'carer', icon: 'medkit-outline', title: 'Work as a carer', body: 'Care worker, attendant or helper', next: '/provider/apply' },
   { value: 'doctor', icon: 'business-outline', title: 'Run my clinic', body: 'For doctors in the SLMC register', next: '/desk' },
+  { value: 'pharmacy', icon: 'storefront-outline', title: 'Run my pharmacy', body: 'For pharmacies with an NMRA licence', next: '/counter' },
 ];
 
 const isEmail = (v: string) => /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(v);
@@ -201,7 +203,7 @@ export default function SignIn() {
           <T v="display" accessibilityLabel="Lotus Link">
             Lotus Link
           </T>
-          <T v="small">Checked care workers and doctors, near you.</T>
+          <T v="small">Checked care workers, doctors and pharmacies, near you.</T>
         </View>
       </Row>
       <LanguageSwitch />
@@ -212,7 +214,7 @@ export default function SignIn() {
             Demo mode
           </T>
           <T v="small" color={colors.ink}>
-            Sample people and requests, nothing is saved. Pick a side to explore. Carers and families in the demo reply to you.
+            Sample people and requests, nothing is saved. Pick a side to explore. Carers, families and pharmacies in the demo reply to you.
           </T>
           <Row gap={12} wrap>
             <View style={{ flexGrow: 1, flexBasis: 140 }}>
@@ -260,7 +262,7 @@ export default function SignIn() {
 
       {mode === 'sign_up' && !codeSentTo ? (
         <>
-          <View style={{ gap: 10 }} accessibilityRole="radiogroup" accessibilityLabel="I want to">
+          <View style={{ gap: 10 }} accessibilityRole="radiogroup" accessibilityLabel={tr('I want to')}>
             <T v="label">I want to</T>
             {GOALS.map((g) => (
               <ChoiceCard key={g.value} icon={g.icon} title={g.title} body={g.body} selected={goal === g.value} onPress={() => setGoal(g.value)} />

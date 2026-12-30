@@ -37,7 +37,7 @@ import {
 } from '@/lib/care';
 import { colors, radius, space, shadow } from '@/theme';
 import type { useAvailability } from '@/lib/availability';
-import { tr, trf } from '@/lib/i18n';
+import { spoken, tr, trf } from '@/lib/i18n';
 import { saidNo } from '@/lib/visits';
 import { Avatar, Button, fades, IconButton, NameTitle, Pill, Row, Sign, Stars, T, Toggle, UrgentLabel, type IconName } from './ui';
 
@@ -120,9 +120,7 @@ export function BookingRow({ b, lead }: { b: MyBooking; lead?: string }) {
   const place = b.setting === 'hospital' ? b.hospital_name ?? 'Hospital' : b.district;
   const what = b.role === 'carer' ? trf('{0} job · {1}', tr(t.title), tr(place)) : `${t.title} · ${place}`;
   const duration = durationText({ pattern: b.pattern, hours_per_day: b.hours_per_day ?? null, days: b.days, repeat_weekdays: ended ? null : b.repeat_weekdays, start_at: b.start_at });
-  const label = [lead, live ? 'Visit in progress' : when, BOOKING_TEXT[b.status], b.other_name, what, duration, b.unread ? plural(b.unread, 'unread message') : null]
-    .filter(Boolean)
-    .join(', ');
+  const label = spoken([lead, live ? 'Visit in progress' : when, BOOKING_TEXT[b.status], b.other_name, what, duration, b.unread ? plural(b.unread, 'unread message') : null]);
   return (
     <RowPress onPress={() => router.push(`/booking/${b.id}`)} label={label} style={{ gap: 12 }}>
       <Row style={{ justifyContent: 'space-between', alignItems: 'flex-start' }} gap={12}>
@@ -247,7 +245,7 @@ export function RequestRow({ r, responses }: { r: CareRequest; responses: number
       ? 'Not booked in time. You can post it again.'
       : null;
   return (
-    <RowPress onPress={() => router.push(`/request/${r.id}`)} label={[title, REQUEST_TEXT[status], whenText(r.start_at), durationText(r), note].filter(Boolean).join(', ')} style={{ gap: 6 }}>
+    <RowPress onPress={() => router.push(`/request/${r.id}`)} label={spoken([title, REQUEST_TEXT[status], whenText(r.start_at), durationText(r), note])} style={{ gap: 6 }}>
       <Row style={{ justifyContent: 'space-between', alignItems: 'flex-start' }} gap={12}>
         <T v="h3" style={{ flex: 1 }}>
           {title}
@@ -280,7 +278,7 @@ export function JobRow({ j }: { j: NearbyRequest }) {
   const rate = j.budget_amount ? rateText(j.budget_amount, j.budget_unit) : 'Offer a rate';
   const asked = j.known_family ? trf('{0} wants you again', j.known_family) : 'Asked for you';
   const flags = [urgent ? 'Urgent' : null, j.is_direct ? asked : null, offered ? 'You offered' : null].filter(Boolean);
-  const label = [...flags, heading, `${whenText(j.start_at)}, ${j.distance_km} km away`, j.repeat_weekdays?.length ? durationText(j) : null, person, services.full, rate, `posted ${timeAgo(j.created_at)}`].filter(Boolean).join(', ');
+  const label = spoken([...flags, heading, `${whenText(j.start_at)}, ${j.distance_km} km away`, j.repeat_weekdays?.length ? durationText(j) : null, person, services.full, rate, `posted ${timeAgo(j.created_at)}`]);
   return (
     <RowPress onPress={() => router.push(`/job/${j.id}`)} label={label} style={{ gap: 4 }}>
       {flags.length ? (
@@ -331,7 +329,7 @@ export function CarerRow({ c, onToggleSave }: { c: SearchProvider; onToggleSave?
   const where = c.distance_km != null ? `${c.distance_km} km away` : c.town || c.district;
   const rate = c.rate_day ? rateText(c.rate_day, 'day') : c.rate_hour ? rateText(c.rate_hour, 'hour') : 'Rate to agree';
   const level = c.level !== 'any' ? LEVEL_TEXT[c.level] : null;
-  const label = [c.full_name, roles, c.available_now ? 'Available now' : 'Busy', c.rating_count ? `rated ${Number(c.rating_avg).toFixed(1)} from ${plural(c.rating_count, 'review')}` : 'new, no ratings yet', c.repeat_families ? returning(c.repeat_families) : null, where, level, rate].filter(Boolean).join(', ');
+  const label = spoken([c.full_name, roles, c.available_now ? 'Available now' : 'Busy', c.rating_count ? `rated ${Number(c.rating_avg).toFixed(1)} from ${plural(c.rating_count, 'review')}` : 'new, no ratings yet', c.repeat_families ? returning(c.repeat_families) : null, where, level, rate]);
   return (
     <View>
       <RowPress onPress={() => router.push(`/carer/${c.id}`)} label={label} style={{ flexDirection: 'row', gap: 12, alignItems: 'flex-start', paddingRight: onToggleSave ? 60 : 16 }}>
