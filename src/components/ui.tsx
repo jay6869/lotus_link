@@ -763,7 +763,8 @@ export function IconButton({
 export function HeaderButton({ name, label, onPress }: { name: IconName; label: string; onPress: () => void }) {
   if (Platform.OS === 'ios') return <IconButton name={name} label={label} onPress={onPress} size={40} color={colors.primary} />;
   return (
-    <Glass radius={22} style={{ marginHorizontal: WEB ? 12 : 0 }}>
+    // Android's header cuts off whatever reaches past the button, so a shadow would show as a square behind it.
+    <Glass radius={22} float={WEB} style={{ marginHorizontal: WEB ? 12 : 0 }}>
       <IconButton name={name} label={label} onPress={onPress} size={44} color={colors.primary} />
     </Glass>
   );
