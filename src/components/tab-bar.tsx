@@ -6,7 +6,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { EdgeFade, Glass } from '@/components/glass';
 import { Appear, Glide, Press, Thumb } from '@/components/motion';
-import { bottomEdge, fades, useKeyboardShown } from '@/components/ui';
+import { bottomEdge, fades, useBelow, useKeyboardShown } from '@/components/ui';
 import { spaceKey, stateProps } from '@/lib/a11y';
 import { tr } from '@/lib/i18n';
 import { colors, fonts, radius, space } from '@/theme';
@@ -25,9 +25,11 @@ export function useSidebar() {
 /** Where the floating bar sits and how tall it is, for the bar itself and for the screens behind it. */
 function useBarSize() {
   const insets = useSafeAreaInsets();
+  const below = useBelow(12);
   const { fontScale } = useWindowDimensions();
   const height = PAD * 2 + 8 + 26 + 2 + Math.ceil(15 * Math.min(fontScale, MAX_LABEL_SCALE)) + 6;
-  const bottom = insets.bottom > 20 ? insets.bottom - 10 : insets.bottom + 12;
+  // An iPhone keeps more room for its home line than the line needs, so the bar moves into it a little.
+  const bottom = Platform.OS === 'android' ? below : insets.bottom > 20 ? insets.bottom - 10 : insets.bottom + 12;
   return { height, bottom };
 }
 

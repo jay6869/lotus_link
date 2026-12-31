@@ -197,14 +197,14 @@ function Screens() {
         <Stack
           key={lang}
           screenLayout={({ route, children }) => <Page name={route.name}>{children}</Page>}
-          screenOptions={({ navigation }) => ({
+          screenOptions={({ navigation, route }) => ({
             // No header bar: the title and round glass buttons float over the page (iOS 26 draws them as Liquid Glass).
             headerTransparent: true,
             headerShadowVisible: false,
             headerTintColor: colors.primary,
             headerTitleAlign: 'center',
-            // Phones draw their own Back button, except when there is no page to go back to.
-            headerLeft: Platform.OS === 'web' || !navigation.canGoBack() ? (p) => <BackButton canGoBack={p.canGoBack} /> : undefined,
+            // An iPhone draws its own Back button, except on the first page, which has no page to go back to.
+            headerLeft: Platform.OS !== 'ios' || navigation.getState()?.routes[0]?.key === route.key ? (p) => <BackButton canGoBack={p.canGoBack} /> : undefined,
             headerTitleStyle: { color: colors.ink, ...(fonts.semibold as object), fontSize: narrow ? 15 : 17 },
             headerBackButtonDisplayMode: 'minimal',
             contentStyle: { backgroundColor: Platform.OS === 'web' ? 'transparent' : colors.bg },

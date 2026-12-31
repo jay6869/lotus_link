@@ -8,7 +8,7 @@ import { Glass, Wall } from '@/components/glass';
 import { LanguageSwitch } from '@/components/language';
 import { Lotus } from '@/components/lotus';
 import { Appear } from '@/components/motion';
-import { Button, fades, Row, T, TextLink, useSide } from '@/components/ui';
+import { Button, fades, Row, T, TextLink, useBelow, useSide } from '@/components/ui';
 import { tr } from '@/lib/i18n';
 import { markWelcomeSeen } from '@/lib/prefs';
 import { colors, maxContentWidth } from '@/theme';
@@ -51,7 +51,7 @@ export default function Welcome() {
   const { height } = useWindowDimensions();
   const [card, setCard] = useState(0);
   const top = Math.max(insets.top, 12);
-  const bottom = Math.max(insets.bottom, 12);
+  const bottom = useBelow(12);
   // On a small phone, or one held sideways, the flower gives way so that Next stays on the screen.
   const flower = height >= 480 && (!card || height - top - 48 - card - bottom > 60);
   const [i, setI] = useState(0);

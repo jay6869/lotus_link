@@ -3,7 +3,7 @@ import { useState } from 'react';
 import { Platform, TextInput, View } from 'react-native';
 
 import { Appear, Press } from '@/components/motion';
-import { Ring } from '@/components/ui';
+import { caret, Ring } from '@/components/ui';
 import { tr } from '@/lib/i18n';
 import { colors, fonts, radius } from '@/theme';
 
@@ -15,6 +15,7 @@ export function SearchBox({ value, onChange, onClear, onSubmit, placeholder, lab
       <Ring on={focused} radius={radius.pill} />
       <Ionicons name="search" size={18} color={colors.muted} />
       <TextInput
+        {...caret}
         value={value}
         onChangeText={onChange}
         onFocus={() => setFocused(true)}

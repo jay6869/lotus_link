@@ -4,7 +4,7 @@ Android app (Expo SDK 58 + Supabase) for Sri Lanka, also as a web app. A family 
 
 Spec of the care workers' side: [Lotus Link Care: care workers module spec](https://claude.ai/artifact/UHqR7YVzN38dBpUTz3zQrY). Doctors' side: [docs/doctor-visits.md](docs/doctor-visits.md). Pharmacies' side: [docs/pharmacy.md](docs/pharmacy.md).
 
-## What's in the app (version 0.9.0)
+## What's in the app (version 0.9.1)
 
 **For families**
 - Home starts with the choice between **care workers**, **doctors** and **pharmacies**. The app remembers it. Bookings and Inbox hold all three.

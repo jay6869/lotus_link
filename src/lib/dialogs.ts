@@ -1,7 +1,7 @@
 // The questions and notices the app shows over a page ("Cancel this booking?").
-// Phones use their own system alert. A browser's built-in pop-up can't name its buttons
-// and says "lotuslink… says" on top, so on the web the app draws its own
-// (src/components/dialog.tsx), from the list kept here.
+// An iPhone uses its own alert. A browser's built-in pop-up can't name its buttons and says
+// "lotuslink… says" on top, and Android's has nothing of the app's look, so there the app
+// draws its own (src/components/dialog.tsx), from the list kept here.
 import { useSyncExternalStore } from 'react';
 
 export type Dialog = {

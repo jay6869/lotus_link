@@ -126,7 +126,8 @@ export function EdgeFade({ edge, side = 'top' }: { edge: Edge; side?: 'top' | 'b
   // The wall's own colours, from the edge of the screen inwards.
   const [first, then] = side === 'top' ? ['250,245,239', '250,245,239'] : ['211,210,192', '225,218,204'];
   const until = Math.min(0.92, Math.max(0, edge.solid / edge.end));
-  const stops = [`rgba(${first},0.985)`, `rgba(${then},0.96)`, `rgba(${then},0)`] as const;
+  // Nothing of the page may shine through behind a title, so the first part is solid.
+  const stops = [`rgba(${first},1)`, `rgba(${then},1)`, `rgba(${then},0)`] as const;
   return (
     <LinearGradient
       pointerEvents="none"
@@ -140,9 +141,10 @@ export function EdgeFade({ edge, side = 'top' }: { edge: Edge; side?: 'top' | 'b
 const s = StyleSheet.create({
   clip: { overflow: 'hidden' },
   solid: { backgroundColor: colors.solid },
-  // Budget Android phones can't blur live without dropping frames, so the pane is nearly opaque there.
-  android: { backgroundColor: 'rgba(253,250,246,0.93)' },
+  // Budget Android phones can't blur live without dropping frames, and words behind a clear pane would show through as
+  // sharp as they are. So it is solid there.
+  android: { backgroundColor: '#FDFAF6' },
   web: { backgroundColor: 'rgba(255,253,250,0.58)', backdropFilter: 'blur(22px) saturate(170%)', WebkitBackdropFilter: 'blur(22px) saturate(170%)' } as object,
-  dense: { backgroundColor: Platform.OS === 'android' ? 'rgba(252,248,242,0.98)' : 'rgba(253,249,244,0.84)' },
+  dense: { backgroundColor: Platform.OS === 'android' ? '#FCF8F2' : 'rgba(253,249,244,0.84)' },
   rim: { borderWidth: 1, borderColor: colors.rim, boxShadow: 'inset 0px 1px 1px rgba(255,255,255,0.9), inset 0px -8px 18px rgba(255,255,255,0.22)' },
 });

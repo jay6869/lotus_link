@@ -2,13 +2,12 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import { Stack } from 'expo-router';
 import { useHeaderHeight } from 'expo-router/react-navigation';
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
-import { FlatList, Linking, Platform, ScrollView, StyleSheet, TextInput, useWindowDimensions, View, type NativeScrollEvent, type NativeSyntheticEvent } from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { FlatList, Linking, Platform, ScrollView, StyleSheet, TextInput, useWindowDimensions, View, type LayoutChangeEvent, type NativeScrollEvent, type NativeSyntheticEvent } from 'react-native';
 
 import { EdgeFade, edgeMask, Glass, Wall } from '@/components/glass';
 import { Appear, Glide, Press } from '@/components/motion';
 import { RoundIcon } from '@/components/pharmacy-cards';
-import { Avatar, Banner, bottomEdge, ErrorState, fades, HeaderButton, KeyboardShell, Loading, Ring, Row, T, TextLink, topEdge, useKeyboardShown, type IconName } from '@/components/ui';
+import { Avatar, Banner, bottomEdge, caret, ErrorState, fades, HeaderButton, KeyboardShell, Loading, Ring, Row, T, TextLink, topEdge, useBelow, useKeyboardShown, type IconName } from '@/components/ui';
 import { stateProps } from '@/lib/a11y';
 import { useAuth } from '@/lib/auth';
 import { formatDay, formatTime } from '@/lib/care';
@@ -81,11 +80,11 @@ export function Chat({
   const { width } = useWindowDimensions();
   const { profile } = useAuth();
   const { refresh: refreshUnread } = useUnread();
-  const insets = useSafeAreaInsets();
+  const below = useBelow(12);
   const keyboard = useKeyboardShown();
   const header = useHeaderHeight();
-  /** The message box floats over the list, so the list leaves this much room at its end. */
-  const [composer, setComposer] = useState(140);
+  /** The message box floats over the list, so the list leaves this much room at its end. It starts with the height of a box with one line. */
+  const [composer, setComposer] = useState(106 + below);
   const me = profile?.id ?? '';
   const [room, setRoom] = useState<ChatRoom | null>(null);
   const [msgs, setMsgs] = useState<ChatMessage[] | null>(null);
@@ -100,10 +99,15 @@ export function Chat({
   const [writing, setWriting] = useState(false);
   const list = useRef<FlatList<ChatMessage>>(null);
   const sendingRef = useRef(false);
-  // Follow new messages only while the reader is at (or near) the bottom.
+  // The list follows its end only while the reader is at (or near) it.
   const atBottom = useRef(true);
-  const firstLayout = useRef(true);
   const lastCount = useRef(0);
+  /** How tall all messages are, how much of that fits on the page, and how far down the reader is. */
+  const tall = useRef(0);
+  const fits = useRef(0);
+  const down = useRef(0);
+  const again = useRef<ReturnType<typeof setTimeout>>(undefined);
+  useEffect(() => () => clearTimeout(again.current), []);
   // The page's own functions are new on every render; what starts here goes on with the first ones for this chat.
   const fns = useRef({ open, belongs });
   useEffect(() => {
@@ -163,30 +167,48 @@ export function Chat({
     };
   }, [id, me, table, column, load, markRead]);
 
-  function toEnd(animated: boolean) {
-    list.current?.scrollToEnd({ animated });
+  // Not with scrollToEnd: that stops at the last message, which is then behind the message box. And while a chat opens
+  // on a phone, it doesn't know yet how tall the messages are and stays at the first one.
+  function follow(animated: boolean, tries = 6) {
+    clearTimeout(again.current);
+    if (!msgs?.length || !atBottom.current || !tall.current || !fits.current) return;
+    const end = Math.max(0, tall.current - fits.current);
+    list.current?.scrollToOffset({ offset: end, animated });
+    // Android jumps before it has laid out what grew, and stops at the old end. So it looks whether it got there.
+    if (Platform.OS === 'android' && tries) {
+      again.current = setTimeout(() => Math.abs(down.current - end) > 1 && follow(false, tries - 1), animated ? 400 : 60);
+    }
+  }
+
+  function toEnd() {
     atBottom.current = true;
     setUnseen(0);
+    follow(true);
   }
 
   function onScroll(e: NativeSyntheticEvent<NativeScrollEvent>) {
     const { contentOffset, contentSize, layoutMeasurement } = e.nativeEvent;
-    atBottom.current = contentSize.height - (contentOffset.y + layoutMeasurement.height) < NEAR_BOTTOM;
+    const up = contentOffset.y < down.current;
+    down.current = contentOffset.y;
+    // On the way down to a new message the reader counts as being there. Only scrolling up leaves the end.
+    if (contentSize.height - (contentOffset.y + layoutMeasurement.height) < NEAR_BOTTOM) atBottom.current = true;
+    else if (up) atBottom.current = false;
     if (atBottom.current && unseen) setUnseen(0);
   }
 
-  // Scroll when the content actually grows (no timers): on first layout, and for
-  // new messages while the reader is at the bottom.
-  function onContentSizeChange() {
+  // The list moves when what is in it grows (on opening, for a new message, for a taller message box) and when it
+  // gets shorter itself, because the keyboard opens.
+  function onContentSizeChange(_: number, height: number) {
     const count = msgs?.length ?? 0;
-    if (firstLayout.current && count) {
-      firstLayout.current = false;
-      lastCount.current = count;
-      list.current?.scrollToEnd({ animated: false });
-      return;
-    }
-    if (count > lastCount.current && atBottom.current) list.current?.scrollToEnd({ animated: true });
+    const more = lastCount.current > 0 && count > lastCount.current;
     lastCount.current = count;
+    tall.current = height;
+    follow(more);
+  }
+
+  function onListLayout(e: LayoutChangeEvent) {
+    fits.current = e.nativeEvent.layout.height;
+    follow(false);
   }
 
   async function send(body: string, fromComposer: boolean) {
@@ -257,9 +279,13 @@ export function Chat({
             onScroll={onScroll}
             scrollEventThrottle={64}
             onContentSizeChange={onContentSizeChange}
+            onLayout={onListLayout}
+            // So a chat of usual length is complete when it opens, and doesn't build up in front of the reader.
+            initialNumToRender={30}
+            maxToRenderPerBatch={30}
             keyboardShouldPersistTaps="handled"
             keyboardDismissMode="interactive"
-            contentContainerStyle={{ paddingHorizontal: 16, paddingTop: header + 8, paddingBottom: composer + 16, gap: 6, flexGrow: 1, width: '100%', maxWidth: maxContentWidth, alignSelf: 'center' }}
+            contentContainerStyle={{ paddingHorizontal: 16, paddingTop: header + 8, gap: 6, flexGrow: 1, width: '100%', maxWidth: maxContentWidth, alignSelf: 'center' }}
             ListHeaderComponent={
               <View style={{ marginBottom: 10, gap: 10 }}>
                 <Banner tone="info" icon="shield-checkmark-outline" title="Keep chats in Lotus Link" body="Never share bank PINs or OTP codes. Report anyone who asks for money in advance." />
@@ -270,6 +296,8 @@ export function Chat({
                 ) : null}
               </View>
             }
+            // Not padding: a browser doesn't tell the list when only that grows.
+            ListFooterComponent={<View style={{ height: composer + 10 }} />}
             ListEmptyComponent={
               <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', gap: 8, paddingVertical: 40, paddingHorizontal: 16 }}>
                 <Ionicons name="chatbubbles-outline" size={32} color={colors.muted} />
@@ -311,7 +339,7 @@ export function Chat({
           <EdgeFade side="bottom" edge={bottomEdge(0, composer)} />
           {unseen ? (
             <Appear style={[s.jumpWrap, { bottom: composer + 12 }]} pointerEvents="box-none">
-              <Press feel="solid" to={0.95} onPress={() => toEnd(true)} accessibilityRole="button" accessibilityLabel={unseen === 1 ? tr('1 new message. Go to the newest') : trf('{0} new messages. Go to the newest', unseen)} style={s.jump}>
+              <Press feel="solid" to={0.95} onPress={toEnd} accessibilityRole="button" accessibilityLabel={unseen === 1 ? tr('1 new message. Go to the newest') : trf('{0} new messages. Go to the newest', unseen)} style={s.jump}>
                 <Ionicons name="arrow-down" size={16} color={colors.white} />
                 <T v="smallStrong" color={colors.white}>
                   New messages
@@ -322,7 +350,7 @@ export function Chat({
         </View>
 
         {active ? (
-          <View style={[s.composer, { paddingBottom: keyboard ? 8 : Math.max(insets.bottom, 12) }]} onLayout={(e) => setComposer(e.nativeEvent.layout.height)} pointerEvents="box-none">
+          <View style={[s.composer, { paddingBottom: keyboard ? 8 : below }]} onLayout={(e) => setComposer(e.nativeEvent.layout.height)} pointerEvents="box-none">
             <Glass radius={30} style={[s.box, { paddingTop: 10, paddingBottom: 8 }]}>
               {err ? (
                 <View style={{ paddingHorizontal: 12, paddingBottom: 8 }}>
@@ -351,6 +379,7 @@ export function Chat({
                 <View style={s.write}>
                   <Ring on={writing} radius={22} />
                   <TextInput
+                    {...caret}
                     value={text}
                     onChangeText={(v) => {
                       setText(v);
@@ -395,7 +424,7 @@ export function Chat({
             </Glass>
           </View>
         ) : (
-          <View style={[s.composer, { paddingBottom: Math.max(insets.bottom, 12) }]} onLayout={(e) => setComposer(e.nativeEvent.layout.height)}>
+          <View style={[s.composer, { paddingBottom: below }]} onLayout={(e) => setComposer(e.nativeEvent.layout.height)}>
             <Glass radius={26} style={[s.box, { padding: 16 }]}>
               <T v="small" center>
                 {closed}

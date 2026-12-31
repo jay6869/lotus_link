@@ -2,11 +2,12 @@
   "expo": {
     "name": "Lotus Link",
     "slug": "lotus-link",
-    "version": "0.9.0",
+    "version": "0.9.1",
     "orientation": "portrait",
     "icon": "./assets/images/icon.png",
     "scheme": "lotuslink",
     "userInterfaceStyle": "light",
+    "backgroundColor": "#F6F0E8",
     "ios": {
       "icon": "./assets/lotus.icon",
       "bundleIdentifier": "lk.lotuslink.app",
@@ -23,7 +24,7 @@
       },
       "predictiveBackGestureEnabled": false,
       "allowBackup": false,
-      "versionCode": 7,
+      "versionCode": 8,
       "softwareKeyboardLayoutMode": "resize"
     },
     "web": {

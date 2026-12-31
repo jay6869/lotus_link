@@ -75,6 +75,8 @@ export default function TabsLayout() {
       <WallProvider>
         <TabBarSpace value={space}>
           <Tabs
+            // Android would take a tab's content away the moment another page starts to slide over it, and leave a bare wall.
+            detachInactiveScreens={Platform.OS !== 'android'}
             tabBar={(props) => <TabBar {...props} hidden={hidden} />}
             screenLayout={({ children }) => (
               <Scene>

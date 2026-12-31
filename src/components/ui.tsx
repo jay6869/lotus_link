@@ -208,11 +208,21 @@ export function useKeyboardShown() {
   return shown;
 }
 
+/**
+ * Room under what floats at the bottom of a page. The three buttons of an Android phone fill the whole strip that
+ * the phone keeps for itself, so it stays a little above them. A home line leaves most of its strip empty.
+ */
+export function useBelow(least: number) {
+  const { bottom } = useSafeAreaInsets();
+  return Platform.OS === 'android' && bottom > 30 ? bottom + space.sm : Math.max(bottom, least);
+}
+
 /** Lifts its content above the keyboard. Pages start at the top of the window (headers float over them), so no offset. */
 export function KeyboardShell({ children }: { children: ReactNode }) {
   return (
     <KeyboardAvoidingView behavior="padding" style={{ flex: 1 }}>
-      {children}
+      {/* What floats at the bottom of a page counts from this view. From the one around it, it would stay behind the keyboard. */}
+      <View style={{ flex: 1 }}>{children}</View>
     </KeyboardAvoidingView>
   );
 }
@@ -232,7 +242,11 @@ export function useReveal<K extends string>() {
   };
   const reveal = (key: K) => {
     const y = ys.current[key];
-    if (y != null) scrollRef.current?.scrollTo({ y: Math.max(0, y - header - space.lg), animated: !reduced });
+    if (y == null) return;
+    const go = () => scrollRef.current?.scrollTo({ y: Math.max(0, y - header - space.lg), animated: !reduced });
+    go();
+    // Android jumps before the red notes are on the page, so it can stop at the old end. A gliding page gets there by itself.
+    if (reduced && Platform.OS === 'android') [80, 400].forEach((ms) => setTimeout(go, ms));
   };
   return { scrollRef, at, reveal };
 }
@@ -249,10 +263,11 @@ function useTop(own?: boolean) {
 }
 
 /**
- * The page is hidden down to the bottom of the header's title, so its text never runs through it.
+ * The page is hidden down to the bottom of the header's title, so its text never runs through it. Without a header,
+ * down to the bottom of the phone's clock.
  * There is nothing to fade under when a browser gives the page no status bar and there is no header.
  */
-export const topEdge = (top: number): Edge => (top > 28 ? { solid: top - 12, end: top + 6 } : null);
+export const topEdge = (top: number): Edge => (top > (WEB ? 28 : 0) ? { solid: Math.max(top - 12, Math.min(top, 22)), end: top + 6 } : null);
 /** Under a floating pane of glass: nothing shows below it, and the page comes back behind its upper half. */
 export const bottomEdge = (gap: number, height: number): Edge => ({ solid: gap + height * 0.35, end: gap + height * 0.85 });
 
@@ -264,6 +279,8 @@ const ROOMY = { width: 700, height: 500 };
 const BEFORE_ACTIONS = 36;
 /** A page that goes on below its buttons fades out in that space, and is gone this far above them, so nothing touches them. */
 const CLEAR_OF_ACTIONS = 12;
+/** While somebody writes, Android keeps their box this far above the buttons or the keyboard, and lets the page fade out in there. */
+const ABOVE_KEYBOARD = 24;
 
 /** Remembers how tall something is. A browser reports 0 for a page that waits behind another one; that is not its size. */
 const sized = (keep: (height: number) => void) => (e: LayoutChangeEvent) => {
@@ -323,18 +340,22 @@ export function Screen({
   /** How tall the window is for this page, and where its content ends. */
   const [room, setRoom] = useState(0);
   const [contentEnd, setContentEnd] = useState(0);
-  const footerGap = kb ? space.sm : Math.max(insets.bottom, roomy ? space.xl : space.lg);
+  const under = useBelow(roomy ? space.xl : space.lg);
+  const footerGap = kb ? space.sm : under;
   const footerTop = footerGap + footerHeight;
+  // Android scrolls the box somebody writes in to the end of the scroll view. So while the keyboard is there, that ends above the buttons.
+  const writing = Platform.OS === 'android' && !!keyboard && kb;
   const known = room > 0 && contentEnd > 0;
   const follows = roomy && known && contentEnd + BEFORE_ACTIONS + footerTop <= room;
   const above = topEdge(top);
   const below = footer ? (follows ? null : { solid: footerTop + CLEAR_OF_ACTIONS, end: footerTop + BEFORE_ACTIONS }) : tab && tabSpace ? bottomEdge(tabSpace * 0.15, tabSpace * 0.85) : null;
   const inside: StyleProp<ViewStyle> = [s.column, { paddingHorizontal: padded ? side : 0, paddingTop: top + (tab ? 8 : space.sm), gap }];
-  const paddingBottom = footer ? footerTop + BEFORE_ACTIONS : tab ? tabSpace + space.xl : insets.bottom + space.xl;
+  const paddingBottom = footer ? (writing ? 0 : footerTop) + BEFORE_ACTIONS : tab ? tabSpace + space.xl : insets.bottom + space.xl;
   const body = scroll ? (
     <ScrollView
       ref={scrollRef}
-      style={[{ flex: 1 }, edgeMask(above, below)]}
+      style={[{ flex: 1 }, writing && footer ? { marginBottom: footerTop } : null, edgeMask(above, below)]}
+      fadingEdgeLength={writing ? { start: 0, end: ABOVE_KEYBOARD } : 0}
       contentContainerStyle={{ paddingBottom }}
       onLayout={footer ? sized(setRoom) : undefined}
       keyboardShouldPersistTaps="handled"
@@ -354,7 +375,7 @@ export function Screen({
     <View {...(tab ? null : SETTLES)} style={{ flex: 1 }}>
       {body}
       <EdgeFade edge={above} />
-      {footer ? <EdgeFade side="bottom" edge={below} /> : null}
+      {footer && !writing ? <EdgeFade side="bottom" edge={below} /> : null}
       {footer ? (
         <View
           testID="page-actions"
@@ -1176,6 +1197,12 @@ export function StepHeader({ step, total, title, right }: { step: number; total:
 /** Newer browsers can fit a text box to its text by themselves. */
 const FITS_TEXT = WEB && typeof CSS !== 'undefined' && !!CSS.supports?.('field-sizing', 'content');
 
+/** The cursor in a text box and what somebody selects there, in the app's green instead of the phone's own colour. */
+export const caret = Platform.select<TextInputProps>({
+  android: { cursorColor: colors.primary, selectionHandleColor: colors.primary, selectionColor: 'rgba(74,90,66,0.28)' },
+  ios: { selectionColor: colors.primary },
+});
+
 export function Field({
   label,
   hint,
@@ -1209,6 +1236,7 @@ export function Field({
         ) : null}
         <TextInput
           ref={ref}
+          {...caret}
           placeholderTextColor={colors.placeholder}
           accessibilityLabel={tr(label)}
           accessibilityHint={tr(error ?? hint)}
@@ -1531,56 +1559,57 @@ export function Sheet({
   children: ReactNode;
 }) {
   const insets = useSafeAreaInsets();
+  const below = useBelow(space.sm);
   const reduced = useReducedMotion();
   const side = useSide();
+  // While somebody searches in it, the panel stands on the keyboard and keeps its height, however few results there are.
+  const writing = useKeyboardShown() && { height: '100%' as const };
   return (
     <Modal visible={visible} transparent animationType={reduced ? 'none' : 'fade'} onRequestClose={onClose} statusBarTranslucent navigationBarTranslucent>
-      <View style={{ flex: 1, justifyContent: 'flex-end', paddingTop: insets.top + 24, paddingBottom: Math.max(insets.bottom, space.sm), paddingHorizontal: space.sm }}>
-        <Pressable style={[StyleSheet.absoluteFill, { backgroundColor: 'rgba(35,34,26,0.34)' }]} onPress={onClose} accessibilityLabel={tr('Close')} accessibilityRole="button" />
-        <Appear kind="sheet" leaving={!visible} style={s.sheetWrap} accessibilityViewIsModal>
-          <Glass radius={36} float={false} dense style={[s.sheet, { paddingBottom: space.lg }]}>
-            <View style={s.grabber} />
-            <Row style={{ paddingHorizontal: side, paddingBottom: 8, justifyContent: 'space-between' }}>
-              <T v="h2" header style={{ flex: 1 }}>
-                {title}
-              </T>
-              {headerAction}
-              <IconButton name="close" label="Close" onPress={onClose} size={40} bg={colors.sunken} />
-            </Row>
-            <ScrollView contentContainerStyle={{ paddingHorizontal: side, paddingBottom: 16, gap: 20 }} keyboardShouldPersistTaps="handled">
-              {children}
-            </ScrollView>
-            {footer ? <View style={{ paddingHorizontal: side, paddingTop: 12, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.line }}>{footer}</View> : null}
-          </Glass>
-        </Appear>
+      <View style={{ flex: 1, backgroundColor: 'rgba(35,34,26,0.34)' }}>
+        <KeyboardShell>
+          <View style={{ flex: 1, justifyContent: 'flex-end', paddingTop: insets.top + 24, paddingBottom: writing ? space.sm : below, paddingHorizontal: space.sm }}>
+            <Pressable style={StyleSheet.absoluteFill} onPress={onClose} accessibilityLabel={tr('Close')} accessibilityRole="button" />
+            <Appear kind="sheet" leaving={!visible} style={[s.sheetWrap, writing]} accessibilityViewIsModal>
+              <Glass radius={36} float={false} dense style={[s.sheet, { paddingBottom: space.lg }, writing]}>
+                <View style={s.grabber} />
+                <Row style={{ paddingHorizontal: side, paddingBottom: 8, justifyContent: 'space-between' }}>
+                  <T v="h2" header style={{ flex: 1 }}>
+                    {title}
+                  </T>
+                  {headerAction}
+                  <IconButton name="close" label="Close" onPress={onClose} size={40} bg={colors.sunken} />
+                </Row>
+                <ScrollView contentContainerStyle={{ paddingHorizontal: side, paddingBottom: 16, gap: 20 }} keyboardShouldPersistTaps="handled">
+                  {children}
+                </ScrollView>
+                {footer ? <View style={{ paddingHorizontal: side, paddingTop: 12, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.line }}>{footer}</View> : null}
+              </Glass>
+            </Appear>
+          </View>
+        </KeyboardShell>
       </View>
     </Modal>
   );
 }
 
 // ---------------------------------------------------------------------------
-// Dialogs: the phone's own alert, or the app's own panel in a browser (dialog.tsx)
+// Dialogs: the app's own panel (dialog.tsx), and on an iPhone its own alert
 // ---------------------------------------------------------------------------
 export function confirm(title: string, message: string, okText: string, destructive = false): Promise<boolean> {
   [title, message, okText] = [tr(title), tr(message), tr(okText)];
-  if (WEB) return ask({ title, message, ok: okText, cancel: tr('Not now'), danger: destructive });
+  if (Platform.OS !== 'ios') return ask({ title, message, ok: okText, cancel: tr('Not now'), danger: destructive });
   return new Promise((resolve) =>
-    Alert.alert(
-      title,
-      message,
-      [
-        { text: tr('Not now'), style: 'cancel', onPress: () => resolve(false) },
-        { text: okText, style: destructive ? 'destructive' : 'default', onPress: () => resolve(true) },
-      ],
-      // Android closes the alert when someone taps next to it: that is a "not now" too.
-      { cancelable: true, onDismiss: () => resolve(false) }
-    )
+    Alert.alert(title, message, [
+      { text: tr('Not now'), style: 'cancel', onPress: () => resolve(false) },
+      { text: okText, style: destructive ? 'destructive' : 'default', onPress: () => resolve(true) },
+    ])
   );
 }
 
 export function notify(title: string, message: string) {
   [title, message] = [tr(title), tr(message)];
-  if (WEB) ask({ title, message, ok: tr('OK'), cancel: null, danger: false });
+  if (Platform.OS !== 'ios') ask({ title, message, ok: tr('OK'), cancel: null, danger: false });
   else Alert.alert(title, message);
 }
 
